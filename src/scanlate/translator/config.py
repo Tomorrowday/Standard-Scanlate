@@ -99,7 +99,10 @@ def _default_library_root() -> Path:
     """
     env = os.getenv("MANGA_LIBRARY_ROOT")
     if env and env.strip():
-        return Path(env.strip()).expanduser().resolve()
+        root = Path(env.strip()).expanduser()
+        if not root.is_absolute():
+            root = PROJECT_ROOT / root
+        return root.resolve()
     return (PROJECT_ROOT / "library").resolve()
 
 

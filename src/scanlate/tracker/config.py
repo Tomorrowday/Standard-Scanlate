@@ -13,7 +13,10 @@ def _default_base_dir() -> Path:
 def _default_library_root(base_dir: Path) -> Path:
     env = os.environ.get("MANGA_LIBRARY_ROOT")
     if env and env.strip():
-        return Path(env.strip()).expanduser().resolve()
+        root = Path(env.strip()).expanduser()
+        if not root.is_absolute():
+            root = base_dir / root
+        return root.resolve()
     return (base_dir / "library").resolve()
 
 
@@ -56,12 +59,7 @@ class Config:
         data_dir.mkdir(parents=True, exist_ok=True)
         dist = base_dir / "frontend" / "web" / "dist"
         translator_ui_dist = base_dir / "frontend" / "translator_ui" / "out"
-        env_library = os.environ.get("MANGA_LIBRARY_ROOT")
-        library_root = (
-            Path(env_library.strip()).expanduser().resolve()
-            if env_library and env_library.strip()
-            else _default_library_root(base_dir)
-        )
+        library_root = _default_library_root(base_dir)
         env_upscaler = (
             os.environ.get("MANGA_UPSCALER_EXE")
             or os.environ.get("MANGAIANAI_UPSCALE_EXE")
