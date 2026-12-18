@@ -1,0 +1,584 @@
+// manga_ui/components/settings-modal/settings-toggles-tab.tsx
+// Вкладка «Тогглы» глобальных настроек: SFX, Downscale, авто-овал, Safe/Fit, переносы
+
+"use client"
+
+import { Volume2, Layers, CircleDot, Maximize2, WrapText, FileImage, Paintbrush, ArrowLeftRight, RotateCw, Sparkles } from "lucide-react"
+import type { ExportFormat } from "@/lib/types"
+
+const FREE_TEXT_ASPECT_PRESETS: Array<{ label: string; value: number }> = [
+  { label: "4:3", value: 1.33 },
+  { label: "3:2", value: 1.5 },
+  { label: "16:9", value: 1.78 },
+  { label: "2:1", value: 2.0 },
+]
+
+interface AngleToggleRowProps {
+  label: string
+  active: boolean
+  onToggle: (value: boolean) => void
+  dotClass: string
+  activeBgClass: string
+}
+
+function AngleToggleRow({ label, active, onToggle, dotClass, activeBgClass }: AngleToggleRowProps) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
+      <div className="flex items-center gap-2">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+        <span className="text-[11px] font-medium text-slate-300">{label}</span>
+      </div>
+      <button
+        type="button"
+        onClick={() => onToggle(!active)}
+        className={[
+          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+          active ? activeBgClass : "bg-slate-800",
+        ].join(" ")}
+      >
+        <span
+          className={[
+            "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+            active ? "translate-x-4" : "translate-x-0",
+          ].join(" ")}
+        />
+      </button>
+    </div>
+  )
+}
+
+interface CleanMethodToggleRowProps {
+  label: string
+  useLama: boolean
+  onToggle: (value: boolean) => void
+  dotClass: string
+  activeBgClass: string
+}
+
+function CleanMethodToggleRow({ label, useLama, onToggle, dotClass, activeBgClass }: CleanMethodToggleRowProps) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
+      <div className="flex items-center gap-2">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+        <span className="text-[11px] font-medium text-slate-300">{label}</span>
+      </div>
+      <div className="flex items-center gap-2.5">
+        <span
+          className={[
+            "w-11 text-right font-mono text-[10px] font-semibold uppercase tracking-wide",
+            useLama ? "text-pink-300" : "text-slate-400",
+          ].join(" ")}
+        >
+          {useLama ? "LaMa" : "White"}
+        </span>
+        <button
+          type="button"
+          aria-pressed={useLama}
+          aria-label={`${label}: ${useLama ? "LaMa" : "White"}`}
+          onClick={() => onToggle(!useLama)}
+          className={[
+            "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+            useLama ? activeBgClass : "bg-slate-800",
+          ].join(" ")}
+        >
+          <span
+            className={[
+              "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+              useLama ? "translate-x-4" : "translate-x-0",
+            ].join(" ")}
+          />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export interface SettingsTogglesTabProps {
+  showSfx: boolean
+  onShowSfxChange: (value: boolean) => void
+  lamaDownscale: boolean
+  onLamaDownscaleChange: (value: boolean) => void
+  autoOvalBubble: boolean
+  onAutoOvalBubbleChange: (value: boolean) => void
+  defaultPadding: "safe" | "fit"
+  onDefaultPaddingChange: (value: "safe" | "fit") => void
+  defaultHyphenation: boolean
+  onDefaultHyphenationChange: (value: boolean) => void
+  defaultStroke: boolean
+  onDefaultStrokeChange: (value: boolean) => void
+  exportFormat: ExportFormat
+  onExportFormatChange: (value: ExportFormat) => void
+  autoReshapeFreeText: boolean
+  onAutoReshapeFreeTextChange: (value: boolean) => void
+  freeTextAspectRatio: number
+  onFreeTextAspectRatioChange: (value: number) => void
+  autoAngleBubble: boolean
+  onAutoAngleBubbleChange: (value: boolean) => void
+  autoAngleThought: boolean
+  onAutoAngleThoughtChange: (value: boolean) => void
+  autoAngleFreeText: boolean
+  onAutoAngleFreeTextChange: (value: boolean) => void
+  autoAngleSfx: boolean
+  onAutoAngleSfxChange: (value: boolean) => void
+  cleanLamaBubble: boolean
+  onCleanLamaBubbleChange: (value: boolean) => void
+  cleanLamaThought: boolean
+  onCleanLamaThoughtChange: (value: boolean) => void
+  cleanLamaFreeText: boolean
+  onCleanLamaFreeTextChange: (value: boolean) => void
+  cleanLamaSfx: boolean
+  onCleanLamaSfxChange: (value: boolean) => void
+}
+
+export function SettingsTogglesTab({
+  showSfx,
+  onShowSfxChange,
+  lamaDownscale,
+  onLamaDownscaleChange,
+  autoOvalBubble,
+  onAutoOvalBubbleChange,
+  defaultPadding,
+  onDefaultPaddingChange,
+  defaultHyphenation,
+  onDefaultHyphenationChange,
+  defaultStroke,
+  onDefaultStrokeChange,
+  exportFormat,
+  onExportFormatChange,
+  autoReshapeFreeText,
+  onAutoReshapeFreeTextChange,
+  freeTextAspectRatio,
+  onFreeTextAspectRatioChange,
+  autoAngleBubble,
+  onAutoAngleBubbleChange,
+  autoAngleThought,
+  onAutoAngleThoughtChange,
+  autoAngleFreeText,
+  onAutoAngleFreeTextChange,
+  autoAngleSfx,
+  onAutoAngleSfxChange,
+  cleanLamaBubble,
+  onCleanLamaBubbleChange,
+  cleanLamaThought,
+  onCleanLamaThoughtChange,
+  cleanLamaFreeText,
+  onCleanLamaFreeTextChange,
+  cleanLamaSfx,
+  onCleanLamaSfxChange,
+}: SettingsTogglesTabProps) {
+  return (
+    <div className="space-y-4">
+
+      {/* Формат экспорта готовых страниц */}
+      <div className="flex items-start justify-between rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="space-y-1 pr-4">
+          <div className="flex items-center gap-2">
+            <FileImage className="h-4 w-4 text-sky-400" />
+            <label className="text-xs font-semibold text-slate-200">
+              Формат экспорта готовых страниц (Export Format)
+            </label>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            В каком формате запечённые страницы сохраняются в папку <strong>translated</strong>.<br />
+            <strong>PNG</strong> — без потерь, максимальный размер. <strong>WebP</strong> — сжатие без видимой потери качества. <strong>AVIF</strong> — максимальное сжатие.
+          </p>
+        </div>
+
+        <div className="flex items-center rounded-lg border border-slate-800 bg-slate-900 p-1 shrink-0">
+          {(
+            [
+              { value: "png", label: "PNG" },
+              { value: "webp", label: "WebP" },
+              { value: "avif", label: "AVIF" },
+            ] as Array<{ value: ExportFormat; label: string }>
+          ).map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => onExportFormatChange(opt.value)}
+              className={[
+                "rounded px-2.5 py-1 text-xs font-semibold transition-colors",
+                exportFormat === opt.value
+                  ? "bg-sky-600 text-white"
+                  : "text-slate-400 hover:text-slate-200",
+              ].join(" ")}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Тоггл: Детектирование звуков SFX */}
+      <div className="flex items-start justify-between rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="space-y-1 pr-4">
+          <div className="flex items-center gap-2">
+            <Volume2 className="h-4 w-4 text-orange-400" />
+            <label className="text-xs font-semibold text-slate-200">
+              Детектировать звуки (SFX, класс 3)
+            </label>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            <strong>Выключено (по умолчанию):</strong> нейросеть при поиске баблов игнорирует звуковые эффекты (они не попадают в разметку, OCR и под автоклин).<br />
+            <strong>Включено:</strong> находить звуки SFX на скане для их последующего перевода и тайпсета.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onShowSfxChange(!showSfx)}
+          className={[
+            "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+            showSfx ? "bg-orange-600" : "bg-slate-800",
+          ].join(" ")}
+        >
+          <span
+            className={[
+              "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+              showSfx ? "translate-x-5" : "translate-x-0",
+            ].join(" ")}
+          />
+        </button>
+      </div>
+
+      {/* Тоггл: Сжатие перед клином */}
+      <div className="flex items-start justify-between rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="space-y-1 pr-4">
+          <div className="flex items-center gap-2">
+            <Layers className="h-4 w-4 text-pink-400" />
+            <label className="text-xs font-semibold text-slate-200">
+              Сжатие картинок перед клином (Downscale)
+            </label>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            <strong>Выключено (по умолчанию):</strong> 100% оригинальное разрешение и чёткость. Скринтоны и арт не размываются.<br />
+            <strong>Включено:</strong> сжимает огромные сканы (выше 2048px) перед отправкой в нейросеть для экономии VRAM.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onLamaDownscaleChange(!lamaDownscale)}
+          className={[
+            "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+            lamaDownscale ? "bg-pink-600" : "bg-slate-800",
+          ].join(" ")}
+        >
+          <span
+            className={[
+              "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+              lamaDownscale ? "translate-x-5" : "translate-x-0",
+            ].join(" ")}
+          />
+        </button>
+      </div>
+
+      {/* Тоггл: Авто-овал для баблов речи */}
+      <div className="flex items-start justify-between rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="space-y-1 pr-4">
+          <div className="flex items-center gap-2">
+            <CircleDot className="h-4 w-4 text-indigo-400" />
+            <label className="text-xs font-semibold text-slate-200">
+              Автоматически ставить Овал для баблов речи (тип 0)
+            </label>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            Баблы речи (класс 0) при появлении перевода сразу получают овальную форму с оптическим центрированием текста.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onAutoOvalBubbleChange(!autoOvalBubble)}
+          className={[
+            "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+            autoOvalBubble ? "bg-indigo-600" : "bg-slate-800",
+          ].join(" ")}
+        >
+          <span
+            className={[
+              "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+              autoOvalBubble ? "translate-x-5" : "translate-x-0",
+            ].join(" ")}
+          />
+        </button>
+      </div>
+
+      {/* Тоггл: Режим отступа Safe / Fit */}
+      <div className="flex items-start justify-between rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="space-y-1 pr-4">
+          <div className="flex items-center gap-2">
+            <Maximize2 className="h-4 w-4 text-emerald-400" />
+            <label className="text-xs font-semibold text-slate-200">
+              Режим отступа по умолчанию (Padding Mode)
+            </label>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            <strong>Safe:</strong> безопасный внутренний зазор, исключающий касание контура.<br />
+            <strong>Fit:</strong> максимальное заполнение площади для длинных фраз.
+          </p>
+        </div>
+
+        <div className="flex items-center rounded-lg border border-slate-800 bg-slate-900 p-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => onDefaultPaddingChange("safe")}
+            className={[
+              "rounded px-2.5 py-1 text-xs font-semibold transition-colors",
+              defaultPadding === "safe"
+                ? "bg-emerald-600 text-white"
+                : "text-slate-400 hover:text-slate-200",
+            ].join(" ")}
+          >
+            Safe
+          </button>
+          <button
+            type="button"
+            onClick={() => onDefaultPaddingChange("fit")}
+            className={[
+              "rounded px-2.5 py-1 text-xs font-semibold transition-colors",
+              defaultPadding === "fit"
+                ? "bg-emerald-600 text-white"
+                : "text-slate-400 hover:text-slate-200",
+            ].join(" ")}
+          >
+            Fit
+          </button>
+        </div>
+      </div>
+
+      {/* Тоггл: Переносы по умолчанию */}
+      <div className="flex items-start justify-between rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="space-y-1 pr-4">
+          <div className="flex items-center gap-2">
+            <WrapText className="h-4 w-4 text-teal-400" />
+            <label className="text-xs font-semibold text-slate-200">
+              Слогоразбивка и переносы (дефисы) по умолчанию
+            </label>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            <strong>С переносами:</strong> переносит слова по слогам орфографии при необходимости.<br />
+            <strong>Без переносов:</strong> переносит на новую строку только целые слова без дефисов.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onDefaultHyphenationChange(!defaultHyphenation)}
+          className={[
+            "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+            defaultHyphenation ? "bg-teal-600" : "bg-slate-800",
+          ].join(" ")}
+        >
+          <span
+            className={[
+              "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+              defaultHyphenation ? "translate-x-5" : "translate-x-0",
+            ].join(" ")}
+          />
+        </button>
+      </div>
+
+      {/* Тоггл: Обводка текста по умолчанию */}
+      <div className="flex items-start justify-between rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="space-y-1 pr-4">
+          <div className="flex items-center gap-2">
+            <Paintbrush className="h-4 w-4 text-amber-400" />
+            <label className="text-xs font-semibold text-slate-200">
+              Обводка текста по умолчанию (Stroke)
+            </label>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            <strong>Выключено (по умолчанию):</strong> новый текст создаётся без контурной обводки.<br />
+            <strong>Включено:</strong> все новые баблы (автодетект и ручное рисование) сразу получают обводку вокруг букв.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onDefaultStrokeChange(!defaultStroke)}
+          className={[
+            "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+            defaultStroke ? "bg-amber-600" : "bg-slate-800",
+          ].join(" ")}
+        >
+          <span
+            className={[
+              "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+              defaultStroke ? "translate-x-5" : "translate-x-0",
+            ].join(" ")}
+          />
+        </button>
+      </div>
+
+      {/* Тоггл: Авто-переориентация Free-Text после перевода */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="flex items-start justify-between">
+          <div className="space-y-1 pr-4">
+            <div className="flex items-center gap-2">
+              <ArrowLeftRight className="h-4 w-4 text-cyan-400" />
+              <label className="text-xs font-semibold text-slate-200">
+                Переориентировать Free-Text после перевода (класс 2)
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              <strong>Выключено (по умолчанию):</strong> рамки Free-Text остаются как были найдены.<br />
+              <strong>Включено:</strong> вытянутая вертикальная рамка после появления перевода становится горизонтальной с сохранением площади и центра. Срабатывает только после клина страницы.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onAutoReshapeFreeTextChange(!autoReshapeFreeText)}
+            className={[
+              "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+              autoReshapeFreeText ? "bg-cyan-600" : "bg-slate-800",
+            ].join(" ")}
+          >
+            <span
+              className={[
+                "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+                autoReshapeFreeText ? "translate-x-5" : "translate-x-0",
+              ].join(" ")}
+            />
+          </button>
+        </div>
+
+        <div
+          className={[
+            "mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3 transition-opacity",
+            autoReshapeFreeText ? "opacity-100" : "opacity-50",
+          ].join(" ")}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium text-slate-300">Целевые пропорции (ширина / высота)</span>
+            <span className="rounded bg-slate-950 px-2 py-0.5 font-mono text-[11px] font-semibold text-cyan-300">
+              {freeTextAspectRatio.toFixed(2)}
+            </span>
+          </div>
+
+          <input
+            type="range"
+            min={1.0}
+            max={3.0}
+            step={0.05}
+            value={freeTextAspectRatio}
+            disabled={!autoReshapeFreeText}
+            onChange={(e) => onFreeTextAspectRatioChange(Number(e.target.value))}
+            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-700 accent-cyan-500 disabled:cursor-not-allowed"
+          />
+
+          <div className="flex flex-wrap gap-1.5">
+            {FREE_TEXT_ASPECT_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                disabled={!autoReshapeFreeText}
+                onClick={() => onFreeTextAspectRatioChange(preset.value)}
+                className={[
+                  "rounded px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:cursor-not-allowed",
+                  Math.abs(freeTextAspectRatio - preset.value) < 0.005
+                    ? "bg-cyan-600 text-white"
+                    : "bg-slate-800 text-slate-400 hover:text-slate-200",
+                ].join(" ")}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Карточка: метод клина в умном режиме (Auto) по классам */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-pink-400" />
+          <label className="text-xs font-semibold text-slate-200">
+            Метод клина в умном режиме (Smart Clean)
+          </label>
+        </div>
+        <p className="mt-1 text-[11px] text-slate-400 leading-relaxed">
+          Задаёт метод клина для каждого типа бабла в умном режиме (Auto). <strong>White</strong> —
+          заливка белым, <strong>LaMa</strong> — inpainting. Ручные режимы (White / LaMa) по-прежнему
+          клинят всю страницу выбранным методом. Отдельный переключатель на каждый класс.
+        </p>
+        <div className="mt-3 space-y-2">
+          <CleanMethodToggleRow
+            label="Бабл речи (0)"
+            useLama={cleanLamaBubble}
+            onToggle={onCleanLamaBubbleChange}
+            dotClass="bg-emerald-500"
+            activeBgClass="bg-pink-600"
+          />
+          <CleanMethodToggleRow
+            label="Мысли (1)"
+            useLama={cleanLamaThought}
+            onToggle={onCleanLamaThoughtChange}
+            dotClass="bg-sky-500"
+            activeBgClass="bg-pink-600"
+          />
+          <CleanMethodToggleRow
+            label="Текст / Free-Text (2)"
+            useLama={cleanLamaFreeText}
+            onToggle={onCleanLamaFreeTextChange}
+            dotClass="bg-purple-500"
+            activeBgClass="bg-pink-600"
+          />
+          <CleanMethodToggleRow
+            label="Звук / SFX (3)"
+            useLama={cleanLamaSfx}
+            onToggle={onCleanLamaSfxChange}
+            dotClass="bg-orange-500"
+            activeBgClass="bg-pink-600"
+          />
+        </div>
+      </div>
+
+      {/* Карточка: авто-определение угла наклона текста при детекции */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="flex items-center gap-2">
+          <RotateCw className="h-4 w-4 text-indigo-400" />
+          <label className="text-xs font-semibold text-slate-200">
+            Авто-определение угла наклона текста (при детекции)
+          </label>
+        </div>
+        <p className="mt-1 text-[11px] text-slate-400 leading-relaxed">
+          Срабатывает при автодетекте страницы: определяет наклон японского текста, игнорирует мелкий
+          наклон <strong>&lt; 5°</strong> и автоматически подгоняет рамку под найденный угол. Отдельный
+          переключатель на каждый тип бабла.
+        </p>
+        <div className="mt-3 space-y-2">
+          <AngleToggleRow
+            label="Бабл речи (0)"
+            active={autoAngleBubble}
+            onToggle={onAutoAngleBubbleChange}
+            dotClass="bg-emerald-500"
+            activeBgClass="bg-emerald-600"
+          />
+          <AngleToggleRow
+            label="Мысли (1)"
+            active={autoAngleThought}
+            onToggle={onAutoAngleThoughtChange}
+            dotClass="bg-sky-500"
+            activeBgClass="bg-sky-600"
+          />
+          <AngleToggleRow
+            label="Текст / Free-Text (2)"
+            active={autoAngleFreeText}
+            onToggle={onAutoAngleFreeTextChange}
+            dotClass="bg-purple-500"
+            activeBgClass="bg-purple-600"
+          />
+          <AngleToggleRow
+            label="Звук / SFX (3)"
+            active={autoAngleSfx}
+            onToggle={onAutoAngleSfxChange}
+            dotClass="bg-orange-500"
+            activeBgClass="bg-orange-600"
+          />
+        </div>
+      </div>
+
+    </div>
+  )
+}

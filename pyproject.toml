@@ -1,0 +1,79 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "standard-scanlate"
+version = "0.1.0"
+description = "Standard Scanlate — единый локальный проект для трекинга, скачивания, ретуши, перевода и апскейла манги"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    # Общий backend
+    "fastapi==0.141.1",
+    "uvicorn[standard]==0.52.4",
+    "python-multipart==0.0.32",
+    "python-dotenv==1.2.3",
+    "httpx>=0.27,<1",
+    # Трекер
+    "alembic>=1.13,<2",
+    "beautifulsoup4>=4.12,<5",
+    "playwright>=1.48,<2",
+    "sqlalchemy>=2.0,<3",
+    # Изображения и ML (совместимый набор трекера и переводчика)
+    "numpy==1.26.4",
+    "pillow==12.3.0",
+    "pillow-heif==1.8.0",
+    "opencv-python==4.11.0.86",
+    "torch==2.9.1",
+    "torchvision==0.24.1",
+    "ultralytics==8.4.140",
+    # Переводчик: OCR и нейросети
+    "manga-ocr==0.1.16",
+    # ВАЖНО: spacy-transformers 1.4.0 (через ginza-transformers/ja_ginza_electra)
+    # требует transformers<4.53.3. Версия 4.53.2 удовлетворяет и manga-ocr (>=4.45).
+    "transformers==4.53.2",
+    "sentencepiece==0.2.0",
+    "protobuf==5.29.6",
+    "safetensors==0.8.0",
+    "huggingface-hub>=0.26,<1",
+    # Переводчик: японский NLP (SudachiPy + GiNZA)
+    "SudachiPy==0.6.11",
+    "SudachiDict-core==20260723",
+    "pyahocorasick==2.3.1",
+    "ginza==5.3.1",
+    "ja_ginza==5.3.0",
+    "ja_ginza_electra==5.3.1",
+    "ja_ginza_bert_large==5.3.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4,<10",
+    "pytest-asyncio>=0.24,<1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+# Быстрый контур по умолчанию (unit/api без ML). Тяжёлый — явно: pytest -m heavy.
+addopts = '-q -m "not heavy"'
+markers = [
+    "unit: быстрые изолированные тесты",
+    "api: быстрые HTTP-тесты через TestClient",
+    "heavy: тяжёлые ML/VRAM-тесты (вручную)",
+]
+
+[tool.uv]
+package = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/scanlate"]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }

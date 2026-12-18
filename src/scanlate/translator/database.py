@@ -1,0 +1,156 @@
+# database.py
+"""
+Доступ к единой базе данных Standard Scanlate (SQLite, WAL).
+
+Единая БД: `data/scanlate.db`. Схему создаёт и обновляет Alembic
+(`alembic/versions/0004_unified_translator_schema.py`); `init_db()` выполняет
+только идемпотентные доводки после миграций:
+  * гарантирует наличие строки и колонок `global_settings`;
+  * закрывает зависшие сессии таймера глав переводчика.
+
+Таблицы переводчика:
+  * `translator_titles` — legacy-ID тайтлов переводчика + `canonical_series_id`;
+  * `translator_chapters` — legacy-ID глав переводчика + `canonical_chapter_id`;
+  * `pages`, `text_blocks`, `glossary`, `global_settings`.
+"""
+
+import sqlite3
+from contextlib import contextmanager
+from typing import Iterator
+from scanlate.translator.config import DB_PATH
+
+
+def _create_connection() -> sqlite3.Connection:
+    """Создаёт соединение с SQLite (WAL, busy-timeout, включённые FK)."""
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA synchronous = NORMAL")
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+@contextmanager
+def get_db() -> Iterator[sqlite3.Connection]:
+    """Открывает соединение с БД на время работы: коммит при выходе."""
+    conn = _create_connection()
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+@contextmanager
+def db_session():
+    """Соединение с автоматическим commit при успехе и rollback при ошибке."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        try:
+            yield cursor
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+
+
+def _table_exists(cursor: sqlite3.Cursor, table: str) -> bool:
+    row = cursor.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        (table,),
+    ).fetchone()
+    return row is not None
+
+
+def _table_columns(cursor: sqlite3.Cursor, table: str) -> set[str]:
+    return {row[1] for row in cursor.execute(f"PRAGMA table_info({table})").fetchall()}
+
+
+def init_db():
+    """Идемпотентная доводка единой БД после миграций Alembic."""
+    with db_session() as cursor:
+        if not _table_exists(cursor, "global_settings"):
+            # Схему создаёт Alembic; сюда попадаем только на БД без миграций.
+            raise RuntimeError(
+                "В БД нет таблицы global_settings. Выполните alembic upgrade head "
+                "или scripts/merge_databases.py --apply"
+            )
+
+        # Идемпотентная доводка колонок единого справочника (после Alembic 0006).
+        if _table_exists(cursor, "glossary"):
+            gl_cols = _table_columns(cursor, "glossary")
+            for col_def in [
+                "entry_type TEXT NOT NULL DEFAULT 'term'",
+                "original_name TEXT NOT NULL DEFAULT ''",
+                "description TEXT NOT NULL DEFAULT ''",
+                "role TEXT NOT NULL DEFAULT ''",
+            ]:
+                if col_def.split()[0] not in gl_cols:
+                    cursor.execute(f"ALTER TABLE glossary ADD COLUMN {col_def}")
+
+        existing_cols = _table_columns(cursor, "global_settings")
+        for col_def in [
+            "lama_downscale INTEGER DEFAULT 0",
+            "show_sfx INTEGER DEFAULT 0",
+            "dict_nlp_mode TEXT DEFAULT 'auto'",
+            "ocr_model TEXT DEFAULT 'manga-ocr-base'",
+            "export_format TEXT DEFAULT 'png'",
+            "brush_model TEXT DEFAULT 'opencv'",
+            "brush_threshold REAL DEFAULT 0.5",
+            "brush_extra_dilate INTEGER DEFAULT 0",
+            "brush_max_side INTEGER DEFAULT 512",
+            "default_stroke INTEGER DEFAULT 0",
+            "auto_reshape_free_text INTEGER DEFAULT 0",
+            "free_text_aspect_ratio REAL DEFAULT 1.5",
+            "auto_angle_bubble INTEGER DEFAULT 0",
+            "auto_angle_thought INTEGER DEFAULT 0",
+            "auto_angle_free_text INTEGER DEFAULT 0",
+            "auto_angle_sfx INTEGER DEFAULT 0",
+            "clean_lama_bubble INTEGER DEFAULT 0",
+            "clean_lama_thought INTEGER DEFAULT 0",
+            "clean_lama_free_text INTEGER DEFAULT 1",
+            "clean_lama_sfx INTEGER DEFAULT 1",
+        ]:
+            col_name = col_def.split()[0]
+            if col_name in existing_cols:
+                continue
+            cursor.execute(f"ALTER TABLE global_settings ADD COLUMN {col_def}")
+
+        cursor.execute("SELECT COUNT(*) FROM global_settings WHERE id = 1")
+        if cursor.fetchone()[0] == 0:
+            cursor.execute(
+                """
+                INSERT INTO global_settings (
+                    id, default_font_size, detector_model, clean_model, ocr_model, detect_conf,
+                    auto_oval_bubble, default_padding, default_hyphenation,
+                    font_bubble, font_thought, font_sfx, lama_downscale, show_sfx, dict_nlp_mode,
+                    export_format, brush_model, brush_threshold, brush_extra_dilate, brush_max_side, default_stroke,
+                    auto_reshape_free_text, free_text_aspect_ratio,
+                    auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx,
+                    clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx
+                ) VALUES (1, 14, 'v3.3.pt', 'anime-manga-big-lama.pt', 'manga-ocr-base', 0.25, 1, 'safe', 1, 'v_CCFaceFront', 'v_CCFaceFront', 'v_Mighty Zeo 2.0', 0, 0, 'auto', 'png', 'opencv', 0.5, 0, 512, 0, 0, 1.5, 0, 0, 0, 0, 0, 0, 1, 1)
+                """
+            )
+
+        cursor.execute(
+            "UPDATE global_settings SET clean_model = 'anime-manga-big-lama.pt' WHERE clean_model = 'simple_lama'"
+        )
+
+        if _table_exists(cursor, "translator_chapters"):
+            # Закрываем сессии таймера, зависшие с прошлого запуска сервера.
+            # Засчитываем время только до последнего heartbeat.
+            cursor.execute(
+                """
+                UPDATE translator_chapters
+                SET work_seconds = COALESCE(work_seconds, 0)
+                        + MAX(0, COALESCE(timer_last_seen_at, timer_started_at) - timer_started_at),
+                    timer_started_at = NULL,
+                    timer_last_seen_at = NULL
+                WHERE timer_started_at IS NOT NULL
+                """
+            )
+            if _table_exists(cursor, "chapters"):
+                from scanlate.translator.services.library_canonical import (
+                    sync_all_translator_chapter_labels,
+                )
+
+                sync_all_translator_chapter_labels(cursor)

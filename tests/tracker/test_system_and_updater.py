@@ -1,0 +1,188 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from scanlate.core.device import get_device, device_mode
+from scanlate.models_catalog import list_models, models_root
+from scanlate.updater.core import (
+    apply_pending_update,
+    backup_sqlite_db,
+    get_pending,
+    is_newer_version,
+)
+
+pytestmark = pytest.mark.unit
+
+
+def test_device_mode_and_cpu_selection(monkeypatch):
+    monkeypatch.setenv("MANGA_DEVICE", "cpu")
+    assert device_mode() == "cpu"
+    assert get_device().type == "cpu"
+
+    monkeypatch.setenv("MANGA_DEVICE", "unknown-value")
+    assert device_mode() == "auto"
+
+
+def test_models_catalog_reports_file_and_directory_status(tmp_path: Path):
+    models = tmp_path / "models"
+    (models / "detect-bubble").mkdir(parents=True)
+    (models / "detect-bubble" / "v3.3.pt").write_bytes(b"weights")
+    (models / "clean-lama").mkdir(parents=True)
+    (models / "clean-lama" / "anime-manga-big-lama.pt").write_bytes(b"weights")
+    # Неполная кастомная OCR-папка: есть config.json, нет весов.
+    (models / "ocr" / "manga-ocr-base-CPT").mkdir(parents=True)
+    (models / "ocr" / "manga-ocr-base-CPT" / "config.json").write_text("{}", encoding="utf-8")
+
+    by_id = {item["id"]: item for item in list_models(tmp_path)}
+    assert by_id["detect-bubble-v3.3"]["installed"] is True
+    assert by_id["detect-bubble-v3.3"]["status"] == "ready"
+    assert by_id["anime-manga-big-lama"]["installed"] is True
+    assert by_id["manga-ocr-base-cpt"]["status"] == "partial"
+    assert by_id["manga-ocr-base-cpt"]["installed"] is False
+    assert by_id["manga-ocr-base"]["status"] == "missing"
+    assert by_id["brush-unet-0.4-896"]["required"] is False
+    assert models_root(tmp_path) == (tmp_path / "models").resolve()
+
+    # MANGA_MODELS_DIR переопределяет каталог моделей.
+    custom = tmp_path / "other-models"
+    assert models_root(tmp_path, models_dir=custom) == custom.resolve()
+
+
+def test_version_comparison():
+    assert is_newer_version("v0.2.0", "0.1.0")
+    assert is_newer_version("1.0.0", "0.9.9")
+    assert not is_newer_version("v0.1.0", "0.1.0")
+    assert not is_newer_version("0.1.0", "0.1.1")
+
+
+def test_backup_sqlite_db_copies_data(tmp_path: Path):
+    source = tmp_path / "scanlate.db"
+    connection = sqlite3.connect(source)
+    try:
+        connection.execute("CREATE TABLE t (value TEXT)")
+        connection.execute("INSERT INTO t VALUES ('keep')")
+        connection.commit()
+    finally:
+        connection.close()
+
+    backup = backup_sqlite_db(source, tmp_path / "backup" / "scanlate.db")
+    assert backup is not None and backup.is_file()
+    check = sqlite3.connect(backup)
+    try:
+        assert check.execute("SELECT value FROM t").fetchone()[0] == "keep"
+    finally:
+        check.close()
+
+
+def test_apply_pending_update_replaces_code_and_preserves_user_data(tmp_path: Path):
+    root = tmp_path / "project"
+    (root / "src" / "scanlate").mkdir(parents=True)
+    (root / "src" / "scanlate" / "__init__.py").write_text('__version__ = "0.1.0"\n', encoding="utf-8")
+    (root / "pyproject.toml").write_text("[project]\nname = 'x'\n", encoding="utf-8")
+    (root / "data").mkdir()
+    (root / "models").mkdir()
+    (root / "models" / "user.bin").write_bytes(b"model")
+    (root / "data" / "keep.txt").write_text("user data", encoding="utf-8")
+    (root / ".env").write_text("SECRET=1", encoding="utf-8")
+    (root / "start.bat").write_text("old launcher", encoding="utf-8")
+    (root / "scripts").mkdir()
+    (root / "scripts" / "run_scanlate.bat").write_text("old run", encoding="utf-8")
+    db_path = root / "data" / "scanlate.db"
+    connection = sqlite3.connect(db_path)
+    try:
+        connection.execute("CREATE TABLE t (value TEXT)")
+        connection.execute("INSERT INTO t VALUES ('before-update')")
+        connection.commit()
+    finally:
+        connection.close()
+
+    archive = tmp_path / "update.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("src/scanlate/__init__.py", '__version__ = "0.2.0"\n')
+        zf.writestr("src/scanlate/new_module.py", "NEW = True\n")
+        zf.writestr("start.bat", "new launcher")
+        zf.writestr("scripts/run_scanlate.bat", "new run")
+        # Эти файлы не должны перезаписываться, даже если попали в архив.
+        zf.writestr("data/keep.txt", "overwritten")
+        zf.writestr("models/user.bin", b"overwritten")
+        zf.writestr(".env", "SECRET=0")
+        zf.writestr("../outside.txt", "bad")
+
+    pending = {
+        "version": "0.2.0",
+        "from_version": "0.1.0",
+        "archive_path": str(archive),
+        "sha256": "",
+    }
+    (root / "data").mkdir(exist_ok=True)
+
+    summary = apply_pending_update(root, pending=pending)
+    assert summary["version"] == "0.2.0"
+    assert (root / "src" / "scanlate" / "__init__.py").read_text(encoding="utf-8") == '__version__ = "0.2.0"\n'
+    assert (root / "src" / "scanlate" / "new_module.py").is_file()
+    assert (root / "start.bat").read_text(encoding="utf-8") == "old launcher"
+    assert (root / "scripts" / "run_scanlate.bat").read_text(encoding="utf-8") == "new run"
+    assert (root / "data" / "keep.txt").read_text(encoding="utf-8") == "user data"
+    assert (root / "models" / "user.bin").read_bytes() == b"model"
+    assert (root / ".env").read_text(encoding="utf-8") == "SECRET=1"
+    assert not (tmp_path / "outside.txt").exists()
+    assert Path(summary["db_backup"]).is_file()
+    db_check = sqlite3.connect(db_path)
+    try:
+        assert db_check.execute("SELECT value FROM t").fetchone()[0] == "before-update"
+    finally:
+        db_check.close()
+
+
+def test_pending_update_roundtrip(tmp_path: Path):
+    updates = tmp_path / "data" / "updates"
+    updates.mkdir(parents=True)
+    (updates / "pending.json").write_text(
+        json.dumps({"version": "0.2.0", "archive_path": str(tmp_path / "a.zip")}),
+        encoding="utf-8",
+    )
+    pending = get_pending(tmp_path)
+    assert pending is not None
+    assert pending["version"] == "0.2.0"
+
+
+def test_system_api_endpoints(client, monkeypatch, tmp_path: Path):
+    info = client.get("/api/system/info")
+    assert info.status_code == 200, info.text
+    payload = info.json()
+    assert payload["app_version"]
+    assert payload["models_dir"].endswith("models")
+    assert "device" in payload and "selected_device" in payload["device"]
+
+    models = client.get("/api/system/models")
+    assert models.status_code == 200, models.text
+    ids = {item["id"] for item in models.json()["models"]}
+    assert {"detect-bubble-v3.3", "anime-manga-big-lama", "manga-ocr-base"} <= ids
+
+    import scanlate.system_api as system_api
+
+    fake_update = {
+        "current_version": "0.1.0",
+        "latest_version": "0.2.0",
+        "update_available": True,
+        "mode": "archive",
+        "pending": None,
+    }
+    monkeypatch.setattr(system_api, "check_for_update", lambda *args, **kwargs: dict(fake_update))
+    response = client.get("/api/system/update")
+    assert response.status_code == 200
+    assert response.json()["latest_version"] == "0.2.0"
+
+    monkeypatch.setattr(
+        system_api,
+        "download_and_stage_update",
+        lambda *args, **kwargs: {"version": "0.2.0"},
+    )
+    download = client.post("/api/system/update/download")
+    assert download.status_code == 200
+    assert download.json()["ok"] is True

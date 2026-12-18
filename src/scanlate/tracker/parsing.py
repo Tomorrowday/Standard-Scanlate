@@ -1,0 +1,206 @@
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlsplit, urlunsplit
+
+JST = timezone(timedelta(hours=9))
+
+PLATFORM_NAMES = {
+    "yanmaga": "YanMaga",
+    "comicdays": "Comic DAYS",
+    "comicwalker": "ComicWalker",
+    "nicovideo": "NicoNico Manga",
+    "pocket": "Magazine Pocket",
+    "webry": "Sunday Webry",
+    "kuragebunch": "Kurage Bunch",
+    "championcross": "Champion Cross",
+    "other": "Другое",
+}
+
+_FULLWIDTH = str.maketrans(
+    "０１２３４５６７８９．，　",
+    "0123456789., ",
+)
+
+_NUMBER_PATTERNS = [
+    re.compile(r"第\s*(\d+(?:\.\d+)?)\s*[話话章回]"),
+    re.compile(r"(?:chapter|chap\.?|ch\.?|episode|ep\.?|глава|гл\.?)\s*#?\s*(\d+(?:[.,]\d+)?)", re.I),
+    re.compile(r"[【\[]\s*(\d+(?:\.\d+)?)\s*(?:話|话|章|回)"),
+    re.compile(r"#\s*(\d+(?:\.\d+)?)"),
+]
+
+_CIRCLED_PART_RE = re.compile(r"[\u2460-\u2473]")  # ① … ⑳
+_ROMAN_PART_RE = re.compile(r"(?:\s*(前編|中編|後編))\s*$")
+
+
+def clean_space(text: str | None) -> str:
+    if not text:
+        return ""
+    return re.sub(r"\s+", " ", text.replace("\u3000", " ")).strip()
+
+
+def parse_chapter_number(text: str | None) -> float | None:
+    """Извлекает номер главы из японской/английской/русской подписи.
+
+    Разбитые на части главы вида «第１２話①» / «第１２話②» получают номера
+    12.01 / 12.02: так части не теряются при дедупликации и сортируются рядом.
+    """
+    if not text:
+        return None
+    original = text
+    normalized = unicodedata.normalize("NFKC", text).translate(_FULLWIDTH)
+    base: float | None = None
+    for pattern in _NUMBER_PATTERNS:
+        match = pattern.search(normalized)
+        if match:
+            try:
+                base = float(match.group(1).replace(",", "."))
+                break
+            except ValueError:
+                continue
+    if base is None:
+        pure = normalized.strip()
+        if re.fullmatch(r"\d+(?:\.\d+)?", pure):
+            base = float(pure)
+    if base is None:
+        return None
+
+    # Часть главы: кружок после «話» или в конце подписи.
+    circled = _CIRCLED_PART_RE.search(original)
+    if circled and (
+        re.search(r"[話话章回]\s*[\u2460-\u2473]", original)
+        or original.rstrip().endswith(circled.group(0))
+    ):
+        part = ord(circled.group(0)) - 0x2460 + 1
+        return round(base + part / 100.0, 2)
+
+    if re.search(r"[話话章回]\s*(?:前編|中編|後編)", original) or original.rstrip().endswith(("前編", "中編", "後編")):
+        roman = _ROMAN_PART_RE.search(original)
+        if roman:
+            part = {"前編": 1, "中編": 2, "後編": 3}[roman.group(1)]
+            return round(base + part / 100.0, 2)
+
+    return base
+
+
+def normalize_chapter_label(label: str) -> str:
+    return clean_space(label)
+
+
+def make_manual_label(number: float | None, title: str | None = None) -> str:
+    if number is None:
+        return clean_space(title) or "Спецвыпуск"
+    number_text = f"{number:g}"
+    if title:
+        return f"Глава {number_text} — {clean_space(title)}"
+    return f"Глава {number_text}"
+
+
+def detect_platform(url: str) -> str:
+    host = (urlsplit(url).hostname or "").lower()
+    if host.endswith("yanmaga.jp"):
+        return "yanmaga"
+    if host.endswith("comic-days.com"):
+        return "comicdays"
+    if host.endswith("comic-walker.com"):
+        return "comicwalker"
+    if host.endswith("manga.nicovideo.jp"):
+        return "nicovideo"
+    if host.endswith("pocket.shonenmagazine.com"):
+        return "pocket"
+    if host.endswith("sunday-webry.com"):
+        return "webry"
+    if host.endswith("kuragebunch.com"):
+        return "kuragebunch"
+    if host.endswith("championcross.jp"):
+        return "championcross"
+    return "other"
+
+
+def normalize_source_url(url: str, platform: str | None = None) -> str:
+    """Приводит ссылку к каноническому виду страницы тайтла."""
+    raw = (url or "").strip()
+    platform = platform or detect_platform(raw)
+    parts = urlsplit(raw)
+
+    if platform == "pocket":
+        match = re.search(r"/title/(\d+)", parts.path)
+        if match:
+            return f"https://pocket.shonenmagazine.com/title/{match.group(1)}"
+    if platform == "nicovideo":
+        match = re.search(r"/comic/(\d+)", parts.path)
+        if match:
+            return f"https://sp.manga.nicovideo.jp/comic/{match.group(1)}"
+    if platform in ("comicwalker", "yanmaga", "webry", "kuragebunch", "comicdays"):
+        return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/") or "/", "", ""))
+    if platform == "championcross":
+        match = re.search(r"/series/([0-9a-zA-Z]+)", parts.path)
+        if match:
+            return f"https://championcross.jp/series/{match.group(1)}"
+        return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/") or "/", "", ""))
+    return raw
+
+
+def jst_today(now: datetime | None = None) -> date:
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    return current.astimezone(JST).date()
+
+
+def parse_iso_to_jst_date(value: str | None) -> date | None:
+    if not value:
+        return None
+    try:
+        normalized = value.replace("Z", "+00:00")
+        parsed = datetime.fromisoformat(normalized)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(JST).date()
+    except ValueError:
+        return None
+
+
+def parse_iso_datetime(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def parse_slash_date(value: str | None) -> date | None:
+    if not value:
+        return None
+    match = re.search(r"(\d{4})[/.\-](\d{1,2})[/.\-](\d{1,2})", value)
+    if not match:
+        return None
+    try:
+        return date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    except ValueError:
+        return None
+
+
+def infer_upcoming_month_day(text: str | None, now: datetime | None = None) -> date | None:
+    """Для анонсов вида '12/28(月)' подбирает ближайший будущий год."""
+    if not text:
+        return None
+    match = re.search(r"(\d{1,2})\s*/\s*(\d{1,2})", text)
+    if not match:
+        return None
+    month, day = int(match.group(1)), int(match.group(2))
+    today = jst_today(now)
+    for year in (today.year, today.year + 1):
+        try:
+            candidate = date(year, month, day)
+        except ValueError:
+            return None
+        if candidate >= today:
+            return candidate
+    return None

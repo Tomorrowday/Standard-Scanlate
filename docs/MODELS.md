@@ -1,0 +1,87 @@
+# Модели Standard Scanlate
+
+Веса моделей **не входят** в git и в release-архив: они скачиваются из
+HuggingFace. В интерфейсе откройте **Настройки → Модели** — там видно статус
+каждой модели, точный путь, кнопки «Скачать» (где доступно), «Открыть папку» и
+команду для ручной загрузки.
+
+Папка моделей по умолчанию: `<проект>/models`. Другой диск можно указать
+переменной `MANGA_MODELS_DIR` в `.env`. Кэш HuggingFace/PyTorch тоже лежит
+внутри `models/cache/`.
+
+## Обязательные модели
+
+| Модель | Куда положить | Размер | Источник |
+|---|---|---|---|
+| Детектор баблов v3.3 (YOLO) | `models/detect-bubble/v3.3.pt` | ~113 МБ | https://huggingface.co/TomorrowDay/Detect-bubble-on-manga |
+| LaMa — клин баблов | `models/clean-lama/anime-manga-big-lama.pt` | ~206 МБ | https://huggingface.co/TomorrowDay/anime-manga-big-lama |
+| Manga OCR Base | `models/cache/huggingface/` (скачивается автоматически) | ~450 МБ | https://huggingface.co/kha-white/manga-ocr-base |
+
+> `anime-manga-big-lama` — перезалив сообщества: оригинальный источник не
+> установлен. Проверьте условия использования перед публикацией/использованием.
+
+## Опциональные модели
+
+| Модель | Куда положить | Размер | Источник |
+|---|---|---|---|
+| U-Net маски текста (brush 0.4-896) | `models/brush/0.4-896.pt` | ~98 МБ | https://huggingface.co/TomorrowDay/standard-scanlate-brush-unet |
+| Hayai OCR v2.7 Supernova | `models/ocr/hayai-ocr-v2.7-supernova/` | ~650 МБ | https://huggingface.co/JustANormalTinkerer/hayai-ocr-v2.7-supernova |
+| Manga OCR Base CPT | `models/ocr/manga-ocr-base-CPT/` | ~450 МБ | https://huggingface.co/muscgab/manga-ocr-base-CPT |
+| PaddleOCR-VL For Manga | `models/ocr/PaddleOCR-VL-For-Manga/` | ~1.9 ГБ | https://huggingface.co/jzhang533/PaddleOCR-VL-For-Manga |
+
+Без brush-модели клин работает через эвристику OpenCV (`brush_model=opencv`).
+Дополнительные OCR-модели требуют много VRAM (рекомендуется 8–12+ ГБ) и
+содержат собственный Python-код (`trust_remote_code`), который выполняется
+локально при загрузке модели.
+
+## Скачать автоматически
+
+### Из интерфейса
+
+**Настройки → Модели → Скачать**. Если репозиторий публичный и доступен через
+`huggingface_hub`, файл/папка скачается в правильное место, а статус обновится.
+
+### Из командной строки
+
+```powershell
+# Список и статус моделей
+uv run python -m scanlate.models_cli list
+uv run python -m scanlate.models_cli status
+
+# Скачать конкретную модель из каталога
+uv run python -m scanlate.models_cli download detect-bubble-v3.3
+uv run python -m scanlate.models_cli download anime-manga-big-lama
+```
+
+## Скачать вручную
+
+Если модель не скачивается через библиотеку (например, нужен ручной выбор
+файлов или не устраивает автоматический кэш), скачайте её с сайта HuggingFace
+или через CLI `hf`:
+
+```powershell
+# Один файл
+hf download TomorrowDay/Detect-bubble-on-manga v3.3.pt --local-dir models/detect-bubble
+hf download TomorrowDay/anime-manga-big-lama anime-manga-big-lama.pt --local-dir models/clean-lama
+hf download TomorrowDay/standard-scanlate-brush-unet 0.4-896.pt --local-dir models/brush
+
+# Папка OCR-модели целиком
+hf download muscgab/manga-ocr-base-CPT --local-dir models/ocr/manga-ocr-base-CPT
+```
+
+При скачивании с сайта HuggingFace кнопкой **Files and versions → Download**
+положите файлы в папки из таблицы выше. Для собственной OCR-модели создайте
+папку `models/ocr/<имя>/` и положите туда `config.json`, веса
+(`model.safetensors` / `pytorch_model.bin` / `model-*.safetensors`), файлы
+tokenizer/processor и `*.py`, если модель требует `trust_remote_code`. После
+этого нажмите **Проверить** в настройках (или перезапустите приложение) —
+модель появится в списке выбора OCR.
+
+## Апскейлер MangaJaNai (внешний)
+
+Апскейл использует отдельный headless-бэкенд `mangajanai_upscale.exe` из
+MangaJaNaiConverterGui. Он необязателен: без него остальные разделы работают.
+Путь задаётся переменной `MANGA_UPSCALER_EXE` в `.env`; также бэкенд ищется
+рядом с проектом в `MangaJaNaiConverterGui/inference/` и в `PATH`. ONNX-модели
+берутся из `aji-runtime.json` рядом с exe / стандартного pack store, либо из
+`MANGA_UPSCALER_MODELS_DIR` (через `;`), либо из `models/upscaler/`.

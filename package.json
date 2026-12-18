@@ -1,0 +1,15 @@
+{
+  "name": "standard-scanlate",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Единая сборка фронтендов Standard Scanlate (оболочка и редактор перевода)",
+  "scripts": {
+    "install:frontend": "npm --prefix frontend/web install --no-audit --no-fund && npm --prefix frontend/translator_ui install --no-audit --no-fund",
+    "build": "npm --prefix frontend/web run build && npm --prefix frontend/translator_ui run build",
+    "build:web": "npm --prefix frontend/web run build",
+    "build:translator": "npm --prefix frontend/translator_ui run build",
+    "dev:web": "npm --prefix frontend/web run dev",
+    "dev:translator": "npm --prefix frontend/translator_ui run dev",
+    "test:translator": "npm --prefix frontend/translator_ui test"
+  }
+}

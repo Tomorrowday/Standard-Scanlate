@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Чистый лист — студия ретуши сканов</title>
+  <link rel="icon" href="/clean/static/favicon.svg" type="image/svg+xml">
+  <meta name="description" content="Локальная студия ретуши сканов манги: маска кистью, нейросетевая очистка от водяных знаков, PNG на выходе.">
+  <link rel="stylesheet" href="/clean/static/styles.css?v=5">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true">
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 2 5.8L20 11l-6 2.2L12 19l-2-5.8L4 11l6-2.2L12 3Z"/><path d="m19 16 .7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16Z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-brush" viewBox="0 0 24 24"><path d="M14.5 3.5a2.12 2.12 0 0 1 3 3L9 15l-4 1 1-4 8.5-8.5Z"/><path d="m13 5 3 3"/><path d="M5 16c-1.2 0-2 1.2-2 3 2 .9 4.8.2 5.5-2"/></symbol>
+    <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a1.9 1.9 0 0 1 0-2.7l9.6-9.6a1.9 1.9 0 0 1 2.7 0l5.6 5.6a1.9 1.9 0 0 1 0 2.7L12.3 21H7Z"/><path d="M22 21H7"/><path d="m5.3 11.7 7 7"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="m19 6-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.9 4.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.2 3.2"/><path d="M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7c1.5 0 2.9-.3 4.1-.9"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><path d="m2 2 20 20"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
+  </svg>
+
+  <div id="app" class="app">
+    <aside class="sidebar">
+      <a class="brand" href="/" target="_top" title="Вернуться в Standard Scanlate">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40"><path d="M11 29c4-1 7-3 10-7l7-10" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M25 9c2.4 0 4 1.6 4 4" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M10 11.5c2.4-.7 4.5-1 6.6-1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".55"/><circle cx="30" cy="28" r="2.2" fill="currentColor"/><circle cx="9" cy="22" r="1.5" fill="currentColor" opacity=".55"/></svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">Чистый лист</span>
+          <span class="brand-sub">студия ретуши сканов</span>
+        </div>
+      </a>
+
+      <div class="side-head">
+        <span class="side-title">Проекты <span id="projectCount" class="count-pill">0</span></span>
+        <button id="refreshProjects" class="icon-btn side-refresh" type="button" title="Обновить список проектов" aria-label="Обновить список проектов">
+          <svg class="icon"><use href="#i-refresh"></use></svg>
+        </button>
+      </div>
+      <div id="projectList" class="project-list" aria-label="Список проектов"></div>
+
+      <div class="sidebar-footer">
+        <div class="how-card">
+          <div class="how-title">Три шага</div>
+          <ol class="how-steps">
+            <li><span>1</span><p>Выберите raw-главу трекера или папку из <code>projects</code></p></li>
+            <li><span>2</span><p>Закрасьте кистью водяной знак на любой странице</p></li>
+            <li><span>3</span><p>Запустите очистку и заберите готовые PNG</p></li>
+          </ol>
+        </div>
+        <div id="systemCard" class="system-card" title="Состояние нейросети">
+          <span class="sys-dot loading" id="sysDot"></span>
+          <div class="sys-text">
+            <span class="sys-name" id="sysName">Проверка окружения…</span>
+            <span class="sys-sub" id="sysSub">модель LaMa</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="project-heading">
+          <div class="eyebrow">Проект</div>
+          <h1 id="projectTitle">Загрузка…</h1>
+          <div id="projectMeta" class="meta-row"></div>
+        </div>
+        <div class="top-actions">
+          <button id="resetResultsBtn" class="btn btn-ghost" type="button" title="Удалить готовые PNG и начать заново" disabled>
+            <svg class="icon"><use href="#i-rotate"></use></svg><span>Сбросить</span>
+          </button>
+          <button id="openFolderBtn" class="btn btn-secondary" type="button" disabled title="Открыть папку с готовыми PNG в проводнике">
+            <svg class="icon"><use href="#i-folder"></use></svg><span>Открыть папку</span>
+          </button>
+          <button id="runBtn" class="btn btn-primary" type="button" disabled>
+            <svg class="icon"><use href="#i-spark"></use></svg><span id="runBtnLabel">Очистить всё</span><span id="runBtnBadge" class="btn-badge">0</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="stage-card" id="stageCard" data-view="mask">
+        <div class="stage-top">
+          <div class="page-chip">
+            <span id="pageCounter">— / —</span>
+            <span class="page-chip-divider"></span>
+            <span id="pageName" class="page-name">—</span>
+          </div>
+          <div class="view-switch" id="viewSwitch" role="tablist" aria-label="Режим просмотра">
+            <button type="button" data-view="mask" class="active" role="tab">Маска</button>
+            <button type="button" data-view="result" role="tab" disabled>Результат</button>
+            <button type="button" data-view="compare" role="tab" disabled>Сравнить</button>
+          </div>
+          <div class="stage-nav">
+            <button id="downloadPageBtn" class="icon-btn round" type="button" title="Скачать эту страницу в PNG" aria-label="Скачать эту страницу в PNG" hidden>
+              <svg class="icon"><use href="#i-download"></use></svg>
+            </button>
+            <button id="prevPageBtn" class="icon-btn round" type="button" title="Предыдущая страница (←)" aria-label="Предыдущая страница">
+              <svg class="icon"><use href="#i-chevron-left"></use></svg>
+            </button>
+            <button id="nextPageBtn" class="icon-btn round" type="button" title="Следующая страница (→)" aria-label="Следующая страница">
+              <svg class="icon"><use href="#i-chevron-right"></use></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="stage-area" id="stageArea">
+          <div class="stage-empty" id="stageEmpty" hidden>
+            <div class="empty-art"><svg class="icon"><use href="#i-layers"></use></svg></div>
+            <h3 id="emptyTitle">Нет проектов</h3>
+            <p id="emptyText">Добавьте папку с главой в <code>projects</code> и нажмите кнопку обновления списка.</p>
+          </div>
+
+          <div class="stage-inner" id="stageInner" hidden>
+            <img id="imgBase" class="stage-img" alt="Страница манги" draggable="false">
+            <div class="compare-layer" id="compareLayer" hidden>
+              <img id="imgBefore" class="stage-img compare-before" alt="Оригинал" draggable="false">
+              <div class="compare-divider" id="compareHandle"><span class="compare-grip"><svg class="icon"><use href="#i-chevron-left"></use></svg><svg class="icon"><use href="#i-chevron-right"></use></svg></span></div>
+              <span class="compare-tag compare-tag-left">Оригинал</span>
+              <span class="compare-tag compare-tag-right">Результат</span>
+            </div>
+            <canvas id="maskOverlay" class="mask-overlay" aria-hidden="true"></canvas>
+            <div id="brushCursor" class="brush-cursor" hidden></div>
+            <div id="resultBadge" class="result-badge" hidden></div>
+          </div>
+
+          <div id="stageHint" class="stage-hint" hidden>
+            <svg class="icon"><use href="#i-brush"></use></svg>
+            <span>Закрасьте водяной знак кистью — маска применится ко всем страницам</span>
+          </div>
+          <div id="stageLoading" class="stage-loading" hidden><span class="spinner"></span></div>
+          <div id="stageMessage" class="stage-message" hidden></div>
+
+          <div class="zoom-control" id="zoomControl" role="group" aria-label="Масштаб" hidden>
+            <button id="zoomInBtn" class="zoom-btn" type="button" title="Приблизить (+ или колесо мыши)" aria-label="Приблизить"><svg class="icon"><use href="#i-plus"></use></svg></button>
+            <button id="zoomValueBtn" class="zoom-value" type="button" title="Сбросить масштаб до 100% (0)" aria-label="Сбросить масштаб">100%</button>
+            <button id="zoomOutBtn" class="zoom-btn" type="button" title="Отдалить (− или колесо мыши)" aria-label="Отдалить"><svg class="icon"><use href="#i-minus"></use></svg></button>
+            <div class="zoom-divider"></div>
+            <button id="zoomFitBtn" class="zoom-btn zoom-fit" type="button" title="Вписать страницу в окно (0)" aria-label="Вписать страницу"><svg class="icon"><use href="#i-maximize"></use></svg></button>
+          </div>
+
+          <div class="toolbar" id="toolbar" role="toolbar" aria-label="Инструменты маски">
+            <div class="tool-group">
+              <button id="toolBrush" class="tool-btn active" type="button" title="Кисть (B)"><svg class="icon"><use href="#i-brush"></use></svg><span>Кисть</span></button>
+              <button id="toolEraser" class="tool-btn" type="button" title="Ластик (E)"><svg class="icon"><use href="#i-eraser"></use></svg><span>Ластик</span></button>
+              <button id="toolPan" class="tool-btn" type="button" title="Рука: перетаскивание увеличенного листа (H или пробел)"><svg class="icon"><use href="#i-hand"></use></svg><span>Рука</span></button>
+            </div>
+            <div class="tool-sep"></div>
+            <div class="tool-group">
+              <button id="undoBtn" class="tool-icon" type="button" title="Отменить (Ctrl+Z)" aria-label="Отменить"><svg class="icon"><use href="#i-undo"></use></svg></button>
+              <button id="redoBtn" class="tool-icon" type="button" title="Повторить (Ctrl+Shift+Z)" aria-label="Повторить"><svg class="icon"><use href="#i-redo"></use></svg></button>
+              <button id="clearMaskBtn" class="tool-icon danger" type="button" title="Очистить маску" aria-label="Очистить маску"><svg class="icon"><use href="#i-trash"></use></svg></button>
+            </div>
+            <div class="tool-sep"></div>
+            <div class="brush-size">
+              <span class="brush-dot" id="brushDot"></span>
+              <input id="brushSize" type="range" min="4" max="96" step="1" value="26" aria-label="Размер кисти">
+              <span class="brush-value"><span id="brushValue">26</span> px</span>
+            </div>
+            <div class="tool-sep"></div>
+            <button id="toggleMaskBtn" class="tool-icon active" type="button" title="Показать или скрыть маску (M)" aria-label="Показать или скрыть маску"><svg class="icon"><use href="#i-eye"></use></svg></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="filmstrip-card">
+        <div class="film-head">
+          <div class="film-heading">
+            <span class="film-title">Страницы</span>
+            <span id="filmMeta" class="film-meta"></span>
+          </div>
+          <div class="film-legend" aria-label="Обозначения статусов">
+            <span><i class="legend-dot ok"></i>готово</span>
+            <span><i class="legend-dot stale"></i>устарело</span>
+            <span><i class="legend-dot idle"></i>нет результата</span>
+          </div>
+        </div>
+        <div class="film-scroll" id="filmScroll">
+          <div id="filmTrack" class="film-track"></div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="inspector" aria-label="Параметры обработки">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Маска</h2>
+          <span id="maskSavedChip" class="chip chip-saved"><i></i><span>Сохранена</span></span>
+        </div>
+        <div class="mask-summary">
+          <div class="mask-stat"><span id="maskCoverage">0%</span><small>площади страницы</small></div>
+          <div class="mask-stat"><span id="maskStrokes">0</span><small id="maskStrokesLabel">штрихов</small></div>
+        </div>
+        <div class="scope-note">
+          <svg class="icon"><use href="#i-layers"></use></svg>
+          <span>Одна маска — <b>все <span id="scopePages">0</span> <span id="scopePagesWord">страниц</span></b>. Координаты масштабируются под каждую страницу.</span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Обработка</h2>
+          <button class="link-btn" id="resetSettingsBtn" type="button" title="Вернуть значения по умолчанию">Сбросить</button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label"><span>Расширение маски</span><output id="dilateValue">4 px</output></div>
+          <input id="dilateRange" type="range" min="0" max="16" step="1" value="4" aria-label="Расширение маски">
+          <p>Запас вокруг кисти, чтобы захватить полупрозрачные края знака.</p>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label"><span>Контекст вокруг</span><output id="contextValue">128 px</output></div>
+          <input id="contextRange" type="range" min="64" max="256" step="16" value="128" aria-label="Контекст вокруг">
+          <p>Сколько соседних пикселей страницы видит модель при восстановлении.</p>
+        </div>
+      </section>
+
+      <section class="panel job-panel" id="jobPanel">
+        <div class="panel-head">
+          <h2>Готовность</h2>
+          <span id="jobStateChip" class="chip">Ожидание</span>
+        </div>
+        <div class="ready-numbers">
+          <span id="readyCount" class="ready-count">0</span>
+          <span id="readyTotal" class="ready-total">/ 0 <span>страниц</span></span>
+          <span id="readyPercent" class="ready-percent">0%</span>
+        </div>
+        <div class="progress-track"><div id="progressBar" class="progress-fill"></div></div>
+        <div id="jobInfo" class="job-info">Маска ещё не создана</div>
+        <div class="job-actions">
+          <button id="testBtn" class="btn btn-test" type="button" disabled>
+            <svg class="icon"><use href="#i-arrow-right"></use></svg><span id="testBtnLabel">Проверить страницу</span>
+          </button>
+          <button id="stopBtn" class="btn btn-danger" type="button" hidden>
+            <svg class="icon"><use href="#i-stop"></use></svg><span>Остановить</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="panel tip-panel">
+        <div class="tip-icon"><svg class="icon"><use href="#i-info"></use></svg></div>
+        <div>
+          <b>Совет</b>
+          <p>Ведите кисть с небольшим запасом вокруг букв. Сеть восстановит фон по окружающей области, а пиксели вне маски останутся нетронутыми.</p>
+        </div>
+      </section>
+
+      <div class="shortcuts" aria-hidden="true">
+        <span><kbd>B</kbd> кисть</span><span><kbd>E</kbd> ластик</span><span><kbd>H</kbd> рука</span><span><kbd>[</kbd><kbd>]</kbd> размер</span><span><kbd>+</kbd><kbd>−</kbd> масштаб</span><span><kbd>0</kbd> вписать</span><span><kbd>Ctrl</kbd>+<kbd>Z</kbd> отмена</span>
+      </div>
+    </aside>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+  <div id="modalRoot"></div>
+
+  <script src="/clean/static/app.js?v=5"></script>
+</body>
+</html>

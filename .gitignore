@@ -1,0 +1,63 @@
+# Python / окружения
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / фронтенд
+node_modules/
+frontend/*/node_modules/
+frontend/*/.next/
+frontend/*/out/
+frontend/*/dist/
+frontend/*/*.tsbuildinfo
+
+# Runtime-данные и БД (живые данные не в git)
+/data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+/logs/
+*.log
+/projects/
+/output/
+/library/
+/release/
+
+# Веса и модели (скачиваются отдельно)
+/models/
+/weights/
+*.pt
+*.pth
+*.onnx
+*.bin
+*.safetensors
+*.ckpt
+
+# Секреты и локальные настройки
+.env
+.env.*
+*.env
+!.env.example
+
+# IDE / агенты / временное
+.idea/
+.vscode/
+/repomix/
+.kilo/
+/Ultralytics/
+/test_data/
+Thumbs.db
+.DS_Store
+*.tmp
+*.tsbuildinfo
+manga_translator_history_*.bundle
+*.zip
+*.sha256
+*.part
