@@ -20,12 +20,11 @@ if str(SRC) not in sys.path:
 
 from scanlate import __version__  # noqa: E402
 
-EXCLUDED_DIRS = {
+# Каталоги-артефакты и окружения, которые исключаются на любой глубине.
+EXCLUDED_ANYWHERE_DIRS = {
     ".git",
-    ".github",
     ".venv",
     "venv",
-    "env",
     "node_modules",
     "__pycache__",
     ".pytest_cache",
@@ -35,6 +34,20 @@ EXCLUDED_DIRS = {
     ".idea",
     ".vscode",
     ".kilo",
+    ".vercel",
+    ".snowflake",
+    ".v0-trash",
+    "Ultralytics",
+    "test_data",
+    "repomix",
+    "dist",
+    "build",
+}
+# Пользовательские/служебные каталоги только в корне проекта: одноимённые
+# пакеты внутри src (например, src/scanlate/library) должны попасть в архив.
+EXCLUDED_ROOT_DIRS = {
+    ".github",
+    "env",
     "data",
     "models",
     "weights",
@@ -44,14 +57,8 @@ EXCLUDED_DIRS = {
     "projects",
     "output",
     "library",
-    "Ultralytics",
-    "test_data",
-    "repomix",
-    "tests",
-    "dist",
     "release",
-    "build",
-    "*.egg-info",
+    "tests",
 }
 EXCLUDED_FILES = {
     ".env",
@@ -62,10 +69,16 @@ EXCLUDED_FILES = {
 EXCLUDED_RELATIVE_FILES = {
     "docs/RELEASING.md",
     "docs/todo.txt",
+    "docs/todo.md",
     "frontend/translator_ui/tsconfig.tsbuildinfo",
     "frontend/translator_ui/pnpm-lock.yaml",
     "frontend/translator_ui/pnpm-workspace.yaml",
 }
+EXCLUDED_RELATIVE_PREFIXES = (
+    "docs/notes/",
+    "docs/internal/",
+    "docs/drafts/",
+)
 # В release-архиве из scripts/ нужны только файлы, которые запускает start.bat.
 RELEASE_SCRIPTS = {
     "scripts/ensure_uv.bat",
@@ -92,10 +105,12 @@ INCLUDED_BUILD_DIRS = {
 
 
 def _is_excluded_dir(relative: str, name: str) -> bool:
-    if name in EXCLUDED_DIRS:
-        return True
     if relative in INCLUDED_BUILD_DIRS:
         return False
+    if name in EXCLUDED_ANYWHERE_DIRS:
+        return True
+    if "/" not in relative and name in EXCLUDED_ROOT_DIRS:
+        return True
     if relative.endswith(".egg-info"):
         return True
     return False
@@ -120,7 +135,7 @@ def collect_files(root: Path) -> list[Path]:
             relative = path.relative_to(root).as_posix()
             if path.name in EXCLUDED_FILES or path.name.startswith(".env.") and path.name != ".env.example":
                 continue
-            if relative in EXCLUDED_RELATIVE_FILES:
+            if relative in EXCLUDED_RELATIVE_FILES or relative.startswith(EXCLUDED_RELATIVE_PREFIXES):
                 continue
             if relative.startswith("scripts/") and relative not in RELEASE_SCRIPTS:
                 continue
