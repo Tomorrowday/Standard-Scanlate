@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import urllib.error
 import zipfile
 from pathlib import Path
 
@@ -11,10 +12,13 @@ from types import SimpleNamespace
 
 from scanlate.core.device import cuda_architecture_supported, get_device, device_mode
 from scanlate.models_catalog import list_models, models_root
+from scanlate.updater import core as updater_core
 from scanlate.updater.core import (
     _select_asset,
     apply_pending_update,
+    auto_update,
     backup_sqlite_db,
+    check_for_update,
     find_uv,
     get_pending,
     is_newer_version,
@@ -115,6 +119,103 @@ def test_version_comparison():
     assert is_newer_version("1.0.0", "0.9.9")
     assert not is_newer_version("v0.1.0", "0.1.0")
     assert not is_newer_version("0.1.0", "0.1.1")
+
+
+class _FakeRedirectResponse:
+    def __init__(self, url: str):
+        self._url = url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def geturl(self) -> str:
+        return self._url
+
+
+def _project_with_version(tmp_path: Path, version: str = "0.1.0") -> Path:
+    root = tmp_path / "project"
+    (root / "src" / "scanlate").mkdir(parents=True)
+    (root / "src" / "scanlate" / "__init__.py").write_text(
+        f'__version__ = "{version}"\n',
+        encoding="utf-8",
+    )
+    return root
+
+
+def test_check_for_update_falls_back_to_web_when_api_rate_limited(tmp_path: Path, monkeypatch):
+    root = _project_with_version(tmp_path)
+
+    def fail_api(*args, **kwargs):
+        raise urllib.error.HTTPError("https://api.github.com/", 403, "rate limit", {}, None)
+
+    monkeypatch.setattr(updater_core, "_http_get_json", fail_api)
+    monkeypatch.setattr(updater_core, "github_repo", lambda: "Tomorrowday/Standard-Scanlate")
+    monkeypatch.setattr(
+        updater_core.urllib.request,
+        "urlopen",
+        lambda request, timeout=0: _FakeRedirectResponse(
+            "https://github.com/Tomorrowday/Standard-Scanlate/releases/tag/v0.9.0"
+        ),
+    )
+
+    info = check_for_update(root, force=True)
+
+    assert info["error"] is None
+    assert info["latest_version"] == "0.9.0"
+    assert info["tag"] == "v0.9.0"
+    assert info["update_available"] is True
+    assert (
+        info["asset"]["browser_download_url"]
+        == "https://github.com/Tomorrowday/Standard-Scanlate/releases/download/v0.9.0/Standard-Scanlate-v0.9.0.zip"
+    )
+    assert (
+        info["checksum_asset"]["browser_download_url"]
+        == "https://github.com/Tomorrowday/Standard-Scanlate/releases/download/v0.9.0/Standard-Scanlate-v0.9.0.zip.sha256"
+    )
+    assert (root / "data" / "updates" / "check_cache.json").is_file()
+
+
+def test_check_for_update_reports_error_when_all_sources_fail(tmp_path: Path, monkeypatch):
+    root = _project_with_version(tmp_path)
+
+    def fail_api(*args, **kwargs):
+        raise urllib.error.HTTPError("https://api.github.com/", 403, "rate limit", {}, None)
+
+    def fail_web(*args, **kwargs):
+        raise urllib.error.URLError("offline")
+
+    monkeypatch.setattr(updater_core, "_http_get_json", fail_api)
+    monkeypatch.setattr(updater_core, "github_repo", lambda: "Tomorrowday/Standard-Scanlate")
+    monkeypatch.setattr(updater_core.urllib.request, "urlopen", fail_web)
+
+    info = check_for_update(root, force=True)
+
+    assert info["update_available"] is False
+    assert info["error"] is not None
+    assert "ограничил" in info["error"]
+
+
+def test_auto_update_prints_check_error(tmp_path: Path, monkeypatch, capsys):
+    root = _project_with_version(tmp_path)
+    monkeypatch.delenv("MANGA_UPDATE_CHECK", raising=False)
+    monkeypatch.setattr(updater_core, "is_git_checkout", lambda _root=None: False)
+    monkeypatch.setattr(
+        updater_core,
+        "check_for_update",
+        lambda *args, **kwargs: {
+            "error": "GitHub временно ограничил запросы, попробуйте позже",
+            "update_available": False,
+        },
+    )
+
+    result = auto_update(root)
+
+    captured = capsys.readouterr()
+    assert "ограничил" in result["message"]
+    assert "ограничил" in captured.err
 
 
 def test_backup_sqlite_db_copies_data(tmp_path: Path):

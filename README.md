@@ -63,7 +63,7 @@ uv run python -m scanlate.models_cli download detect-bubble-v3.3
 uv run python -m scanlate.updater check
 
 # Сборка release-архива локально
-uv run python scripts/build_release.py --version v0.1.0 --output-dir release
+uv run python scripts/build_release.py --version v0.1.2 --output-dir release
 ```
 
 ## Модели

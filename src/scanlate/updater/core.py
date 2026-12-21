@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
+from urllib.parse import quote, unquote, urlparse
 from typing import Any
 
 DEFAULT_GITHUB_REPO = os.environ.get("MANGA_GITHUB_REPO", "Tomorrowday/Standard-Scanlate").strip()
@@ -170,6 +171,53 @@ def _release_payload(release: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _release_from_tag(repo: str, tag: str) -> dict[str, Any]:
+    clean_tag = tag.strip()
+    version = clean_tag.lstrip("vV")
+    zip_name = f"Standard-Scanlate-v{version}.zip"
+    checksum_name = zip_name + ".sha256"
+    encoded_tag = quote(clean_tag, safe="")
+    download_base = f"https://github.com/{repo}/releases/download/{encoded_tag}"
+    return {
+        "tag": clean_tag,
+        "latest_version": version,
+        "release_name": clean_tag,
+        "notes": "",
+        "release_url": f"https://github.com/{repo}/releases/tag/{encoded_tag}",
+        "published_at": None,
+        "asset": {
+            "name": zip_name,
+            "browser_download_url": f"{download_base}/{zip_name}",
+        },
+        "checksum_asset": {
+            "name": checksum_name,
+            "browser_download_url": f"{download_base}/{checksum_name}",
+        },
+    }
+
+
+def _fetch_latest_release_via_web(repo: str, timeout: float = 8.0) -> dict[str, Any]:
+    """Резервная проверка через редирект github.com/.../releases/latest (без API-лимита)."""
+    url = f"https://github.com/{repo}/releases/latest"
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": f"{USER_AGENT}/{current_version()}",
+            "Accept": "text/html,application/xhtml+xml",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        final_url = response.geturl()
+    marker = "/releases/tag/"
+    path = urlparse(final_url).path
+    if marker not in path:
+        raise ValueError("GitHub не вернул ссылку на последний релиз")
+    tag = unquote(path.split(marker, 1)[1].strip("/").split("/", 1)[0])
+    if not tag:
+        raise ValueError("GitHub не вернул тег последнего релиза")
+    return _release_from_tag(repo, tag)
+
+
 def _cache_file(root: Path | None) -> Path:
     return updates_dir(root or project_root()) / "check_cache.json"
 
@@ -233,29 +281,36 @@ def check_for_update(
             result["error"] = "Не задан репозиторий GitHub (MANGA_GITHUB_REPO)"
             return result
         try:
-            release = _release_payload(_http_get_json(f"https://api.github.com/repos/{repo}/releases/latest", timeout=timeout))
+            release = _release_payload(
+                _http_get_json(f"https://api.github.com/repos/{repo}/releases/latest", timeout=timeout)
+            )
+        except Exception as api_exc:
+            # При исчерпании анонимного лимита GitHub API (403/429) или других
+            # сбоях API пробуем публичный редирект страницы релиза.
+            try:
+                release = _fetch_latest_release_via_web(repo, timeout=timeout)
+            except Exception:
+                if isinstance(api_exc, urllib.error.HTTPError):
+                    if api_exc.code == 404:
+                        result["error"] = "На GitHub ещё нет опубликованных релизов"
+                    elif api_exc.code in {403, 429}:
+                        result["error"] = "GitHub временно ограничил запросы, попробуйте позже"
+                    else:
+                        result["error"] = f"Ошибка GitHub API: HTTP {api_exc.code}"
+                else:
+                    result["error"] = f"Не удалось проверить обновления: {api_exc}"
+                if cache and isinstance(cache.get("release"), dict):
+                    release = cache["release"]
+                else:
+                    return result
+        try:
             cache_path = _cache_file(base)
             cache_path.write_text(
                 json.dumps({"checked_at": int(time.time()), "release": release}, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                result["error"] = "На GitHub ещё нет опубликованных релизов"
-            elif exc.code == 403:
-                result["error"] = "GitHub API временно ограничил запросы, попробуйте позже"
-            else:
-                result["error"] = f"Ошибка GitHub API: HTTP {exc.code}"
-            if cache and isinstance(cache.get("release"), dict):
-                release = cache["release"]
-            else:
-                return result
-        except Exception as exc:
-            result["error"] = f"Не удалось проверить обновления: {exc}"
-            if cache and isinstance(cache.get("release"), dict):
-                release = cache["release"]
-            else:
-                return result
+        except OSError:
+            pass
 
     latest = str(release.get("latest_version") or "")
     result.update(
@@ -707,15 +762,18 @@ def auto_update(root: Path | str | None = None) -> dict[str, Any]:
 
         if not _update_check_enabled():
             result["message"] = "Проверка обновлений отключена (MANGA_UPDATE_CHECK=0)"
+            print(f"[update] {result['message']}")
             return result
 
         info = check_for_update(base, force=True, timeout=6.0)
         if info.get("error") and not info.get("update_available"):
             result["message"] = info["error"]
+            print(f"[update] {result['message']}", file=sys.stderr)
             return result
         if not info.get("update_available"):
             result["latest_version"] = info.get("latest_version")
             result["message"] = "Обновлений нет"
+            print(f"[update] {result['message']}")
             return result
 
         latest = info["latest_version"]
