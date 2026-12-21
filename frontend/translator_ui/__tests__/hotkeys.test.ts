@@ -4,11 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   DEFAULT_HOTKEYS,
   HOTKEYS_STORAGE_KEY,
+  fontHotkeyActionId,
   formatKeyEvent,
   loadHotkeys,
   matchHotkey,
+  mergeFontHotkeys,
   type HotkeyConfig,
 } from "@/lib/hotkeys"
+import { MANGA_FONTS, getMangaFonts } from "@/lib/manga-fonts"
 import { dispatchMangaHotkey, type HotkeyDispatchContext } from "@/hooks/hotkey-dispatcher"
 import type { TextBlock } from "@/lib/types"
 
@@ -144,6 +147,82 @@ describe("loadHotkeys: миграция KeyC -> Shift+C", () => {
     storage.set(HOTKEYS_STORAGE_KEY, "{ not json")
     expect(loadHotkeys()).toEqual(DEFAULT_HOTKEYS)
   })
+
+  it("мигрирует статичные font1..font7 на бинды по id шрифта", () => {
+    storage.set(
+      HOTKEYS_STORAGE_KEY,
+      JSON.stringify({
+        font1: { code: "KeyX", label: "X", name: "Шрифт", category: "font" },
+      })
+    )
+
+    const loaded = loadHotkeys()
+    expect(loaded[fontHotkeyActionId("v_CCFaceFront")].code).toBe("KeyX")
+    expect((loaded as Record<string, unknown>).font1).toBeUndefined()
+  })
+
+  it("сохраняет пользовательские бинды новых шрифтов", () => {
+    const fonts = [
+      ...getMangaFonts(),
+      { id: "CustomFont", label: "CustomFont", index: 8 },
+    ]
+    storage.set(
+      HOTKEYS_STORAGE_KEY,
+      JSON.stringify({
+        [fontHotkeyActionId("CustomFont")]: {
+          code: "KeyK",
+          ctrl: true,
+          label: "Ctrl+K",
+          name: "Шрифт: CustomFont",
+          category: "font",
+        },
+      })
+    )
+
+    const loaded = loadHotkeys(fonts)
+    expect(loaded[fontHotkeyActionId("CustomFont")].label).toBe("Ctrl+K")
+  })
+
+  it("не теряет бинд нового шрифта, если список шрифтов ещё не загружен", () => {
+    storage.set(
+      HOTKEYS_STORAGE_KEY,
+      JSON.stringify({
+        [fontHotkeyActionId("CustomFont")]: {
+          code: "KeyK",
+          ctrl: true,
+          label: "Ctrl+K",
+          name: "Шрифт: CustomFont",
+          category: "font",
+        },
+      })
+    )
+
+    // Стартовый снапшот загружается до ответа /api/fonts, где известны только дефолтные шрифты.
+    const early = loadHotkeys()
+    expect(early[fontHotkeyActionId("CustomFont")].label).toBe("Ctrl+K")
+
+    // Когда шрифты подгрузились, пользовательский бинд остаётся на месте.
+    const merged = mergeFontHotkeys(early, [
+      ...getMangaFonts(),
+      { id: "CustomFont", label: "CustomFont", index: 8 },
+    ])
+    expect(merged[fontHotkeyActionId("CustomFont")].code).toBe("KeyK")
+    expect(merged[fontHotkeyActionId("CustomFont")].label).toBe("Ctrl+K")
+  })
+
+  it("удаляет устаревшие действия W&Del / L&Del из сохранённой раскладки", () => {
+    storage.set(
+      HOTKEYS_STORAGE_KEY,
+      JSON.stringify({
+        spotWhiteDel: { code: "KeyW", shift: true, label: "Shift+W", name: "Белый + Удалить", category: "cleaning" },
+        spotLamaDel: { code: "KeyL", shift: true, label: "Shift+L", name: "LaMa + Удалить", category: "cleaning" },
+      })
+    )
+
+    const loaded = loadHotkeys() as unknown as Record<string, unknown>
+    expect(loaded.spotWhiteDel).toBeUndefined()
+    expect(loaded.spotLamaDel).toBeUndefined()
+  })
 })
 
 describe("dispatchMangaHotkey", () => {
@@ -236,6 +315,42 @@ describe("dispatchMangaHotkey", () => {
     const event = keyEvent({ code: "Delete" })
     expect(dispatchMangaHotkey(event, makeCtx({ onDeleteBlock, selectedId: null }))).toBe(false)
     expect(onDeleteBlock).not.toHaveBeenCalled()
+  })
+
+  it("назначает цифровые хоткеи новым шрифтам и применяет их", () => {
+    const customFont = { id: "CustomFont", label: "CustomFont", index: 8 }
+    MANGA_FONTS.push(customFont)
+    try {
+      const extraFonts = [...getMangaFonts()]
+      const hotkeys = mergeFontHotkeys(DEFAULT_HOTKEYS, extraFonts)
+      const onUpdateBlock = vi.fn()
+
+      expect(hotkeys[fontHotkeyActionId("CustomFont")].code).toBe("Digit8")
+
+      const event = keyEvent({ code: "Digit8" })
+      expect(
+        dispatchMangaHotkey(event, makeCtx({ hotkeys, onUpdateBlock }))
+      ).toBe(true)
+      expect(onUpdateBlock).toHaveBeenCalledWith("b1", { fontFamily: "CustomFont" })
+    } finally {
+      MANGA_FONTS.pop()
+    }
+  })
+
+  it("применяет переназначенную комбинацию для шрифта", () => {
+    const hotkeys = { ...DEFAULT_HOTKEYS }
+    hotkeys[fontHotkeyActionId("v_CCFaceFront")] = {
+      code: "KeyK",
+      ctrl: true,
+      label: "Ctrl+K",
+      name: "Шрифт",
+      category: "font",
+    }
+    const onUpdateBlock = vi.fn()
+
+    const event = keyEvent({ code: "KeyK", ctrlKey: true })
+    expect(dispatchMangaHotkey(event, makeCtx({ hotkeys, onUpdateBlock }))).toBe(true)
+    expect(onUpdateBlock).toHaveBeenCalledWith("b1", { fontFamily: "v_CCFaceFront" })
   })
 
   it("переключает страницы по Q/E", () => {

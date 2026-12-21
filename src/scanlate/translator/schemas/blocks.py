@@ -43,6 +43,8 @@ class TextBlockItem(BaseModel):
     speaker: str = ""
     order_index: int = 0
     font_size: Optional[int] = None
+    # Измеренный кегль оригинала (единицы страницы 1200px); None — не измерен.
+    original_font_size: Optional[float] = None
     font_family: Optional[str] = "v_CCFaceFront"
     is_bold: Optional[bool] = False
     is_italic: Optional[bool] = False

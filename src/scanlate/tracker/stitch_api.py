@@ -127,7 +127,6 @@ def _open_in_explorer(path: Path) -> None:
 @router.get("/folders")
 def list_folders(request: Request) -> list[dict[str, Any]]:
     """Папки для склейки по главам библиотеки: только итоговый translated."""
-    config = _config(request)
     with request.app.state.db.session() as session:
         chapters = list(
             session.scalars(

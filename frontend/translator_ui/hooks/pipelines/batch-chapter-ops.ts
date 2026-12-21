@@ -15,6 +15,7 @@ import {
   runCleanPage,
 } from "@/lib/api"
 import { loadImage, bakePageBlob, mapDbBlockToTextBlock } from "@/lib/typeset"
+import { notifyError, notifySuccess } from "@/lib/ui-feedback"
 import type {
   BatchChapterActionsProps,
   BatchAction,
@@ -25,6 +26,7 @@ export interface BatchChapterOpsContext {
   pages: PageItem[]
   chapterId?: number
   titleDefaultFontSize: number
+  titleAutoFontScaleWithBase?: boolean
   ensureCurrentPageSaved: () => Promise<void>
   setProgress: (progress: BatchProgress | null) => void
   setJustFinished: (action: BatchAction | null) => void
@@ -60,7 +62,12 @@ export async function exportBakePageOp(ctx: BatchChapterOpsContext, page: PageIt
     : getPageImageUrl(page.id)
 
   const baseImg = await loadImage(baseImgUrl)
-  const blob = await bakePageBlob(baseImg, blocks, ctx.titleDefaultFontSize)
+  const blob = await bakePageBlob(
+    baseImg,
+    blocks,
+    ctx.titleDefaultFontSize,
+    ctx.titleAutoFontScaleWithBase ?? true
+  )
 
   if (!blob) {
     throw new Error("Не удалось сформировать PNG")
@@ -77,14 +84,14 @@ export async function exportChapterScriptOp(ctx: BatchChapterOpsContext): Promis
   if (!ctx.chapterId) return
   await ctx.ensureCurrentPageSaved()
 
-  ctx.setProgress({ action: "script-export", done: 0, total: 1, label: "Saving JSON to chapter folder..." })
+  ctx.setProgress({ action: "script-export", done: 0, total: 1, label: "Saving JSON to raw folder..." })
   try {
     const res = await exportChapterScriptToFolder(ctx.chapterId)
     ctx.setJustFinished("script-export")
     setTimeout(() => ctx.setJustFinished(null), 2500)
-    alert(`Скрипт главы успешно сохранён в папку:\n${res.saved_path}`)
+    notifySuccess(`Скрипт главы успешно сохранён в папку raw:\n${res.saved_path}`)
   } catch (e) {
-    alert("Ошибка сохранения скрипта: " + String(e))
+    notifyError("Ошибка сохранения скрипта: " + String(e))
   } finally {
     ctx.setProgress(null)
   }
@@ -95,7 +102,7 @@ export async function importChapterScriptOp(ctx: BatchChapterOpsContext, isRunni
   if (!ctx.chapterId || isRunning) return
   await ctx.ensureCurrentPageSaved()
 
-  ctx.setProgress({ action: "script-import", done: 0, total: 1, label: "Checking chapter folder for dialogues JSON..." })
+  ctx.setProgress({ action: "script-import", done: 0, total: 1, label: "Checking raw folder for dialogues JSON..." })
   try {
     const res = await pickAndImportChapterScript(ctx.chapterId)
 
@@ -117,7 +124,7 @@ export async function importChapterScriptOp(ctx: BatchChapterOpsContext, isRunni
       }
 
       const msg = [
-        res.auto_found ? "⚡ Файл найден автоматически в папке главы!" : null,
+        res.auto_found ? "⚡ Файл найден автоматически в папке raw!" : null,
         `Файл: ${res.file_path}`,
         `Успешно импортировано реплик: ${res.updated_count}`,
         res.updated_speakers_count ? `Распознано спикеров: ${res.updated_speakers_count}` : null,
@@ -125,7 +132,7 @@ export async function importChapterScriptOp(ctx: BatchChapterOpsContext, isRunni
         .filter(Boolean)
         .join("\n")
 
-      alert(msg)
+      notifySuccess(msg)
       ctx.setJustFinished("script-import")
       setTimeout(() => ctx.setJustFinished(null), 2000)
       ctx.onCompleteBatch?.()
@@ -137,7 +144,7 @@ export async function importChapterScriptOp(ctx: BatchChapterOpsContext, isRunni
     // Не глотаем ошибку: если файл в папке битый, пользователь должен увидеть
     // причину, а затем уже решить, выбирать ли другой файл вручную.
     console.error("Автоматический импорт скрипта не удался:", err)
-    alert("Не удалось импортировать скрипт главы:\n" + String(err))
+    notifyError("Не удалось импортировать скрипт главы:\n" + String(err))
     ctx.fileInputRef.current?.click()
   } finally {
     ctx.setProgress(null)
@@ -173,11 +180,11 @@ export async function importChapterScriptFileOp(
       .filter(Boolean)
       .join("\n")
 
-    alert(msg)
+    notifySuccess(msg)
     ctx.setJustFinished("script-import")
     setTimeout(() => ctx.setJustFinished(null), 2000)
   } catch (err) {
-    alert("Ошибка импорта: " + String(err))
+    notifyError("Ошибка импорта: " + String(err))
   } finally {
     ctx.setProgress(null)
     if (ctx.fileInputRef.current) ctx.fileInputRef.current.value = ""

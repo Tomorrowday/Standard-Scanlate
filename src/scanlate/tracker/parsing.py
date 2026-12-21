@@ -25,14 +25,17 @@ _FULLWIDTH = str.maketrans(
 )
 
 _NUMBER_PATTERNS = [
-    re.compile(r"第\s*(\d+(?:\.\d+)?)\s*[話话章回]"),
+    re.compile(r"第\s*(\d+(?:[.,]\d+)?)\s*[話话章回]"),
     re.compile(r"(?:chapter|chap\.?|ch\.?|episode|ep\.?|глава|гл\.?)\s*#?\s*(\d+(?:[.,]\d+)?)", re.I),
-    re.compile(r"[【\[]\s*(\d+(?:\.\d+)?)\s*(?:話|话|章|回)"),
-    re.compile(r"#\s*(\d+(?:\.\d+)?)"),
+    re.compile(r"[【\[]\s*(\d+(?:[.,]\d+)?)\s*(?:話|话|章|回)"),
+    re.compile(r"#\s*(\d+(?:[.,]\d+)?)"),
 ]
 
 _CIRCLED_PART_RE = re.compile(r"[\u2460-\u2473]")  # ① … ⑳
 _ROMAN_PART_RE = re.compile(r"(?:\s*(前編|中編|後編))\s*$")
+_DASH_PART_RE = re.compile(
+    r"(?:第\s*\d+(?:[.,]\d+)?\s*[話话章回]|#\s*\d+(?:[.,]\d+)?)\s*[-‐‑‒–—−ー]\s*(\d+)"
+)
 
 
 def clean_space(text: str | None) -> str:
@@ -62,8 +65,8 @@ def parse_chapter_number(text: str | None) -> float | None:
                 continue
     if base is None:
         pure = normalized.strip()
-        if re.fullmatch(r"\d+(?:\.\d+)?", pure):
-            base = float(pure)
+        if re.fullmatch(r"\d+(?:[.,]\d+)?", pure):
+            base = float(pure.replace(",", "."))
     if base is None:
         return None
 
@@ -80,6 +83,16 @@ def parse_chapter_number(text: str | None) -> float | None:
         roman = _ROMAN_PART_RE.search(original)
         if roman:
             part = {"前編": 1, "中編": 2, "後編": 3}[roman.group(1)]
+            return round(base + part / 100.0, 2)
+
+    # Части вида «第27話-2» / «【#2-2】»: та же схема, что и с кружками.
+    dash_part = _DASH_PART_RE.search(normalized)
+    if dash_part:
+        try:
+            part = int(dash_part.group(1))
+        except ValueError:
+            part = 0
+        if part > 0:
             return round(base + part / 100.0, 2)
 
     return base

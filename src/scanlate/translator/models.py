@@ -18,7 +18,6 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
-    String,
     Text,
     text,
 )
@@ -41,6 +40,7 @@ class TranslatorTitle(Base):
     folder_path = Column(Text, nullable=False)
     description = Column(Text, default="")
     default_font_size = Column(Integer, default=14)
+    auto_font_scale_with_base = Column(Integer, default=1)
     detector_model = Column(Text, default="v3.3.pt")
     clean_model = Column(Text, default="anime-manga-big-lama.pt")
     detect_conf = Column(Float, default=0.25)
@@ -120,6 +120,8 @@ class TextBlock(Base):
     speaker = Column(Text, default="")
     order_index = Column(Integer, default=0)
     font_size = Column(Integer)
+    # Измеренный кегль оригинального текста (em в единицах базовой страницы 1200px).
+    original_font_size = Column(Float, nullable=True)
     font_family = Column(Text, default="v_CCFaceFront")
     is_bold = Column(Integer, default=0)
     is_italic = Column(Integer, default=0)
@@ -215,3 +217,4 @@ class GlobalSettings(Base):
     clean_lama_thought = Column(Integer, default=0)
     clean_lama_free_text = Column(Integer, default=1)
     clean_lama_sfx = Column(Integer, default=1)
+    font_size_metric_version = Column(Integer, default=0)

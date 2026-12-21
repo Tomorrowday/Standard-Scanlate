@@ -25,7 +25,9 @@ import { TextBlocksList } from "@/components/text-blocks-list"
 import { HotkeysModal } from "@/components/hotkeys-modal"
 import { SettingsModal } from "@/components/settings-modal"
 import { StatisticsModal } from "@/components/statistics-modal"
-import { openTranslatedFolder, getPageImageUrl, getPageCleanImageUrl, unloadAllModels } from "@/lib/api"
+import { UiFeedbackHost } from "@/components/ui-feedback-host"
+import { getPageImageUrl, getPageCleanImageUrl, preloadAllModels, unloadAllModels } from "@/lib/api"
+import { useMangaFonts } from "@/lib/manga-fonts"
 import { useMangaHotkeys } from "@/hooks/use-manga-hotkeys"
 import { usePageBlocks } from "@/hooks/use-page-blocks"
 import { usePagePipelines } from "@/hooks/use-page-pipelines"
@@ -41,6 +43,8 @@ import { useUnsavedGuard } from "@/hooks/use-unsaved-guard"
 export interface MangaTranslatorProps {}
 
 export function MangaTranslator(_props: MangaTranslatorProps) {
+  // Загружаем реестр шрифтов из папки fonts/ (шрифты регистрируются в FontFace).
+  useMangaFonts()
   const [currentPage, setCurrentPage] = useState<PageItem | null>(null)
   const [chapterPages, setChapterPages] = useState<PageItem[]>([])
   const [viewMode, setViewMode] = useState<"original" | "clean">("original")
@@ -57,6 +61,32 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
   const [showHotkeysModal, setShowHotkeysModal] = useState(false)
   const [showSettingsModal, setShowSettingsModal] = useState(false)
   const [showStatisticsModal, setShowStatisticsModal] = useState(false)
+
+  // Прогрев моделей в VRAM/RAM (кнопка в шапке)
+  const [isPreloadingModels, setIsPreloadingModels] = useState(false)
+  const [preloadMessage, setPreloadMessage] = useState<string | null>(null)
+
+  const handlePreloadModels = useCallback(async () => {
+    if (isPreloadingModels) return
+    setIsPreloadingModels(true)
+    setPreloadMessage(null)
+    try {
+      const res = await preloadAllModels()
+      const errors = res?.errors || {}
+      if (!res?.success) {
+        console.warn("Часть моделей не загрузилась:", errors)
+        setPreloadMessage("Ошибка загрузки")
+      } else {
+        setPreloadMessage("Модели загружены")
+      }
+    } catch (err) {
+      console.warn("Не удалось прогреть модели:", err)
+      setPreloadMessage("Ошибка загрузки")
+    } finally {
+      setIsPreloadingModels(false)
+      setTimeout(() => setPreloadMessage(null), 2500)
+    }
+  }, [isPreloadingModels])
 
   // Полная выгрузка моделей из VRAM/RAM (кнопка в шапке)
   const [isUnloadingModels, setIsUnloadingModels] = useState(false)
@@ -95,8 +125,12 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
   // Глобальные настройки с базовым кеглем текущего тайтла. useMemo сохраняет
   // ссылочную стабильность, иначе React.memo карточек не работает.
   const globalSettings = useMemo(
-    () => ({ ...settings.globalSettings, default_font_size: settings.titleFontSize }),
-    [settings.globalSettings, settings.titleFontSize]
+    () => ({
+      ...settings.globalSettings,
+      default_font_size: settings.titleFontSize,
+      auto_font_scale_with_base: settings.autoFontScaleWithBase,
+    }),
+    [settings.globalSettings, settings.titleFontSize, settings.autoFontScaleWithBase]
   )
 
   const blocks = usePageBlocks(
@@ -140,6 +174,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     setChapterPages,
     setCurrentTitleId: settings.setCurrentTitleId,
     setTitleFontSize: settings.setTitleFontSize,
+    setAutoFontScaleWithBase: settings.setAutoFontScaleWithBase,
     setIsDetecting: pipelines.setIsDetecting,
     setViewMode,
     setCleanCacheBuster,
@@ -221,6 +256,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     pages: chapterPages,
     currentPageId: currentPage?.id ?? null,
     titleDefaultFontSize: settings.titleFontSize,
+    titleAutoFontScaleWithBase: settings.autoFontScaleWithBase,
     onSaveCurrentPage: () => blocks.saveBlocks(true),
     onPageStatusUpdate: pageState.handlePageStatusUpdate,
     onCompleteBatch: () => setSidebarRefreshTrigger((prev) => prev + 1),
@@ -251,6 +287,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     selectedId: blocks.selectedId,
     textBlocks: blocks.textBlocks,
     defaultFontSize: settings.titleFontSize,
+    autoFontScaleWithBase: settings.autoFontScaleWithBase,
     onPrevPage: navigation.handlePrevPage,
     onNextPage: navigation.handleNextPage,
     onSave: () => blocks.saveBlocks(true),
@@ -299,6 +336,8 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
         currentChapterId={currentChapterId}
         titleFontSize={settings.titleFontSize}
         onTitleFontSizeChange={settings.handleTitleFontSizeChange}
+        autoFontScaleWithBase={settings.autoFontScaleWithBase}
+        onAutoFontScaleWithBaseChange={settings.handleAutoFontScaleWithBaseChange}
         onApplyFontSizeToChapter={actions.handleApplyFontSizeToChapter}
         isApplyingChapterFont={settings.isApplyingChapterFont}
         isSaving={blocks.isSaving}
@@ -307,7 +346,9 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
         isUnloadingModels={isUnloadingModels}
         unloadMessage={unloadMessage}
         onUnloadModels={handleUnloadModels}
-        onOpenFolder={() => currentPage && openTranslatedFolder(currentPage.id)}
+        isPreloadingModels={isPreloadingModels}
+        preloadMessage={preloadMessage}
+        onPreloadModels={handlePreloadModels}
         onExportPage={pipelines.handleExportPage}
         onSaveBlocks={() => blocks.saveBlocks(true)}
         onPrevPage={navigation.handlePrevPage}
@@ -341,6 +382,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
           hasCleanScan={Boolean(currentPage?.clean_path)}
           viewMode={viewMode}
           defaultFontSize={settings.titleFontSize}
+          autoFontScaleWithBase={settings.autoFontScaleWithBase}
           autoOvalBubble={settings.globalSettings.auto_oval_bubble ?? true}
           autoReshapeFreeText={settings.globalSettings.auto_reshape_free_text ?? false}
           freeTextAspectRatio={settings.globalSettings.free_text_aspect_ratio ?? 1.5}
@@ -380,7 +422,6 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
             isFullAuto={pipelines.isFullAuto}
             isDetecting={pipelines.isDetecting}
             isOcrRunning={pipelines.isOcrRunning}
-            isBatchTranslating={pipelines.isBatchTranslating}
             isCleaning={pipelines.isCleaning}
             isRevertingClean={pipelines.isRevertingClean}
             showTypeset={showTypeset}
@@ -388,7 +429,6 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
             onFullAuto={pipelines.handleFullAuto}
             onAutoDetect={pipelines.handleAutoDetect}
             onOcrAllBlocks={pipelines.handleOcrAllBlocks}
-            onTranslateAll={pipelines.handleTranslateAll}
             onCleanPage={pipelines.handleCleanPage}
             onRevertClean={pipelines.handleRevertClean}
             onToggleTypeset={actions.handleToggleTypeset}
@@ -402,6 +442,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
             titleId={currentPage?.title_id ?? settings.currentTitleId}
             showJapOverlay={showJapOverlay}
             defaultFontSize={settings.titleFontSize}
+            autoFontScaleWithBase={settings.autoFontScaleWithBase}
             autoOvalBubble={settings.globalSettings.auto_oval_bubble ?? true}
             autoReshapeFreeText={settings.globalSettings.auto_reshape_free_text ?? false}
             freeTextAspectRatio={settings.globalSettings.free_text_aspect_ratio ?? 1.5}
@@ -436,6 +477,8 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
           onClose={() => setShowStatisticsModal(false)}
         />
       )}
+
+      <UiFeedbackHost />
     </div>
   )
 }

@@ -5,11 +5,14 @@
 import os
 import threading
 from typing import Any, Dict, List, Optional, Tuple
+import cv2
+import numpy as np
 from fastapi import HTTPException
 from PIL import Image
 from scanlate.translator.database import get_db
 from scanlate.translator.schemas import OcrRequest
 from scanlate.translator.services.ocr import ocr_image_region
+from scanlate.translator.services.original_font_size import estimate_original_font_size_base
 from scanlate.translator.services.page_service import get_active_global_settings
 
 _ocr_cache_lock = threading.Lock()
@@ -45,7 +48,7 @@ def perform_ocr(req: OcrRequest):
 
             # Читаем блоки страницы, чтобы передать OCR соседние рамки (маскирование чужого текста)
             cursor.execute(
-                "SELECT id, x, y, width, height, class_id FROM text_blocks WHERE page_id = ?",
+                "SELECT id, x, y, width, height, class_id, original_font_size FROM text_blocks WHERE page_id = ?",
                 (req.page_id,),
             )
             block_rows = cursor.fetchall()
@@ -59,6 +62,7 @@ def perform_ocr(req: OcrRequest):
                 "width": float(block["width"]),
                 "height": float(block["height"]),
                 "class_id": int(block["class_id"] or 0),
+                "original_font_size": block["original_font_size"],
             }
             for block in block_rows
         ]
@@ -121,6 +125,37 @@ def perform_ocr(req: OcrRequest):
         image = _get_cached_page_image(req.page_id, str(row["file_path"]))
         cfg = get_active_global_settings()
         ocr_model = cfg.get("ocr_model") or "manga-ocr-base"
+
+        # Кегль оригинала: для уже измеренного блока берём из БД, для нового
+        # (нарисованного вручную) или ещё не измеренного — считаем по скану.
+        existing_orig = (
+            blocks[current_idx].get("original_font_size") if current_idx is not None else None
+        )
+        original_font_size: Optional[float] = None
+        if existing_orig is not None:
+            try:
+                parsed_orig = float(existing_orig)
+                if parsed_orig > 0:
+                    original_font_size = parsed_orig
+            except (TypeError, ValueError):
+                original_font_size = None
+        if original_font_size is None:
+            image_bgr = cv2.cvtColor(np.array(image.convert("RGB")), cv2.COLOR_RGB2BGR)
+            original_font_size = estimate_original_font_size_base(
+                image_bgr,
+                {
+                    "x": req.x,
+                    "y": req.y,
+                    "width": req.width,
+                    "height": req.height,
+                    "rotation": req.rotation or 0.0,
+                },
+                class_id=current_class_id,
+                brush_model=str(cfg.get("brush_model") or "opencv"),
+                brush_threshold=float(cfg.get("brush_threshold") or 0.5),
+                brush_max_side=int(cfg.get("brush_max_side") or 512),
+            )
+
         text = ocr_image_region(
             image,
             req.x,
@@ -135,8 +170,9 @@ def perform_ocr(req: OcrRequest):
 
         # Если блок уже сохранён в БД (например, пользователь переключил страницу во время авто-OCR),
         # записываем распознанный текст напрямую в БД, чтобы он не пропал
+        from scanlate.translator.database import db_session
+
         if req.block_id and text:
-            from scanlate.translator.database import db_session
             with db_session() as cur:
                 cur.execute(
                     """
@@ -147,8 +183,14 @@ def perform_ocr(req: OcrRequest):
                     """,
                     (text, str(req.block_id), req.page_id),
                 )
+        if req.block_id and original_font_size is not None:
+            with db_session() as cur:
+                cur.execute(
+                    "UPDATE text_blocks SET original_font_size = ? WHERE id = ? AND page_id = ?",
+                    (original_font_size, str(req.block_id), req.page_id),
+                )
 
-        return {"success": True, "text": text}
+        return {"success": True, "text": text, "original_font_size": original_font_size}
     except HTTPException:
         raise
     except Exception as e:

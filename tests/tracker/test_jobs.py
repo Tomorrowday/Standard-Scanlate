@@ -250,3 +250,38 @@ def test_recover_interrupted_jobs(db, config, monkeypatch):
         assert "перезапуском" in (job.error or "")
         assert chapter.raw_status == "failed"
         assert claim_next_job(db) is None
+
+
+def test_download_job_has_priority_over_check_jobs(db, config):
+    from scanlate.tracker.services.jobs import enqueue_check
+
+    sid, cid = make_series_chapter(db)
+    with db.session() as session:
+        check_job = enqueue_check(session, sid)
+        check_id = check_job.id
+        download_id = enqueue_download(session, cid).id
+    assert claim_next_job(db) == download_id
+    assert claim_next_job(db) == check_id
+
+
+def test_worker_schedules_due_checks_one_at_a_time(db, config):
+    from scanlate.tracker.worker import BackgroundWorker
+
+    with db.session() as session:
+        for index in range(2):
+            create_series(
+                session,
+                SeriesCreate(
+                    title_original=f"Тайтл {index}",
+                    source_url=f"https://sp.manga.nicovideo.jp/comic/{10000 + index}",
+                    platform="nicovideo",
+                ),
+            )
+
+    worker = BackgroundWorker(db, config)
+    worker._schedule_due()
+    with db.session() as session:
+        queued = session.scalars(
+            select(Job).where(Job.type == "check_series", Job.status == "queued")
+        ).all()
+        assert len(queued) == 1

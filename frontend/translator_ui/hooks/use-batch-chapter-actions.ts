@@ -8,8 +8,9 @@ import type { PageItem } from "@/lib/types"
 import {
   runPageAutoDetect,
   runCleanPage,
-  runTranslateChapter,
+  openChapterRawFolder,
 } from "@/lib/api"
+import { notifyError, notifyWarning } from "@/lib/ui-feedback"
 import {
   exportBakePageOp,
   exportChapterScriptOp,
@@ -27,7 +28,6 @@ import type {
 const ACTION_LABELS: Record<BatchAction, string> = {
   detect: "Detecting & OCR",
   clean: "Smart Cleaning & Retouching (AI)",
-  translate: "Перевод главы (локальная модель)",
   export: "Exporting pages",
   "script-export": "Exporting JSON script to folder...",
   "script-import": "Importing JSON script...",
@@ -38,6 +38,7 @@ export type UseBatchChapterActionsReturn = BatchChapterActionsController
 export function useBatchChapterActions({
   pages,
   titleDefaultFontSize = 14,
+  titleAutoFontScaleWithBase = true,
   onSaveCurrentPage,
   onPageStatusUpdate,
   onRefreshCurrent,
@@ -103,7 +104,7 @@ export function useBatchChapterActions({
       }
 
       if (failedPages.length > 0) {
-        alert(
+        notifyWarning(
           `Операция "${ACTION_LABELS[action]}" завершена с ошибками (${failedPages.length} из ${pages.length}):\n` +
           failedPages.slice(0, 10).join("\n")
         )
@@ -138,45 +139,13 @@ export function useBatchChapterActions({
       onPageStatusUpdateRef.current?.(page.id, res.page_status || "cleaned", res.clean_path)
     })
 
-  const translateChapter = async () => {
-    if (!chapterId || isRunning) return
-
-    await ensureCurrentPageSaved()
-
-    setJustFinished(null)
-    setProgress({
-      action: "translate",
-      done: 0,
-      total: 1,
-      label: "Перевод всей главы (локальная модель)...",
-    })
-
+  const handleOpenRawFolder = async () => {
+    if (!chapterId) return
     try {
-      const res = await runTranslateChapter(chapterId)
-      // Ставим `translated` только страницам, куда бэкенд реально записал перевод.
-      // Старый бэкенд не возвращает список — тогда статусы не трогаем.
-      if (Array.isArray(res.updated_page_ids)) {
-        res.updated_page_ids.forEach((pageId) => {
-          const page = pages.find((p) => p.id === pageId)
-          if (!page || page.status === "done") return
-          onPageStatusUpdateRef.current?.(pageId, "translated")
-        })
-      }
-      setProgress({
-        action: "translate",
-        done: 1,
-        total: 1,
-        label: "Chapter translated!",
-      })
-      setJustFinished("translate")
-      setTimeout(() => setJustFinished(null), 2500)
+      await openChapterRawFolder(chapterId)
     } catch (e) {
-      console.error("Ошибка перевода главы:", e)
-      alert("Ошибка перевода главы: " + String(e))
-    } finally {
-      setProgress(null)
-      onCompleteBatchRef.current?.()
-      onRefreshCurrentRef.current("translate")
+      console.error("Не удалось открыть папку raw:", e)
+      notifyError("Не удалось открыть папку raw: " + String(e))
     }
   }
 
@@ -184,6 +153,7 @@ export function useBatchChapterActions({
     pages,
     chapterId,
     titleDefaultFontSize,
+    titleAutoFontScaleWithBase,
     ensureCurrentPageSaved,
     setProgress,
     setJustFinished,
@@ -212,10 +182,10 @@ export function useBatchChapterActions({
     percent,
     detectAll,
     cleanChapter,
-    translateChapter,
     exportAll,
     handleExportScript,
     handleImportClick,
     handleImportScriptFile,
+    handleOpenRawFolder,
   }
 }

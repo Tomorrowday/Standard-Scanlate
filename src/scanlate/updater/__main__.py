@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     auto_p.add_argument("--json", action="store_true")
     check_p = sub.add_parser("check", help="Только проверить наличие обновления")
     check_p.add_argument("--force", action="store_true")
-    download_p = sub.add_parser("download", help="Скачать обновление (без установки)")
+    sub.add_parser("download", help="Скачать обновление (без установки)")
     sub.add_parser("apply-pending", help="Применить ранее скачанное обновление")
     sub.add_parser("status", help="Показать pending/last update")
 

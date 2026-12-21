@@ -77,6 +77,13 @@ class MangaDictionaryEngine(
             "loaded_ginza_models": list(self._spacy_nlp_map.keys()),
         }
 
+    def warmup(self, nlp_mode: str = "auto") -> bool:
+        """Заранее загружает NLP-бэкенд, который будет использован при анализе."""
+        mode = (nlp_mode or "auto").strip().lower()
+        if mode in ("electra", "bert_large"):
+            return self._get_spacy_ginza(mode) is not None
+        return self._init_sudachi()
+
     def analyze_bubble(
         self,
         text: str,

@@ -23,6 +23,7 @@ import { SidebarModals } from "@/components/sidebar/sidebar-modals"
 import { SidebarTitleControls } from "@/components/sidebar/sidebar-title-controls"
 import { SidebarChapterTree } from "@/components/sidebar/sidebar-chapter-tree"
 import { currentTranslatorDeepLink } from "@/lib/deep-link"
+import { confirmAction, notifyError, notifySuccess } from "@/lib/ui-feedback"
 
 export interface SidebarProps {
   currentPageId: number | null
@@ -30,7 +31,11 @@ export interface SidebarProps {
   refreshTrigger?: number
   onSelectPage: (page: PageItem, chapterPages?: PageItem[]) => void
   onChapterDeleted?: (chapterId: number) => void
-  onTitleSelected?: (titleId: number, defaultFontSize?: number) => void
+  onTitleSelected?: (
+    titleId: number,
+    defaultFontSize?: number,
+    autoFontScaleWithBase?: boolean
+  ) => void
   onTitleDeleted?: (titleId: number) => void
 }
 
@@ -113,7 +118,13 @@ export function Sidebar({
       if (seq !== treeReqSeqRef.current) return
       setProjectTree(tree)
       loadedTitleIdRef.current = titleId
-      onTitleSelected?.(titleId, tree.default_font_size)
+      onTitleSelected?.(
+        titleId,
+        tree.default_font_size,
+        tree.auto_font_scale_with_base === undefined
+          ? undefined
+          : Boolean(Number(tree.auto_font_scale_with_base))
+      )
       if (tree.chapters && tree.chapters.length > 0) {
         const deepLink = currentTranslatorDeepLink()
         const targetChapter = !autoOpenRef.current && deepLink.chapterId
@@ -193,10 +204,10 @@ export function Sidebar({
         await loadProjects()
         return true
       }
-      alert("Ошибка: " + (res.error || "Неизвестная ошибка"))
+      notifyError("Ошибка: " + (res.error || "Неизвестная ошибка"))
       return false
     } catch (e) {
-      alert("Не удалось отсканировать папку: " + String(e))
+      notifyError("Не удалось отсканировать папку: " + String(e))
       return false
     }
   }
@@ -209,10 +220,10 @@ export function Sidebar({
         await loadTree(selectedTitleId)
         return true
       }
-      alert("Ошибка: " + (res.error || res.detail || "Неизвестная ошибка"))
+      notifyError("Ошибка: " + (res.error || res.detail || "Неизвестная ошибка"))
       return false
     } catch (e) {
-      alert("Не удалось добавить главу: " + String(e))
+      notifyError("Не удалось добавить главу: " + String(e))
       return false
     }
   }
@@ -222,10 +233,10 @@ export function Sidebar({
     setIsRescanning(true)
     try {
       const res = await rescanProject(selectedTitleId)
-      alert(res.message || "Сканирование завершено!")
+      notifySuccess(res.message || "Сканирование завершено!")
       await loadTree(selectedTitleId)
     } catch (err) {
-      alert("Ошибка повторного сканирования: " + String(err))
+      notifyError("Ошибка повторного сканирования: " + String(err))
     } finally {
       setIsRescanning(false)
     }
@@ -233,7 +244,13 @@ export function Sidebar({
 
   const handleDeleteChapter = async (e: React.MouseEvent, chapterId: number, chapterNum: string) => {
     e.stopPropagation()
-    if (!confirm(`Удалить главу "${chapterNum}" из этого тайтла? Сканы на диске останутся нетронутыми.`)) return
+    const ok = await confirmAction({
+      title: "Удалить главу?",
+      message: `Удалить главу "${chapterNum}" из этого тайтла? Сканы на диске останутся нетронутыми.`,
+      confirmLabel: "Удалить",
+      tone: "danger",
+    })
+    if (!ok) return
 
     try {
       const res = await deleteChapter(chapterId)
@@ -244,19 +261,25 @@ export function Sidebar({
         }
       }
     } catch (err) {
-      alert("Ошибка удаления главы: " + String(err))
+      notifyError("Ошибка удаления главы: " + String(err))
     }
   }
 
   const handleDeleteTitle = async (titleId: number) => {
-    if (!confirm("Удалить этот тайтл из базы? Файлы на диске затронуты не будут.")) return
+    const ok = await confirmAction({
+      title: "Удалить тайтл?",
+      message: "Удалить этот тайтл из базы? Файлы на диске затронуты не будут.",
+      confirmLabel: "Удалить",
+      tone: "danger",
+    })
+    if (!ok) return
     try {
       await deleteProject(titleId)
       onTitleDeleted?.(titleId)
       setSelectedTitleId(null)
       await loadProjects()
     } catch (err) {
-      alert("Ошибка удаления тайтла: " + String(err))
+      notifyError("Ошибка удаления тайтла: " + String(err))
     }
   }
 

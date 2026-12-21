@@ -9,6 +9,7 @@
 
 import type { TextBlock } from "@/lib/types"
 import { layoutBubbleTextLines } from "./bubble-layout-engine"
+import { resolveBubbleMasterFontSize } from "./auto-font-size"
 import { FORCED_SINGLE_LINE_MARKER, projectLinesToOriginalCase } from "./manual-reflow"
 import { registerLayoutCacheClearer } from "./fonts-epoch"
 
@@ -48,11 +49,15 @@ function buildCacheKey(
   metrics: BubbleDisplayMetrics,
   defaultFontSize: number,
   boxW: number,
-  boxH: number
+  boxH: number,
+  scaleWithBase: boolean
 ): string {
   return [
     block.rusText || "",
+    block.japText || "",
     block.fontSize ?? "",
+    block.originalFontSize ?? "",
+    scaleWithBase ? 1 : 0,
     block.fontFamily ?? "",
     block.shape ?? "",
     block.paddingMode ?? "",
@@ -81,14 +86,21 @@ export function computeBubbleDisplayLines(
   defaultFontSize: number,
   boxW: number,
   boxH: number,
-  ctx?: CanvasRenderingContext2D | null
+  ctx?: CanvasRenderingContext2D | null,
+  scaleWithBase: boolean = true
 ): BubbleDisplayLines {
-  const key = buildCacheKey(block, metrics, defaultFontSize, boxW, boxH)
+  const key = buildCacheKey(block, metrics, defaultFontSize, boxW, boxH, scaleWithBase)
   const cached = cache.get(key)
   if (cached) return cached
 
-  const baseSize = block.fontSize || defaultFontSize
-  const masterFontSize = Math.round(baseSize * (metrics.naturalH / 1200))
+  const masterFontSize = resolveBubbleMasterFontSize(
+    block,
+    metrics,
+    defaultFontSize,
+    boxW,
+    boxH,
+    scaleWithBase
+  )
   const masterBoxPixelW = boxW * metrics.naturalW
   const masterBoxPixelH = boxH * metrics.naturalH
   const currentFont = block.fontFamily || "v_CCFaceFront"

@@ -17,6 +17,7 @@ import {
 import { StatsSummaryBar } from "@/components/statistics-modal/stats-summary-bar"
 import { TitleStatsAccordion } from "@/components/statistics-modal/title-stats-accordion"
 import { openUiLayer } from "@/lib/ui-layer-store"
+import { notifyError } from "@/lib/ui-feedback"
 
 export interface StatisticsModalProps {
   onClose: () => void
@@ -115,7 +116,7 @@ export function StatisticsModal({ onClose, currentChapterId }: StatisticsModalPr
         )
       }
     } catch (e) {
-      alert("Ошибка пересчёта главы: " + String(e))
+      notifyError("Ошибка пересчёта главы: " + String(e))
     } finally {
       setRecalculatingChapterId(null)
     }
@@ -130,7 +131,7 @@ export function StatisticsModal({ onClose, currentChapterId }: StatisticsModalPr
         await loadData(false)
       }
     } catch (e) {
-      alert("Ошибка пересчёта тайтла: " + String(e))
+      notifyError("Ошибка пересчёта тайтла: " + String(e))
     } finally {
       setRecalculatingTitleId(null)
     }

@@ -4,6 +4,7 @@
 import type { PageStatus, TextBlock } from "@/lib/types"
 import { mapDbBlockToTextBlock } from "@/lib/typeset"
 import { releaseVram, runOcr, runPageAutoDetect } from "@/lib/api"
+import { confirmAction, notifyError, notifyInfo, notifyWarning } from "@/lib/ui-feedback"
 import { runConcurrent } from "./concurrent-pool"
 import type { PagePipelineContext } from "./types"
 
@@ -20,7 +21,12 @@ export async function executeAutoDetect(ctx: PagePipelineContext): Promise<void>
   if (!currentPage) return
 
   if (textBlocks.length > 0 || (currentPage.status !== "raw" && currentPage.status !== "new")) {
-    const ok = confirm("Пересканировать страницу с нуля? Текущие баблы будут заменены.")
+    const ok = await confirmAction({
+      title: "Пересканировать страницу?",
+      message: "Пересканировать страницу с нуля? Текущие баблы будут заменены.",
+      confirmLabel: "Пересканировать",
+      tone: "danger",
+    })
     if (!ok) return
   }
 
@@ -44,7 +50,7 @@ export async function executeAutoDetect(ctx: PagePipelineContext): Promise<void>
       applyBlocksForPage(targetPageId, [])
       if (isCurrentPage(targetPageId)) {
         setSelectedId(null)
-        alert("Баблы с текстом не найдены.")
+        notifyInfo("Баблы с текстом не найдены.")
       }
       onPageStatusUpdate(targetPageId, newStatus)
       return
@@ -79,7 +85,7 @@ export async function executeAutoDetect(ctx: PagePipelineContext): Promise<void>
     onPageStatusUpdate(targetPageId, newStatus)
   } catch (e) {
     console.error(e)
-    if (isCurrentPage(targetPageId)) alert("Ошибка при авто-детекции")
+    if (isCurrentPage(targetPageId)) notifyError("Ошибка при авто-детекции")
   } finally {
     setIsDetecting(false)
   }
@@ -104,7 +110,7 @@ export async function executeOcrAllBlocks(ctx: PagePipelineContext): Promise<voi
 
     const ocrResults = await runConcurrent(sourceBlocks, 3, async (b) => {
       try {
-        const text = await runOcr(
+        const ocr = await runOcr(
           targetPageId,
           b.x,
           b.y,
@@ -116,7 +122,8 @@ export async function executeOcrAllBlocks(ctx: PagePipelineContext): Promise<voi
         )
         return {
           ...b,
-          japText: text,
+          japText: ocr.text,
+          originalFontSize: ocr.originalFontSize ?? b.originalFontSize,
           status: b.status === "translated" ? ("translated" as const) : ("ocr-done" as const),
         }
       } catch (e) {
@@ -133,14 +140,14 @@ export async function executeOcrAllBlocks(ctx: PagePipelineContext): Promise<voi
       await saveBlocksExplicit(targetPageId, ocrResults, true)
     }
     if (failed.length > 0) {
-      alert(
+      notifyWarning(
         `OCR не удался для ${failed.length} из ${sourceBlocks.length} баблов. ` +
           "Существующий текст этих блоков не изменён."
       )
     }
   } catch (e) {
     console.error("Ошибка OCR всех рамок:", e)
-    alert("Ошибка OCR")
+    notifyError("Ошибка OCR")
   } finally {
     releaseVram()
     setIsOcrRunning(false)

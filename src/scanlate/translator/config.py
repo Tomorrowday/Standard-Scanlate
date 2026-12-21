@@ -41,6 +41,9 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 # Единая БД проекта (этап 3). Старые data/translator/manga_db.sqlite и
 # data/tracker.db используются только как источник для scripts/merge_databases.py.
 DB_PATH = Path(os.getenv("MANGA_SCANLATE_DB_PATH", str(PROJECT_ROOT / "data" / "scanlate.db")))
+# Версия алгоритма замера кегля оригинала (original_font_size). При изменении
+# алгоритма старые замеры сбрасываются в init_db и пересчитываются при открытии.
+ORIGINAL_FONT_SIZE_METRIC_VERSION = 2
 
 # 1.1. Отдельная база данных японско-русского словаря и исходники словарей
 JP_DICT_DB_PATH = DATA_DIR / "jp_dict.sqlite"
@@ -84,6 +87,17 @@ OCR_MODELS_DIR.mkdir(parents=True, exist_ok=True)
 # Папка TorchScript-моделей маски текста (U-Net, models/brush)
 BRUSH_MODELS_DIR = WEIGHTS_DIR / "brush"
 BRUSH_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+
+# Папка шрифтов манги (пользователь может добавлять свои .ttf/.otf/.woff/.woff2).
+_fonts_env = (os.getenv("MANGA_FONTS_DIR") or "").strip()
+FONTS_DIR = (
+    Path(_fonts_env).expanduser()
+    if _fonts_env
+    else PROJECT_ROOT / "fonts"
+)
+if not FONTS_DIR.is_absolute():
+    FONTS_DIR = (PROJECT_ROOT / FONTS_DIR).resolve()
+FONTS_DIR.mkdir(parents=True, exist_ok=True)
 
 YOLO_WEIGHTS_PATH = DETECT_MODELS_DIR / "v3.3.pt"
 if not YOLO_WEIGHTS_PATH.exists() and (WEIGHTS_DIR / "yolo_manga.pt").exists():
@@ -192,9 +206,6 @@ def get_available_brush_models() -> Dict[str, str]:
 # Настройки клина
 LAMA_FORCE_GRAYSCALE = os.getenv("LAMA_FORCE_GRAYSCALE", "false").lower() in ("true", "1", "yes")
 MAX_LAMA_DIM = int(os.getenv("MAX_LAMA_DIM", "2048"))
-
-# Локальная Ollama: адрес можно переопределить в .env (LAN/другой порт).
-OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 
 # U-Net-маска текста (models/brush): должно совпадать с imgsz обучения модели
 DEFAULT_BRUSH_MAX_SIDE = 512

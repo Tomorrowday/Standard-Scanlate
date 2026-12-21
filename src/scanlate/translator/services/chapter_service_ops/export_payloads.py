@@ -4,10 +4,10 @@
 import os
 import json
 import re
-from pathlib import Path
 from typing import Dict, Any, Tuple, Optional, List
 from scanlate.translator.database import get_db
 from scanlate.translator.services.prompts import CLAUDE_CHATGPT_EXPORT_INSTRUCTIONS
+from scanlate.translator.services.chapter_service_ops.folder_finder import scripts_dir_for_chapter_folder
 from scanlate.translator.logger import logger
 
 CLASS_ID_TO_TYPE = {
@@ -122,10 +122,13 @@ def export_chapter_dialogue_to_folder(chapter_id: int) -> Dict[str, Any]:
     if not chapter_folder or not os.path.exists(chapter_folder):
         raise ValueError("Папка главы на диске не найдена")
 
-    context_path = Path(chapter_folder) / context_filename
+    raw_folder = scripts_dir_for_chapter_folder(chapter_folder)
+    raw_folder.mkdir(parents=True, exist_ok=True)
+
+    context_path = raw_folder / context_filename
     context_path.write_text(context_json, encoding="utf-8")
 
-    dialogues_path = Path(chapter_folder) / dialogues_filename
+    dialogues_path = raw_folder / dialogues_filename
     dialogues_path.write_text(dialogues_json, encoding="utf-8")
 
     logger.info(f"Файлы скрипта главы успешно сохранены:\n1. {context_path}\n2. {dialogues_path}")
@@ -135,5 +138,5 @@ def export_chapter_dialogue_to_folder(chapter_id: int) -> Dict[str, Any]:
         "context_file": context_filename,
         "dialogues_file": dialogues_filename,
         "saved_path": str(dialogues_path),
-        "folder": str(chapter_folder)
+        "folder": str(raw_folder)
     }

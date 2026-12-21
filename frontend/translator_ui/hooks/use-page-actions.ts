@@ -5,6 +5,7 @@ import { useCallback } from "react"
 import type { PageItem, PageStatus, TextBlock, TitleSettings } from "@/lib/types"
 import { resetChapterBubbleFonts, runBrushClean, runOcr } from "@/lib/api"
 import type { BrushMaskRect } from "@/lib/api/pages"
+import { confirmAction, notifyError, notifySuccess } from "@/lib/ui-feedback"
 
 export interface UsePageActionsProps {
   currentPage: PageItem | null
@@ -84,12 +85,12 @@ export function usePageActions({
           }
         } else {
           if (isCurrentPage(targetPageId)) discardLastSnapshot()
-          alert("Ошибка кисти: " + (res.error || "Неизвестная ошибка"))
+          notifyError("Ошибка кисти: " + (res.error || "Неизвестная ошибка"))
         }
       } catch (e) {
         if (isCurrentPage(targetPageId)) discardLastSnapshot()
         console.error("Ошибка применения кисти:", e)
-        alert("Ошибка кисти: " + String(e))
+        notifyError("Ошибка кисти: " + String(e))
       }
     },
     [currentPage, isCurrentPage, handlePageStatusUpdate, recordCleanAction, discardLastSnapshot, setViewMode, setCleanCacheBuster]
@@ -100,7 +101,7 @@ export function usePageActions({
       if (!currentPage) return
       const targetPageId = currentPage.id
       try {
-        const text = await runOcr(
+        const ocr = await runOcr(
           targetPageId,
           block.x,
           block.y,
@@ -113,12 +114,13 @@ export function usePageActions({
         // Не трогаем UI, если пользователь уже переключил страницу.
         if (!isCurrentPage(targetPageId)) return
         updateBlock(block.id, {
-          japText: text,
+          japText: ocr.text,
+          originalFontSize: ocr.originalFontSize ?? block.originalFontSize,
           status: block.status === "translated" ? "translated" : "ocr-done",
         })
       } catch (e) {
         console.error("Ошибка OCR блока:", e)
-        alert("OCR не удался: " + String(e))
+        notifyError("OCR не удался: " + String(e))
       }
     },
     [currentPage, isCurrentPage, updateBlock]
@@ -146,7 +148,16 @@ export function usePageActions({
     if (!chId) return
     const targetPageId = currentPage?.id
 
-    const ok = confirm(`Сбросить все баблы текущей главы в режим Auto под кегль ${titleFontSize}px?`)
+    const scaleNote =
+      globalSettings.auto_font_scale_with_base ?? true
+        ? `размер по оригиналу, базовый кегль ${titleFontSize}px`
+        : "размер строго по оригиналу"
+    const ok = await confirmAction({
+      title: "Сбросить размер шрифта?",
+      message: `Сбросить все баблы текущей главы в режим Auto (${scaleNote})?`,
+      confirmLabel: "Сбросить",
+      tone: "danger",
+    })
     if (!ok) return
 
     setIsApplyingChapterFont(true)
@@ -158,19 +169,19 @@ export function usePageActions({
       // Если пользователь переключился на другую страницу/главу, не трогаем
       // её блоки в памяти — в БД сброс уже применён к целевой главе.
       if (targetPageId != null && !isCurrentPage(targetPageId)) {
-        alert(`Все баблы главы успешно переведены в режим Auto (${titleFontSize}px)!`)
+        notifySuccess(`Все баблы главы успешно переведены в режим Auto (размер по оригиналу)!`)
         return
       }
       const next = textBlocksRef.current.map((b) => ({ ...b, fontSize: undefined }))
       textBlocksRef.current = next
       setTextBlocks(next)
-      alert(`Все баблы главы успешно переведены в режим Auto (${titleFontSize}px)!`)
+      notifySuccess(`Все баблы главы успешно переведены в режим Auto (размер по оригиналу)!`)
     } catch (err) {
-      alert("Ошибка применения к главе: " + String(err))
+      notifyError("Ошибка применения к главе: " + String(err))
     } finally {
       setIsApplyingChapterFont(false)
     }
-  }, [currentPage?.chapter_id, currentPage?.id, chapterPages, titleFontSize, saveBlocks, isCurrentPage, textBlocksRef, setTextBlocks, setIsApplyingChapterFont])
+  }, [currentPage?.chapter_id, currentPage?.id, chapterPages, titleFontSize, globalSettings.auto_font_scale_with_base, saveBlocks, isCurrentPage, textBlocksRef, setTextBlocks, setIsApplyingChapterFont])
 
   const handleBrushResize = useCallback((delta: number) => {
     setBrushSize((prev) => Math.max(6, Math.min(160, prev + delta)))

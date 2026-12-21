@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import time
 from pathlib import Path
-from typing import Any
 
 from ..errors import LockedContentError
 from .base import BaseDownloader, DownloadError, DownloadOutcome, DownloadRequest, ProgressCallback

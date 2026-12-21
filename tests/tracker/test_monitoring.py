@@ -104,3 +104,49 @@ def test_apply_check_links_manual_chapter_and_avoids_duplicates(db):
         assert (total2, added2) == (4, 0)
         assert session.query(Chapter).filter(Chapter.series_id == series.id).count() == 4
         assert session.query(CheckRun).filter(CheckRun.series_id == series.id).count() == 2
+
+
+def test_apply_check_splits_pocket_parts_and_restores_special_numbers(db):
+    with db.session() as session:
+        series = create_series(
+            session,
+            SeriesCreate(
+                title_original="Magazine Pocket",
+                source_url="https://pocket.shonenmagazine.com/title/03396",
+                platform="pocket",
+            ),
+        )
+        first = create_chapter(session, series.id, ChapterCreate(number=1, label="【#1】"))
+        first.external_id = "ep-1"
+        part = create_chapter(session, series.id, ChapterCreate(number=2, label="【#2-1】"))
+        part.external_id = "ep-2-1"
+        # Старая специальная глава с ошибочно проставленным номером.
+        final = create_chapter(session, series.id, ChapterCreate(number=15, label="【最終話】"))
+        final.external_id = "ep-final"
+        final.number = 15.0
+        final.kind = "special"
+        session.flush()
+        series_id = series.id
+
+    result = CheckResult(
+        releases=[
+            release(1, "【#1】", external_id="ep-1"),
+            release(2.01, "【#2-1】", external_id="ep-2-1"),
+            release(2.02, "【#2-2】", external_id="ep-2-2"),
+            release(None, "【最終話】", external_id="ep-final", kind="special"),
+        ]
+    )
+    with db.session() as session:
+        series = session.scalar(select(Series).where(Series.id == series_id))
+        total, added, _ = apply_check_result(session, series, result)
+        assert (total, added) == (4, 1)
+        session.flush()
+
+    with db.session() as session:
+        chapters = {
+            c.external_id: c
+            for c in session.scalars(select(Chapter).where(Chapter.series_id == series_id)).all()
+        }
+        assert chapters["ep-2-1"].number == 2.01
+        assert chapters["ep-2-2"].number == 2.02
+        assert chapters["ep-final"].number is None

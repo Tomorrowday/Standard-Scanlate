@@ -6,7 +6,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from statistics import median
-from typing import Any
+from typing import Any, Iterable
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -21,7 +21,6 @@ from ..parsing import (
     make_manual_label,
     normalize_chapter_label,
     normalize_source_url,
-    parse_chapter_number,
 )
 from ..schemas import ChapterCreate, ChapterUpdate, SeriesCreate, SeriesUpdate
 
@@ -105,13 +104,100 @@ def effective_next_date(series: Series) -> date | None:
     return info["date"] if info else None
 
 
+def _is_regular_chapter(chapter: Chapter) -> bool:
+    return chapter.kind == "regular" and chapter.number is not None
+
+
+def ordered_chapters(chapters: Iterable[Chapter], *, reverse: bool = False) -> list[Chapter]:
+    """Главы в порядке чтения: обычные по номеру, спецвыпуски по дате выхода.
+
+    Спецглавы больше не сваливаются в конец списка: каждая встаёт между
+    обычными главами примерно там, где она вышла по дате релиза. Если дата
+    релиза у спецглавы не указана — она остаётся в конце. При совпадении даты
+    с обычной главой спецглава идёт перед ней (в обратном порядке таблицы —
+    ниже неё), чтобы не ломать привычную сортировку при одинаковых датах.
+    """
+    items = list(chapters)
+    regulars = sorted(
+        (c for c in items if _is_regular_chapter(c)),
+        key=lambda c: (
+            float(c.number or 0.0),
+            c.released_at or date.max,
+            c.id or 0,
+        ),
+    )
+    specials = [c for c in items if not _is_regular_chapter(c)]
+    keyed: list[tuple[tuple[Any, ...], Chapter]] = []
+    for chapter in regulars:
+        keyed.append(
+            (
+                (
+                    float(chapter.number or 0.0),
+                    1,
+                    chapter.released_at or date.max,
+                    chapter.id or 0,
+                ),
+                chapter,
+            )
+        )
+    for chapter in specials:
+        if chapter.released_at is not None:
+            anchor: float | None = None
+            for regular in regulars:
+                if regular.released_at is not None and regular.released_at >= chapter.released_at:
+                    anchor = float(regular.number or 0.0)
+                    break
+            if anchor is None:
+                key = (float("inf"), 0, chapter.released_at, chapter.id or 0)
+            else:
+                key = (anchor, 0, chapter.released_at, chapter.id or 0)
+        else:
+            key = (float("inf"), 2, date.max, chapter.id or 0)
+        keyed.append((key, chapter))
+    keyed.sort(key=lambda pair: pair[0])
+    result = [chapter for _key, chapter in keyed]
+    if reverse:
+        result.reverse()
+    return result
+
+
 def chapter_sort_key(chapter: Chapter) -> tuple[Any, ...]:
+    # Совместимость для одиночных ключей (без контекста остальных глав).
     return (
-        chapter.number is not None,
-        chapter.number if chapter.number is not None else 0.0,
+        1 if _is_regular_chapter(chapter) else 0,
+        float(chapter.number) if chapter.number is not None else 0.0,
         chapter.released_at or date.min,
         chapter.id or 0,
     )
+
+
+def _date_as_utc_datetime(value: date | datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+    return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
+
+
+def last_activity_at(series: Series) -> datetime | None:
+    """Дата последней работы над тайтлом (скачивание, перевод, выкладка, правки)."""
+    candidates: list[datetime] = []
+    for chapter in series.chapters:
+        for value in (
+            chapter.updated_at,
+            chapter.raw_downloaded_at,
+            chapter.downloaded_at,
+            chapter.translated_at,
+            chapter.published_at,
+        ):
+            dt = _date_as_utc_datetime(value)
+            if dt is not None:
+                candidates.append(dt)
+    if not candidates:
+        return _date_as_utc_datetime(series.updated_at) or _date_as_utc_datetime(series.created_at)
+    return max(candidates)
 
 
 def serialize_chapter(chapter: Chapter) -> dict[str, Any]:
@@ -149,6 +235,11 @@ def serialize_chapter(chapter: Chapter) -> dict[str, Any]:
 
 def serialize_series_summary(series: Series) -> dict[str, Any]:
     chapters = series.chapters
+    released_chapters = [c for c in chapters if c.released]
+    ordered_released = ordered_chapters(released_chapters)
+    latest_chapter = ordered_released[-1] if ordered_released else None
+    release_dates = [c.released_at for c in released_chapters if c.released_at is not None]
+    latest_release_at = max(release_dates) if release_dates else None
     return {
         "id": series.id,
         "uid": series.uid,
@@ -173,9 +264,9 @@ def serialize_series_summary(series: Series) -> dict[str, Any]:
         "chapters_published": sum(1 for c in chapters if c.published),
         "chapters_awaiting_translation": sum(1 for c in chapters if c.released and not c.translated),
         "chapters_awaiting_publish": sum(1 for c in chapters if c.translated and not c.published),
-        "latest_chapter": serialize_chapter(max((c for c in chapters if c.released), key=chapter_sort_key))
-        if any(c.released for c in chapters)
-        else None,
+        "latest_chapter": serialize_chapter(latest_chapter) if latest_chapter is not None else None,
+        "latest_release_at": latest_release_at,
+        "last_activity_at": last_activity_at(series),
         "created_at": series.created_at,
         "updated_at": series.updated_at,
     }
@@ -183,7 +274,7 @@ def serialize_series_summary(series: Series) -> dict[str, Any]:
 
 def serialize_series_detail(series: Series) -> dict[str, Any]:
     data = serialize_series_summary(series)
-    chapters = sorted((c for c in series.chapters if c.released), key=chapter_sort_key, reverse=True)
+    chapters = ordered_chapters((c for c in series.chapters if c.released), reverse=True)
     data.update(
         {
             "title_original": series.title_original,
@@ -295,6 +386,15 @@ def update_series(session: Session, series: Series, payload: SeriesUpdate) -> Se
 def delete_series(session: Session, series_id: int) -> None:
     series = get_series(session, series_id)
     session.delete(series)
+
+
+def dismiss_check_error(session: Session, series_id: int) -> Series:
+    """Скрывает сообщение об ошибке проверки, не удаляя тайтл и историю проверок."""
+    series = get_series(session, series_id)
+    series.last_check_status = None
+    series.last_check_error = None
+    session.flush()
+    return series
 
 
 # --------------------------------------------------------------------------- #

@@ -30,6 +30,8 @@ export interface ImageViewerProps {
   hasCleanScan?: boolean
   viewMode: "original" | "clean"
   defaultFontSize?: number
+  /** Умножать Auto-кегль на базовый кегль тайтла. */
+  autoFontScaleWithBase?: boolean
   /** Автоматически превращать пустой бабл речи в овал после ввода перевода. */
   autoOvalBubble?: boolean
   /** Авто-переориентация Free-Text (класс 2) после первого перевода. */
@@ -68,6 +70,7 @@ export function ImageViewer({
   hasCleanScan = false,
   viewMode,
   defaultFontSize = 14,
+  autoFontScaleWithBase = true,
   autoOvalBubble = true,
   autoReshapeFreeText = false,
   freeTextAspectRatio = 1.5,
@@ -373,6 +376,7 @@ export function ImageViewer({
                   activeBox={isCurrentEdit ? activeBox : null}
                   activeRotation={isCurrentEdit ? activeRotation : 0}
                   defaultFontSize={defaultFontSize}
+                  autoFontScaleWithBase={autoFontScaleWithBase}
                   autoOvalBubble={autoOvalBubble}
                   autoReshapeFreeText={autoReshapeFreeText}
                   freeTextAspectRatio={freeTextAspectRatio}

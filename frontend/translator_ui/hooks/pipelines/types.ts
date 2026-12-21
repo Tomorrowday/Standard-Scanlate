@@ -33,7 +33,6 @@ export interface PagePipelineContext {
 
   setIsDetecting: (value: boolean) => void
   setIsOcrRunning: (value: boolean) => void
-  setIsBatchTranslating: (value: boolean) => void
   setIsCleaning: (value: boolean) => void
   setIsRevertingClean: (value: boolean) => void
   setIsFullAuto: (value: boolean) => void

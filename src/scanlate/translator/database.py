@@ -17,7 +17,7 @@
 import sqlite3
 from contextlib import contextmanager
 from typing import Iterator
-from scanlate.translator.config import DB_PATH
+from scanlate.translator.config import DB_PATH, ORIGINAL_FONT_SIZE_METRIC_VERSION
 
 
 def _create_connection() -> sqlite3.Connection:
@@ -87,6 +87,20 @@ def init_db():
                 if col_def.split()[0] not in gl_cols:
                     cursor.execute(f"ALTER TABLE glossary ADD COLUMN {col_def}")
 
+        # Измеренный кегль оригинала у блока (Auto-размер по скану).
+        if _table_exists(cursor, "text_blocks"):
+            tb_cols = _table_columns(cursor, "text_blocks")
+            if "original_font_size" not in tb_cols:
+                cursor.execute("ALTER TABLE text_blocks ADD COLUMN original_font_size REAL")
+
+        # Переключатель «масштабировать авто-кегль от базового кегля тайтла».
+        if _table_exists(cursor, "translator_titles"):
+            tt_cols = _table_columns(cursor, "translator_titles")
+            if "auto_font_scale_with_base" not in tt_cols:
+                cursor.execute(
+                    "ALTER TABLE translator_titles ADD COLUMN auto_font_scale_with_base INTEGER DEFAULT 1"
+                )
+
         existing_cols = _table_columns(cursor, "global_settings")
         for col_def in [
             "lama_downscale INTEGER DEFAULT 0",
@@ -109,6 +123,7 @@ def init_db():
             "clean_lama_thought INTEGER DEFAULT 0",
             "clean_lama_free_text INTEGER DEFAULT 1",
             "clean_lama_sfx INTEGER DEFAULT 1",
+            "font_size_metric_version INTEGER DEFAULT 0",
         ]:
             col_name = col_def.split()[0]
             if col_name in existing_cols:
@@ -134,6 +149,21 @@ def init_db():
         cursor.execute(
             "UPDATE global_settings SET clean_model = 'anime-manga-big-lama.pt' WHERE clean_model = 'simple_lama'"
         )
+
+        # Смена версии алгоритма замера кегля оригинала: сбрасываем старые
+        # значения, чтобы они пересчитались по исправленному алгоритму при
+        # следующем открытии страницы (ленивый дозамер в get_page_blocks).
+        version_row = cursor.execute(
+            "SELECT font_size_metric_version FROM global_settings WHERE id = 1"
+        ).fetchone()
+        metric_version = int(version_row[0]) if version_row and version_row[0] is not None else 0
+        if metric_version < ORIGINAL_FONT_SIZE_METRIC_VERSION:
+            if _table_exists(cursor, "text_blocks"):
+                cursor.execute("UPDATE text_blocks SET original_font_size = NULL")
+            cursor.execute(
+                "UPDATE global_settings SET font_size_metric_version = ? WHERE id = 1",
+                (ORIGINAL_FONT_SIZE_METRIC_VERSION,),
+            )
 
         if _table_exists(cursor, "translator_chapters"):
             # Закрываем сессии таймера, зависшие с прошлого запуска сервера.

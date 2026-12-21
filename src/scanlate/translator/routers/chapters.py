@@ -34,12 +34,6 @@ def delete_chapter_library_stage(
     )
 
 
-@router.post("/{chapter_id}/translate")
-def translate_chapter(chapter_id: int):
-    """Пакетный перевод всех реплик главы (или авто-импорт при наличии файла диалогов)."""
-    return _h.translate_chapter_endpoint(chapter_id)
-
-
 @router.post("/{chapter_id}/reset-fonts")
 def reset_chapter_fonts(chapter_id: int):
     """Сбрасывает размеры всех баблов главы в Auto (font_size = NULL)."""
@@ -60,7 +54,7 @@ def export_chapter_dialogue(chapter_id: int) -> Response:
 
 @router.post("/{chapter_id}/export-dialogue-to-folder")
 def export_chapter_dialogue_to_folder_endpoint(chapter_id: int):
-    """Сохраняет оба файла (_context.json и _dialogues.json) прямо в папку главы на диске."""
+    """Сохраняет оба файла (_context.json и _dialogues.json) в папку raw главы на диске."""
     return _h.export_chapter_dialogue_to_folder_endpoint(chapter_id)
 
 
@@ -80,6 +74,12 @@ def pick_and_import_dialogue_endpoint(chapter_id: int):
 def import_dialogue_from_folder_endpoint(chapter_id: int):
     """Автоматически находит последний JSON файл диалогов в папке главы и импортирует его."""
     return _h.import_dialogue_from_folder_endpoint(chapter_id)
+
+
+@router.post("/{chapter_id}/open-raw-folder")
+def open_chapter_raw_folder_endpoint(chapter_id: int):
+    """Открывает папку raw главы в проводнике."""
+    return _h.open_chapter_raw_folder(chapter_id)
 
 
 # ---- Таймер и подсчёт реплик/слов главы ----

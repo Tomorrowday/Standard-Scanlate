@@ -30,6 +30,10 @@ def test_parse_chapter_number_variants():
     assert parse_chapter_number("第１２話②") == 12.02
     assert parse_chapter_number("Глава 7 — Финал") == 7.0
     assert parse_chapter_number("第5話 後編") == 5.03
+    # Magazine Pocket: «【#2-1】» и «【#2-2】» — части одной главы.
+    assert parse_chapter_number("【#1】") == 1.0
+    assert parse_chapter_number("【#2-1】") == 2.01
+    assert parse_chapter_number("【#2-2】") == 2.02
 
 
 def test_manual_label():

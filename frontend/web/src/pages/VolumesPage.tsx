@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, errorMessage } from "../api";
 import { Icon } from "../components/Icon";
-import { EmptyState, ErrorBanner, LoadingBlock, Modal, useToast } from "../components/ui";
+import { ConfirmDialog, EmptyState, ErrorBanner, LoadingBlock, Modal, useToast } from "../components/ui";
 import { formatBytes } from "../format";
 import type { LibraryVolumeInfo, SeriesSummary } from "../types";
 
@@ -28,6 +28,8 @@ export function VolumesPage() {
   const [number, setNumber] = useState("");
   const [label, setLabel] = useState("");
   const [importing, setImporting] = useState(false);
+  const [deletingVolume, setDeletingVolume] = useState<LibraryVolumeInfo | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
   const load = useCallback(
     async (silent = false) => {
@@ -75,6 +77,21 @@ export function VolumesPage() {
       toast.push(errorMessage(err), "error");
     } finally {
       setImporting(false);
+    }
+  };
+
+  const confirmDeleteVolume = async () => {
+    if (!deletingVolume) return;
+    setDeletingBusy(true);
+    try {
+      await api.delete(`/volumes/${deletingVolume.volume_id}`);
+      toast.push(`Том «${deletingVolume.label}» удалён`);
+      setDeletingVolume(null);
+      await load(true);
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setDeletingBusy(false);
     }
   };
 
@@ -165,6 +182,14 @@ export function VolumesPage() {
                 <Link to={`/series/${vol.series_id}`} className="btn btn-sm btn-ghost">
                   <Icon name="books" size={15} /> Тайтл
                 </Link>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost-danger"
+                  onClick={() => setDeletingVolume(vol)}
+                  title="Удалить том из библиотеки и его папку"
+                >
+                  <Icon name="trash" size={15} /> Удалить
+                </button>
               </div>
             </article>
           ))}
@@ -223,6 +248,21 @@ export function VolumesPage() {
           </label>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deletingVolume)}
+        title="Удалить том?"
+        message={
+          <>
+            Том <strong>«{deletingVolume?.label || ""}»</strong> ({deletingVolume?.series_title || ""}) будет удалён из
+            библиотеки вместе с папкой тома. Уже созданные главы останутся на месте.
+          </>
+        }
+        confirmLabel="Удалить том"
+        busy={deletingBusy}
+        onConfirm={() => void confirmDeleteVolume()}
+        onClose={() => setDeletingVolume(null)}
+      />
     </div>
   );
 }

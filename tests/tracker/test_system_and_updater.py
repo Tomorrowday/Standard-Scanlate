@@ -7,11 +7,15 @@ from pathlib import Path
 
 import pytest
 
-from scanlate.core.device import get_device, device_mode
+from types import SimpleNamespace
+
+from scanlate.core.device import cuda_architecture_supported, get_device, device_mode
 from scanlate.models_catalog import list_models, models_root
 from scanlate.updater.core import (
+    _select_asset,
     apply_pending_update,
     backup_sqlite_db,
+    find_uv,
     get_pending,
     is_newer_version,
 )
@@ -53,6 +57,59 @@ def test_models_catalog_reports_file_and_directory_status(tmp_path: Path):
     assert models_root(tmp_path, models_dir=custom) == custom.resolve()
 
 
+def _fake_cuda_torch(major: int, minor: int, arch_list: list[str]):
+    props = SimpleNamespace(name="Fake GPU", major=major, minor=minor)
+
+    class FakeCuda:
+        @staticmethod
+        def is_available() -> bool:
+            return True
+
+        @staticmethod
+        def device_count() -> int:
+            return 1
+
+        @staticmethod
+        def get_device_properties(_index: int):
+            return props
+
+        @staticmethod
+        def get_arch_list() -> list[str]:
+            return arch_list
+
+    return SimpleNamespace(cuda=FakeCuda)
+
+
+def test_cuda_architecture_supported_catches_old_gpus():
+    archs = ["sm_70", "sm_75", "sm_80", "sm_86", "sm_90", "sm_100", "sm_120"]
+    # Pascal (GTX 10xx) не имеет ядер в сборке cu128.
+    assert cuda_architecture_supported(_fake_cuda_torch(6, 1, archs)) is False
+    # Turing/Ampere поддерживаются.
+    assert cuda_architecture_supported(_fake_cuda_torch(7, 5, archs)) is True
+    assert cuda_architecture_supported(_fake_cuda_torch(8, 6, archs)) is True
+    # Будущие GPU новее самого свежего cubin — через PTX-совместимость.
+    assert cuda_architecture_supported(_fake_cuda_torch(13, 0, archs)) is True
+
+
+def test_select_asset_prefers_app_archive_over_other_zips():
+    assets = [
+        {"name": "Standard-Scanlate-models-v1.zip", "browser_download_url": "models"},
+        {"name": "Standard-Scanlate-v0.2.0.zip", "browser_download_url": "app"},
+        {"name": "Standard-Scanlate-v0.2.0.zip.sha256", "browser_download_url": "sha"},
+    ]
+    zip_asset, checksum_asset = _select_asset(assets)
+    assert zip_asset is not None and zip_asset["name"] == "Standard-Scanlate-v0.2.0.zip"
+    assert checksum_asset is not None and checksum_asset["name"].endswith(".sha256")
+
+
+def test_find_uv_prefers_bundled_portable_copy(tmp_path: Path, monkeypatch):
+    local = tmp_path / "tools" / "uv" / "uv.exe"
+    local.parent.mkdir(parents=True)
+    local.write_bytes(b"uv")
+    monkeypatch.setattr("scanlate.updater.core.shutil.which", lambda _name: "uv")
+    assert find_uv(tmp_path) == str(local)
+
+
 def test_version_comparison():
     assert is_newer_version("v0.2.0", "0.1.0")
     assert is_newer_version("1.0.0", "0.9.9")
@@ -88,6 +145,10 @@ def test_apply_pending_update_replaces_code_and_preserves_user_data(tmp_path: Pa
     (root / "models").mkdir()
     (root / "models" / "user.bin").write_bytes(b"model")
     (root / "data" / "keep.txt").write_text("user data", encoding="utf-8")
+    (root / "fonts").mkdir()
+    (root / "fonts" / "user.ttf").write_bytes(b"font")
+    (root / "tools" / "uv").mkdir(parents=True)
+    (root / "tools" / "uv" / "uv.exe").write_bytes(b"uv")
     (root / ".env").write_text("SECRET=1", encoding="utf-8")
     (root / "start.bat").write_text("old launcher", encoding="utf-8")
     (root / "scripts").mkdir()
@@ -110,6 +171,8 @@ def test_apply_pending_update_replaces_code_and_preserves_user_data(tmp_path: Pa
         # Эти файлы не должны перезаписываться, даже если попали в архив.
         zf.writestr("data/keep.txt", "overwritten")
         zf.writestr("models/user.bin", b"overwritten")
+        zf.writestr("fonts/user.ttf", b"overwritten")
+        zf.writestr("tools/uv/uv.exe", b"overwritten")
         zf.writestr(".env", "SECRET=0")
         zf.writestr("../outside.txt", "bad")
 
@@ -129,6 +192,8 @@ def test_apply_pending_update_replaces_code_and_preserves_user_data(tmp_path: Pa
     assert (root / "scripts" / "run_scanlate.bat").read_text(encoding="utf-8") == "new run"
     assert (root / "data" / "keep.txt").read_text(encoding="utf-8") == "user data"
     assert (root / "models" / "user.bin").read_bytes() == b"model"
+    assert (root / "fonts" / "user.ttf").read_bytes() == b"font"
+    assert (root / "tools" / "uv" / "uv.exe").read_bytes() == b"uv"
     assert (root / ".env").read_text(encoding="utf-8") == "SECRET=1"
     assert not (tmp_path / "outside.txt").exists()
     assert Path(summary["db_backup"]).is_file()

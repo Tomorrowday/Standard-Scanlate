@@ -27,6 +27,8 @@ export interface TextBlock {
   orderIndex?: number
   status: BlockStatus
   fontSize?: number
+  /** Измеренный кегль оригинала (единицы страницы 1200px); база для Auto. */
+  originalFontSize?: number
   isBold?: boolean
   isItalic?: boolean
   isUppercase?: boolean
@@ -44,6 +46,7 @@ export interface PageItem {
   chapter_id: number
   title_id?: number
   default_font_size?: number
+  auto_font_scale_with_base?: boolean | number
   page_number: number
   file_path: string
   clean_path?: string
@@ -62,6 +65,8 @@ export interface ChapterItem {
 export interface TitleSettings {
   description?: string
   default_font_size?: number
+  /** Умножать Auto-кегль на базовый кегль тайтла (1/true — да). */
+  auto_font_scale_with_base?: boolean | number
   detector_model?: string
   ocr_model?: string
   clean_model?: string
@@ -110,18 +115,6 @@ export interface ProjectTree extends TitleProject {
   available_cleaners?: Record<string, string>
 }
 
-export interface GlossaryItem {
-  id: number
-  title_id: number
-  jap_word: string
-  rus_word: string
-  context: string
-  entry_type?: "term" | "character" | string
-  original_name?: string
-  description?: string
-  role?: string
-}
-
 export interface ReferenceItem {
   id: number
   title_id: number
@@ -132,26 +125,4 @@ export interface ReferenceItem {
   original_name: string
   description: string
   role: string
-}
-
-export interface CharacterItem {
-  id: number
-  title_id: number
-  name: string
-  original_name: string
-  description: string
-  role: string
-}
-
-export interface ProjectStats {
-  total_chapters: number
-  total_pages: number
-  pages_raw: number
-  pages_detected: number
-  pages_translated: number
-  pages_cleaned: number
-  pages_done: number
-  total_blocks: number
-  translated_blocks: number
-  total_glossary: number
 }

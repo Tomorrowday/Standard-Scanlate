@@ -21,6 +21,7 @@ export interface PageBlockPayload {
   speaker?: string
   order_index?: number
   font_size?: number
+  original_font_size?: number
   font_family?: string
   is_bold?: boolean
   is_italic?: boolean
@@ -48,6 +49,10 @@ export function toPageBlocksPayload(blocks: TextBlock[]): PageBlockPayload[] {
     speaker: b.speaker || "",
     order_index: b.orderIndex || 0,
     font_size: b.fontSize !== undefined && b.fontSize !== null ? Number(b.fontSize) : undefined,
+    original_font_size:
+      b.originalFontSize !== undefined && b.originalFontSize !== null && Number.isFinite(Number(b.originalFontSize))
+        ? Number(b.originalFontSize)
+        : undefined,
     font_family: b.fontFamily || "v_CCFaceFront",
     is_bold: Boolean(b.isBold),
     is_italic: Boolean(b.isItalic),
@@ -78,6 +83,20 @@ export async function releaseVram() {
   } catch (error) {
     console.warn("Не удалось очистить VRAM:", error)
   }
+}
+
+export async function preloadAllModels(): Promise<{
+  success: boolean
+  loaded?: string[]
+  errors?: Record<string, string>
+  vram_before_mb?: number
+  vram_after_mb?: number
+  error?: string
+}> {
+  const res = await fetch(`${API_BASE_URL}/api/pages/preload-models`, {
+    method: "POST",
+  })
+  return await handleApiResponse(res, "Ошибка загрузки моделей")
 }
 
 export async function unloadAllModels(): Promise<{
@@ -219,13 +238,6 @@ export async function saveTranslatedPage(pageId: number, imageBlob: Blob) {
     body: formData,
   })
   return await handleApiResponse<any>(res, "Ошибка запекания страницы")
-}
-
-export async function openTranslatedFolder(pageId: number) {
-  const res = await fetch(`${API_BASE_URL}/api/pages/${pageId}/open-folder`, {
-    method: "POST",
-  })
-  return await handleApiResponse<any>(res, "Не удалось открыть папку")
 }
 
 /** Bounding box мазка кисти в пикселях оригинального изображения. */

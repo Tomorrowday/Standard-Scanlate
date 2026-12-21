@@ -5,7 +5,7 @@ import logging
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from ..config import Config
@@ -14,7 +14,7 @@ from ..downloaders import get_downloader
 from ..downloaders.base import DownloadError
 from ..errors import AppError, ConflictError, NotFoundError
 from ..models import Chapter, Job, Series, utcnow
-from ..sources import AdapterContext, SourceError
+from ..sources import AdapterContext
 from ..sources.base import SourceError as SourceErrorClass
 from .downloads import execute_download
 from .monitoring import check_series_now
@@ -165,6 +165,17 @@ def retry_job(session: Session, job_id: int) -> Job:
     return job
 
 
+def delete_failed_job(session: Session, job_id: int) -> None:
+    """Удаляет сообщение о завершившейся с ошибкой задаче (саму задачу)."""
+    job = session.get(Job, job_id)
+    if job is None:
+        raise NotFoundError("Задача не найдена")
+    if job.status != "failed":
+        raise ConflictError("Удалить можно только задачу с ошибкой")
+    session.delete(job)
+    session.flush()
+
+
 def list_due_series(session: Session, config: Config, settings: dict[str, Any]) -> list[int]:
     now = utcnow()
     default_interval = int(settings.get("check_interval_minutes", 60))
@@ -209,10 +220,13 @@ def recover_interrupted_jobs(db: Database) -> int:
 
 def claim_next_job(db: Database) -> int | None:
     with db.session() as session:
+        # Явные задачи пользователя (скачивание) важнее фоновых проверок источников:
+        # длинная очередь автопроверок не должна надолго блокировать скачивания.
+        priority = case((Job.type == "download_chapter", 0), else_=1)
         job = session.scalar(
             select(Job)
             .where(Job.status == "queued")
-            .order_by(Job.created_at, Job.id)
+            .order_by(priority, Job.created_at, Job.id)
             .limit(1)
         )
         if job is None:

@@ -4,7 +4,11 @@ from scanlate.translator.routers.pages_handlers.common import (
     cleanup_other_pages_clean_backups,
     serve_image_file_safely,
 )
-from scanlate.translator.routers.pages_handlers.vram import release_vram_endpoint, unload_all_models_endpoint
+from scanlate.translator.routers.pages_handlers.vram import (
+    preload_all_models_endpoint,
+    release_vram_endpoint,
+    unload_all_models_endpoint,
+)
 from scanlate.translator.routers.pages_handlers.page_details import get_page_details
 from scanlate.translator.routers.pages_handlers.page_speakers import get_page_speakers
 from scanlate.translator.routers.pages_handlers.page_images import get_page_image, get_page_clean_image
@@ -25,6 +29,7 @@ __all__ = [
     "cleanup_other_pages_clean_backups",
     "serve_image_file_safely",
     "release_vram_endpoint",
+    "preload_all_models_endpoint",
     "unload_all_models_endpoint",
     "get_page_details",
     "get_page_speakers",

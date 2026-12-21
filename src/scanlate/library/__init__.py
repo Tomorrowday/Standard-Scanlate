@@ -48,6 +48,7 @@ from .links import (  # noqa: F401
 )
 from .volumes import (  # noqa: F401
     VOLUME_STAGES,
+    delete_volume,
     delete_volume_stage,
     ensure_volume_dir,
     import_volume,
@@ -65,6 +66,7 @@ from .lifecycle import (  # noqa: F401
     consolidate_all_source_dirs,
     mark_chapter_downloaded,
     reconcile_chapter_statuses,
+    sync_chapter_folders_and_labels,
     sync_series_chapter_sources,
     validate_image_files,
 )

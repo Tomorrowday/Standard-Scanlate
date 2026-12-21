@@ -17,11 +17,17 @@ def update_title_settings(title_id: int, req: UpdateTitleSettingsRequest):
             )
         if req.default_font_size is not None and 8 <= req.default_font_size <= 60:
             cur.execute("UPDATE translator_titles SET default_font_size = ? WHERE id = ?", (int(req.default_font_size), title_id))
+        if req.auto_font_scale_with_base is not None:
+            cur.execute(
+                "UPDATE translator_titles SET auto_font_scale_with_base = ? WHERE id = ?",
+                (1 if req.auto_font_scale_with_base else 0, title_id),
+            )
 
     return {
         "success": True,
         "description": req.description,
-        "default_font_size": req.default_font_size
+        "default_font_size": req.default_font_size,
+        "auto_font_scale_with_base": req.auto_font_scale_with_base,
     }
 
 

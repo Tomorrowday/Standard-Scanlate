@@ -11,13 +11,19 @@
 
 import { useCallback, useSyncExternalStore } from "react"
 import {
+  type HotkeyBinding,
   type HotkeyConfig,
   type HotkeyActionId,
   DEFAULT_HOTKEYS,
+  FONT_HOTKEY_PREFIX,
   HOTKEYS_UPDATED_EVENT,
+  getDefaultHotkeys,
+  isFontHotkeyActionId,
   loadHotkeys,
+  mergeFontHotkeys,
   saveHotkeys,
 } from "@/lib/hotkeys"
+import { getMangaFonts, subscribeMangaFonts } from "@/lib/manga-fonts"
 
 let snapshot: HotkeyConfig | null = null
 const listeners = new Set<() => void>()
@@ -42,6 +48,14 @@ function ensureGlobalListeners(): void {
   }
   window.addEventListener(HOTKEYS_UPDATED_EVENT, syncFromStorage)
   window.addEventListener("storage", syncFromStorage)
+
+  // Список шрифтов подгружается асинхронно из папки fonts/. Когда он
+  // обновится, добавляем/обновляем динамические действия шрифтов.
+  subscribeMangaFonts(() => {
+    const current = getSnapshot()
+    snapshot = mergeFontHotkeys(current, getMangaFonts())
+    emit()
+  })
 }
 
 function subscribe(listener: () => void): () => void {
@@ -54,7 +68,7 @@ function subscribe(listener: () => void): () => void {
 
 export interface UseHotkeysConfigReturn {
   hotkeys: HotkeyConfig
-  updateHotkey: (action: HotkeyActionId, patch: Partial<HotkeyConfig[HotkeyActionId]>) => void
+  updateHotkey: (action: HotkeyActionId, patch: Partial<HotkeyBinding>) => void
   resetHotkeys: () => void
 }
 
@@ -62,11 +76,21 @@ export function useHotkeysConfig(): UseHotkeysConfigReturn {
   const hotkeys = useSyncExternalStore(subscribe, getSnapshot, () => DEFAULT_HOTKEYS)
 
   const updateHotkey = useCallback(
-    (action: HotkeyActionId, patch: Partial<HotkeyConfig[HotkeyActionId]>) => {
+    (action: HotkeyActionId, patch: Partial<HotkeyBinding>) => {
       const prev = getSnapshot()
+      const fontId = isFontHotkeyActionId(action)
+        ? action.slice(FONT_HOTKEY_PREFIX.length)
+        : null
+      const font = fontId ? getMangaFonts().find((item) => item.id === fontId) : undefined
+      const fallback: HotkeyBinding = {
+        code: "",
+        label: "—",
+        name: fontId ? `Шрифт: ${font?.label ?? fontId}` : action,
+        category: fontId ? "font" : "tools",
+      }
       const next: HotkeyConfig = {
         ...prev,
-        [action]: { ...prev[action], ...patch },
+        [action]: { ...(prev[action] ?? fallback), ...patch },
       }
       snapshot = next
       saveHotkeys(next)
@@ -76,7 +100,7 @@ export function useHotkeysConfig(): UseHotkeysConfigReturn {
   )
 
   const resetHotkeys = useCallback(() => {
-    const next: HotkeyConfig = { ...DEFAULT_HOTKEYS }
+    const next = getDefaultHotkeys(getMangaFonts())
     snapshot = next
     saveHotkeys(next)
     emit()

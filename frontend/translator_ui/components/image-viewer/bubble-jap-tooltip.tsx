@@ -8,7 +8,6 @@
 
 "use client"
 
-import React from "react"
 import { GripHorizontal, Pencil, Check, X, RotateCcw } from "lucide-react"
 import type { TextBlock } from "@/lib/types"
 import { TokenizedBubbleText } from "./tokenized-bubble-text"

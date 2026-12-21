@@ -30,6 +30,8 @@ interface DeviceSystemInfo {
   gpu_vram_total_mb: number | null;
   gpu_vram_free_mb: number | null;
   gpu_compute_capability: string | null;
+  cuda_supported?: boolean;
+  device_warning?: string | null;
   bfloat16_supported: boolean;
   selected_device: string;
   error: string | null;
@@ -309,6 +311,30 @@ export function SettingsPage() {
     }
   };
 
+  const downloadRequiredModels = async () => {
+    if (!modelsData) return;
+    const missing = modelsData.models.filter(
+      (model) => model.required && !model.installed && model.auto_download,
+    );
+    if (missing.length === 0) return;
+    for (const model of missing) {
+      setDownloadingModel(model.id);
+      try {
+        const result = await api.post<{ ok: boolean; model: CatalogModel }>(
+          `/system/models/${model.id}/download`,
+        );
+        toast.push(
+          result.ok ? `Модель «${model.title}» готова` : `Модель «${model.title}» скачана не полностью`,
+          result.ok ? "info" : "error",
+        );
+      } catch (err) {
+        toast.push(errorMessage(err), "error");
+      }
+    }
+    setDownloadingModel(null);
+    await loadModels(true);
+  };
+
   const openModelFolder = async (model: CatalogModel) => {
     try {
       await api.post(`/system/models/${model.id}/open-folder`);
@@ -498,6 +524,14 @@ export function SettingsPage() {
                   <strong>{formatBytes(systemInfo.disk.models.free_bytes)}</strong>
                 </div>
               ) : null}
+              {device.device_warning ? (
+                <div className="info-callout info-callout-muted">
+                  <Icon name="alert" size={18} />
+                  <div>
+                    <p>{device.device_warning}</p>
+                  </div>
+                </div>
+              ) : null}
               {device.error ? <p className="muted">{device.error}</p> : null}
             </div>
           ) : !systemError ? (
@@ -530,6 +564,32 @@ export function SettingsPage() {
               <p className="muted settings-path-line">
                 Папка моделей: <code>{modelsData.models_dir}</code>
               </p>
+              {modelsData.required_missing.length > 0 ? (
+                <div className="info-callout">
+                  <Icon name="alert" size={18} />
+                  <div>
+                    <strong>
+                      Не установлены обязательные модели: {modelsData.required_missing.join(", ")}
+                    </strong>
+                    <p>
+                      Веса не входят в релиз и скачиваются один раз с HuggingFace. Без них недоступны детекция, клин и OCR.
+                    </p>
+                    <div className="model-actions">
+                      <button
+                        type="button"
+                        className="btn btn-primary-soft btn-sm"
+                        onClick={() => void downloadRequiredModels()}
+                        disabled={downloadingModel !== null}
+                      >
+                        <Icon name="download" size={14} />
+                        {downloadingModel !== null && modelsData.required_missing.includes(downloadingModel)
+                          ? "Скачиваем…"
+                          : "Скачать обязательные"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
               <div className="model-list">
                 {modelsData.models.map((model) => (
                   <div className="model-item" key={model.id}>

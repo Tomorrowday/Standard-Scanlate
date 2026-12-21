@@ -13,6 +13,9 @@ from scanlate.translator.services.page_service_ops.clean_page import (
     clean_page_bubbles_service,
     revert_page_clean_service,
 )
+from scanlate.translator.services.page_service_ops.font_size_measure import (
+    backfill_page_original_font_sizes,
+)
 
 __all__ = [
     "get_active_global_settings",
@@ -20,4 +23,5 @@ __all__ = [
     "detect_page_bubbles_service",
     "clean_page_bubbles_service",
     "revert_page_clean_service",
+    "backfill_page_original_font_sizes",
 ]

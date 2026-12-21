@@ -37,12 +37,11 @@ from scanlate.tracker.library import (
     resolve_library_root,
     scan_library,
     set_stage_state,
-    stage_dir,
     tmp_root,
 )
 from scanlate.library.operations import consolidate_source_dirs
 from scanlate.library.paths import list_images as _source_images
-from scanlate.library.core import _norm_key, set_sidecar_operation
+from scanlate.library.core import set_sidecar_operation
 from scanlate.tracker.models import Chapter, Series, Volume
 from PIL import Image
 
@@ -97,7 +96,7 @@ def _first_image_size(directory: str | Path | None) -> list[int] | None:
     files.sort(key=lambda p: p.name.lower())
     return _image_size(files[0])
 
-from .backend import discover_model_dirs, probe_upscaler
+from .backend import probe_upscaler
 from .config import (
     DEFAULT_FORMAT,
     DEFAULT_PRESET,

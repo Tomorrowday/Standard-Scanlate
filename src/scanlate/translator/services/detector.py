@@ -4,9 +4,6 @@
 Зависимости: cv2, numpy, PIL, torch, ml.models (ml), logger
 """
 
-from typing import List, Dict, Any, Tuple, Optional
-import numpy as np
-from PIL import Image
 from scanlate.translator.services.detector_ops import (
     detect_and_filter_bubbles,
     expand_box_to_bubble,

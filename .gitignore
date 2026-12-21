@@ -29,6 +29,16 @@ frontend/*/*.tsbuildinfo
 /output/
 /library/
 /release/
+# Локальные шрифты пользователя не распространяются вместе с проектом.
+/fonts/
+# Портативный uv, который start.bat скачивает при первом запуске.
+/tools/
+# Внутренние заметки и черновики документации (не публикуются).
+/docs/todo.txt
+/docs/todo.md
+/docs/notes/
+/docs/internal/
+/docs/drafts/
 
 # Веса и модели (скачиваются отдельно)
 /models/

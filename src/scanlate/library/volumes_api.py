@@ -9,16 +9,16 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 from PIL import Image
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 
 from scanlate.tracker.config import Config
 from scanlate.tracker.errors import AppError, NotFoundError
 from scanlate.tracker.models import Series, Volume
 from scanlate.tracker.settings import get_settings
 
-from .core import LibraryError, ensure_within_root, resolve_library_root, scan_library, _resolve_series_dir
+from .core import LibraryError, ensure_within_root, resolve_library_root
 from .volumes import (
     VOLUME_STAGES,
+    delete_volume,
     delete_volume_stage,
     ensure_volume_dir,
     import_volume,
@@ -40,11 +40,12 @@ class VolumeImportRequest(BaseModel):
 
 
 class MarkerItem(BaseModel):
-    number: str
+    number: str = ""
     label: str | None = None
     title: str | None = None
     start_page: int = Field(ge=0)
     action: str | None = None
+    target_chapter_id: int | None = None
 
 
 class MarkersRequest(BaseModel):
@@ -145,6 +146,27 @@ def api_get_volume(volume_id: int, request: Request) -> dict[str, Any]:
             if isinstance(side, dict):
                 info["split_chapters"] = side.get("split_chapters") or []
         return info
+
+
+@router.delete("/{volume_id}")
+def api_delete_volume(volume_id: int, request: Request) -> dict[str, Any]:
+    """Удаляет том (запись и папку) — например, когда он уже разбит на главы."""
+    root = _root(request)
+    try:
+        with request.app.state.db.session() as session:
+            settings = get_settings(session, _config(request))
+            result = delete_volume(
+                session,
+                root,
+                volume_id,
+                to_trash=bool(settings.get("delete_to_trash")),
+            )
+            return {"ok": True, **result}
+    except Exception as exc:  # noqa: BLE001
+        err = _http_error(exc)
+        if err is exc:
+            raise
+        raise err from exc
 
 
 @router.put("/{volume_id}/markers")

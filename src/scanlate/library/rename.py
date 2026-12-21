@@ -16,10 +16,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from scanlate.tracker.errors import ConflictError, NotFoundError
+from scanlate.tracker.errors import ConflictError
 from scanlate.tracker.models import Chapter, Series, Volume
 
-from . import paths as structure
 from .core import (
     LibraryError,
     _fs,

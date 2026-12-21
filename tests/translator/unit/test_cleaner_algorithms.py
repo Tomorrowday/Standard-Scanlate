@@ -107,6 +107,49 @@ def test_clean_speech_bubble_auto_uses_class_use_lama_mapping():
     ) == "white"
 
 
+def test_clean_speech_bubble_white_never_falls_back_to_lama(monkeypatch):
+    from scanlate.translator.services.cleaner_ops import bubble_cleaner
+
+    def fail_inpaint(*args, **kwargs):
+        raise AssertionError("White-режим не должен автоматически вызывать LaMa")
+
+    monkeypatch.setattr(bubble_cleaner, "inpaint_patch_with_lama", fail_inpaint)
+
+    dark = np.full((240, 240, 3), 120, dtype=np.uint8)
+    box = {"x": 0.2, "y": 0.2, "width": 0.6, "height": 0.6, "class_id": 0, "rotation": 0.0}
+
+    # Явный White и класс, назначенный White в Auto, всегда идут через White,
+    # даже если эвристика «в основном белый» не сработала.
+    assert clean_speech_bubble(dark.copy(), box, force_mode="white") == "white"
+    assert clean_speech_bubble(
+        dark.copy(), box, force_mode="auto", class_use_lama={0: False}
+    ) == "white"
+    # Повёрнутая ветка ведёт себя так же.
+    rotated_box = dict(box, rotation=20.0)
+    assert clean_speech_bubble(dark.copy(), rotated_box, force_mode="white") == "white"
+
+
+def test_clean_speech_bubble_white_cleans_false_non_white_bubble(monkeypatch):
+    """Светлый бабл, не прошедший is_mostly_white_bubble, всё равно чистится White."""
+    from scanlate.translator.services.cleaner_ops import bubble_cleaner
+
+    def fail_inpaint(*args, **kwargs):
+        raise AssertionError("White-режим не должен автоматически вызывать LaMa")
+
+    monkeypatch.setattr(bubble_cleaner, "inpaint_patch_with_lama", fail_inpaint)
+
+    # Светло-серый (tinted) бабл с тёмным текстом: is_mostly_white_bubble = False.
+    image = np.full((240, 240, 3), 230, dtype=np.uint8)
+    cv2.rectangle(image, (80, 100), (160, 124), (0, 0, 0), -1)
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    box = {"x": 0.15, "y": 0.15, "width": 0.7, "height": 0.7, "class_id": 0, "rotation": 0.0}
+    assert is_mostly_white_bubble(image[36:204, 36:204], gray[36:204, 36:204]) is False
+
+    assert clean_speech_bubble(image, box, force_mode="white") == "white"
+    # Текст внутри бабла закрашен белым.
+    assert int(image[112, 120].min()) >= 250
+
+
 # --- stroke_mask: две колонки и живой коридор -------------------------------------
 
 

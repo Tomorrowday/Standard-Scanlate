@@ -15,6 +15,15 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
             raise ValueError("Страница не найдена")
 
         current_status = str(page_row["status"])
+        # Если старый клиент/фронт не прислал original_font_size, не теряем
+        # уже измеренное значение при перезаписи блоков страницы.
+        cursor.execute(
+            "SELECT id, original_font_size FROM text_blocks WHERE page_id = ?",
+            (page_id,),
+        )
+        existing_orig_sizes = {
+            str(row["id"]): row["original_font_size"] for row in cursor.fetchall()
+        }
         cursor.execute("DELETE FROM text_blocks WHERE page_id = ?", (page_id,))
 
         for idx, b in enumerate(blocks):
@@ -32,20 +41,25 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
 
             raw_rot = float(b.rotation or 0.0)
             normalized_rot = ((raw_rot + 180.0) % 360.0) - 180.0
+            orig_font_size = (
+                b.original_font_size
+                if b.original_font_size is not None
+                else existing_orig_sizes.get(str(b.id))
+            )
 
             cursor.execute(
                 """
                 INSERT OR REPLACE INTO text_blocks (
                     id, page_id, class_id, x, y, width, height, rotation, jap_text, rus_text, speaker, order_index,
-                    font_size, font_family, is_bold, is_italic, is_uppercase, has_stroke,
+                    font_size, original_font_size, font_family, is_bold, is_italic, is_uppercase, has_stroke,
                     text_color, shape, padding_mode, min_hyphens, status
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     b.id, page_id, class_id_val, clamped_x, clamped_y, clamped_w, clamped_h, round(normalized_rot, 2),
                     b.jap_text, b.rus_text, b.speaker,
-                    current_order, b.font_size, b.font_family, int(b.is_bold or False),
+                    current_order, b.font_size, orig_font_size, b.font_family, int(b.is_bold or False),
                     int(b.is_italic or False), int(b.is_uppercase or False),
                     int(b.has_stroke or False), text_color_val, shape_val, pad_mode, min_hyphens_val, b.status
                 )

@@ -2,7 +2,7 @@
 
 // manga_ui/components/settings-modal.tsx
 /**
- * Контракт окна глобальных настроек приложения (тогглы, параметры моделей, шрифты, статус Ollama).
+ * Контракт окна глобальных настроек приложения (тогглы, параметры моделей, шрифты).
  */
 
 import { useState, useEffect } from "react"
@@ -11,11 +11,10 @@ import { Sliders, ToggleLeft, X, Loader2, Check, Save } from "lucide-react"
 import type { TitleSettings, ExportFormat } from "@/lib/types"
 import { getGlobalSettings, updateGlobalSettings } from "@/lib/api/projects"
 import { clearDictionaryAnalyzeCache } from "@/lib/api/dictionary"
-import { checkOllamaConnection } from "@/lib/api/ollama"
 import { SettingsTogglesTab } from "@/components/settings-modal/settings-toggles-tab"
 import { SettingsParametersTab } from "@/components/settings-modal/settings-parameters-tab"
-import type { OllamaStatus } from "@/components/settings-modal/ollama-status-card"
 import { openUiLayer } from "@/lib/ui-layer-store"
+import { notifyError } from "@/lib/ui-feedback"
 
 export interface SettingsModalProps {
   onClose: () => void
@@ -92,10 +91,6 @@ export function SettingsModal({
   const [fontThought, setFontThought] = useState<string>("v_CCFaceFront")
   const [fontSfx, setFontSfx] = useState<string>("v_Mighty Zeo 2.0")
 
-  // Ollama
-  const [ollamaStatus, setOllamaStatus] = useState<OllamaStatus>("checking")
-  const [ollamaModels, setOllamaModels] = useState<string[]>([])
-
   useEffect(() => {
     setMounted(true)
   }, [])
@@ -107,18 +102,6 @@ export function SettingsModal({
     window.addEventListener("keydown", handleEsc)
     return () => window.removeEventListener("keydown", handleEsc)
   }, [onClose])
-
-  const testOllama = async () => {
-    setOllamaStatus("checking")
-    const res = await checkOllamaConnection()
-    if (res.ok) {
-      setOllamaStatus("online")
-      setOllamaModels(res.models)
-    } else {
-      setOllamaStatus("offline")
-      setOllamaModels([])
-    }
-  }
 
   useEffect(() => {
     async function loadData() {
@@ -179,7 +162,6 @@ export function SettingsModal({
         console.error("Ошибка загрузки глобальных настроек:", err)
       } finally {
         setLoading(false)
-        testOllama()
       }
     }
     loadData()
@@ -228,7 +210,7 @@ export function SettingsModal({
         setTimeout(() => setSavedSuccess(false), 2000)
       }
     } catch (err) {
-      alert("Ошибка сохранения: " + String(err))
+      notifyError("Ошибка сохранения: " + String(err))
     } finally {
       setIsSaving(false)
     }
@@ -372,9 +354,6 @@ export function SettingsModal({
               onFontSfxChange={setFontSfx}
               dictNlpMode={dictNlpMode}
               onDictNlpModeChange={setDictNlpMode}
-              ollamaStatus={ollamaStatus}
-              ollamaModels={ollamaModels}
-              onRefreshOllama={testOllama}
             />
           )}
         </div>

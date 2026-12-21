@@ -5,15 +5,12 @@ import { Icon } from "../components/Icon";
 import { ImportModal } from "../components/ImportModal";
 import { ErrorBanner, LoadingBlock, PlatformBadge, ProgressBar, useToast } from "../components/ui";
 import {
-  ACCESS_NAMES,
   JOB_TYPE_NAMES,
   chapterNumberBadge,
   daysUntil,
   fmtDate,
   fmtDateShort,
-  fmtDateTime,
   nextReleaseSourceLabel,
-  relativeTime,
   truncate,
 } from "../format";
 import type { ChapterTask, DashboardData, ImportResult, Job } from "../types";
@@ -68,6 +65,7 @@ export function DashboardPage() {
   const [checkingAll, setCheckingAll] = useState(false);
   const [pendingChapters, setPendingChapters] = useState<Record<number, boolean>>({});
   const [retryingJobs, setRetryingJobs] = useState<Record<number, boolean>>({});
+  const [dismissing, setDismissing] = useState<Record<string, boolean>>({});
   const firstLoad = useRef(true);
 
   const load = useCallback(async (silent = false) => {
@@ -144,6 +142,34 @@ export function DashboardPage() {
       toast.push(errorMessage(err), "error");
     } finally {
       setRetryingJobs((current) => ({ ...current, [job.id]: false }));
+    }
+  };
+
+  const dismissProblem = async (series: DashboardData["problems"][number]) => {
+    const key = `problem:${series.id}`;
+    setDismissing((current) => ({ ...current, [key]: true }));
+    try {
+      await api.delete(`/series/${series.id}/check-error`);
+      toast.push("Сообщение об ошибке скрыто");
+      await load(true);
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setDismissing((current) => ({ ...current, [key]: false }));
+    }
+  };
+
+  const dismissFailedJob = async (job: Job) => {
+    const key = `job:${job.id}`;
+    setDismissing((current) => ({ ...current, [key]: true }));
+    try {
+      await api.delete(`/jobs/${job.id}`);
+      toast.push("Сообщение о задаче удалено");
+      await load(true);
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setDismissing((current) => ({ ...current, [key]: false }));
     }
   };
 
@@ -323,9 +349,21 @@ export function DashboardPage() {
                       <strong>{series.title_ru || series.title_original}</strong>
                       <span className="problem-text">{truncate(series.last_check_error || "Ошибка проверки источника", 220)}</span>
                     </div>
-                    <Link to={`/series/${series.id}`} className="btn btn-sm">
-                      Открыть тайтл
-                    </Link>
+                    <div className="problem-actions">
+                      <Link to={`/series/${series.id}`} className="btn btn-sm">
+                        Открыть тайтл
+                      </Link>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => dismissProblem(series)}
+                        disabled={Boolean(dismissing[`problem:${series.id}`])}
+                        title="Удалить только это сообщение"
+                      >
+                        <Icon name="x" size={14} />
+                        Удалить
+                      </button>
+                    </div>
                   </div>
                 ))}
                 {dashboard.failed_jobs.map((job) => (
@@ -338,15 +376,27 @@ export function DashboardPage() {
                       </strong>
                       <span className="problem-text">{truncate(job.error || "Задача завершилась с ошибкой", 220)}</span>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => retryJob(job)}
-                      disabled={Boolean(retryingJobs[job.id]) || job.chapter_id === null && job.type === "download_chapter"}
-                    >
-                      <Icon name="retry" size={14} />
-                      Повторить
-                    </button>
+                    <div className="problem-actions">
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => retryJob(job)}
+                        disabled={Boolean(retryingJobs[job.id]) || job.chapter_id === null && job.type === "download_chapter"}
+                      >
+                        <Icon name="retry" size={14} />
+                        Повторить
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => dismissFailedJob(job)}
+                        disabled={Boolean(dismissing[`job:${job.id}`])}
+                        title="Удалить только это сообщение"
+                      >
+                        <Icon name="x" size={14} />
+                        Удалить
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

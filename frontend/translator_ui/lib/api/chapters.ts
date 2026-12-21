@@ -6,16 +6,11 @@
 
 import { API_BASE_URL, handleApiResponse } from "./client"
 
-export async function runTranslateChapter(chapterId: number): Promise<{
-  success: boolean
-  message: string
-  updated_count?: number
-  updated_page_ids?: number[]
-}> {
-  const res = await fetch(`${API_BASE_URL}/api/chapters/${chapterId}/translate`, {
+export async function openChapterRawFolder(chapterId: number): Promise<{ success: boolean; path?: string }> {
+  const res = await fetch(`${API_BASE_URL}/api/chapters/${chapterId}/open-raw-folder`, {
     method: "POST",
   })
-  return handleApiResponse(res, "Ошибка перевода главы")
+  return handleApiResponse(res, "Не удалось открыть папку raw")
 }
 
 export async function deleteChapter(chapterId: number): Promise<{ success: boolean; message: string }> {

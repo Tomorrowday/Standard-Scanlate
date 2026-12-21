@@ -30,7 +30,6 @@ from typing import Any
 
 from .paths import (
     CANONICAL_SOURCE_STAGES,
-    IMAGE_EXTENSIONS,
     chapter_source_pages,
     list_images,
     natural_key,
@@ -104,7 +103,6 @@ def _remap(path: str | None, file_map: dict[str, Path], dir_map: dict[str, Path]
     key = _key(path)
     if key in file_map:
         return str(file_map[key])
-    candidate = Path(path)
     for old_dir, new_dir in dir_map.items():
         old_key = _key(old_dir)
         if key == old_key or key.startswith(old_key + os.sep):

@@ -20,6 +20,12 @@ def release_vram_endpoint():
     return _h.release_vram_endpoint()
 
 
+@router.post("/preload-models")
+def preload_all_models_endpoint():
+    """Прогрев всех нейросетей (YOLO, OCR, LaMa, NLP) в VRAM и RAM."""
+    return _h.preload_all_models_endpoint()
+
+
 @router.post("/unload-models")
 def unload_all_models_endpoint():
     """Полная выгрузка всех нейросетей (YOLO, OCR, LaMa, GiNZA) из VRAM и RAM."""

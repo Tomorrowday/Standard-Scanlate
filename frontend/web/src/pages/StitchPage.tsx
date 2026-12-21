@@ -118,6 +118,8 @@ export function StitchPage() {
 
   const [folders, setFolders] = useState<StitchFolder[]>([]);
   const [foldersLoading, setFoldersLoading] = useState(true);
+  const [chapterQuery, setChapterQuery] = useState("");
+  const [chapterSeries, setChapterSeries] = useState("all");
   const [folderInput, setFolderInput] = useState(initialFolder);
   const [folder, setFolder] = useState(initialFolder);
   const [pages, setPages] = useState<StitchPageInfo[]>([]);
@@ -178,6 +180,37 @@ export function StitchPage() {
   useEffect(() => {
     void loadFolders();
   }, [loadFolders]);
+
+  const stitchSeriesOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const item of folders) {
+      if (!seen.has(item.series_title)) seen.set(item.series_title, String(item.series_id));
+    }
+    return Array.from(seen.entries()).map(([title, id]) => ({ id, title }));
+  }, [folders]);
+
+  const filteredFolders = useMemo(() => {
+    const term = chapterQuery.trim().toLowerCase();
+    return folders.filter((item) => {
+      if (chapterSeries !== "all" && String(item.series_id) !== chapterSeries) return false;
+      if (!term) return true;
+      return (
+        item.series_title.toLowerCase().includes(term) ||
+        item.chapter_label.toLowerCase().includes(term) ||
+        String(item.number ?? "").includes(term)
+      );
+    });
+  }, [folders, chapterQuery, chapterSeries]);
+
+  const groupedFolders = useMemo(() => {
+    const groups = new Map<string, StitchFolder[]>();
+    for (const item of filteredFolders) {
+      const list = groups.get(item.series_title) || [];
+      list.push(item);
+      groups.set(item.series_title, list);
+    }
+    return Array.from(groups.entries());
+  }, [filteredFolders]);
 
   useEffect(() => {
     if (initialFolder) {
@@ -310,25 +343,69 @@ export function StitchPage() {
           </div>
         </div>
         <div className="stitch-source-grid">
-          <label className="field stitch-folder-select">
+          <div className="field stitch-folder-select">
             <span>Глава трекера (translated)</span>
+            <div className="stitch-folder-filters">
+              <div className="search-box">
+                <Icon name="search" size={15} />
+                <input
+                  value={chapterQuery}
+                  onChange={(event) => setChapterQuery(event.target.value)}
+                  placeholder="Поиск по тайтлу или главе…"
+                  aria-label="Поиск главы для склейки"
+                />
+                {chapterQuery ? (
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn-sm"
+                    onClick={() => setChapterQuery("")}
+                    aria-label="Очистить поиск глав"
+                  >
+                    <Icon name="x" size={13} />
+                  </button>
+                ) : null}
+              </div>
+              <select
+                value={chapterSeries}
+                onChange={(event) => setChapterSeries(event.target.value)}
+                aria-label="Фильтр по тайтлу"
+              >
+                <option value="all">Все тайтлы ({folders.length})</option>
+                {stitchSeriesOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.title}
+                  </option>
+                ))}
+              </select>
+            </div>
             <select
               value=""
               onChange={(event) => {
                 const value = event.target.value;
                 if (value) void loadPages(value);
               }}
+              aria-label="Выбор главы для склейки"
             >
               <option value="">
-                {foldersLoading ? "Загружаем главы…" : folders.length ? "Выберите главу…" : "Глав с папкой translated пока нет"}
+                {foldersLoading
+                  ? "Загружаем главы…"
+                  : folders.length === 0
+                    ? "Глав с папкой translated пока нет"
+                    : filteredFolders.length === 0
+                      ? "Ничего не найдено — измените поиск"
+                      : `Выберите главу… (найдено ${filteredFolders.length})`}
               </option>
-              {folders.map((item) => (
-                <option key={`${item.chapter_id}:${item.folder}`} value={item.folder}>
-                  {item.series_title} — {item.chapter_label} · {item.pages_count} стр.
-                </option>
+              {groupedFolders.map(([seriesTitle, items]) => (
+                <optgroup key={seriesTitle} label={seriesTitle}>
+                  {items.map((item) => (
+                    <option key={`${item.chapter_id}:${item.folder}`} value={item.folder}>
+                      {item.chapter_label} · {item.pages_count} стр.
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
-          </label>
+          </div>
           <div className="field stitch-folder-input">
             <span>Папка на компьютере</span>
             <div className="input-with-action">

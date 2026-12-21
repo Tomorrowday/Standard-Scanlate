@@ -1,6 +1,7 @@
 # main.py
 # Точка входа FastAPI бэкенда с чистым выводом в консоль
-from scanlate.translator import config  # <-- ОБЯЗАТЕЛЬНО ПЕРВОЙ СТРОЧКОЙ! Задаёт HF_HOME и TORCH_HOME внутри папки проекта
+# Импорт config обязан идти раньше ML-библиотек: он задаёт HF_HOME и TORCH_HOME.
+from scanlate.translator import config  # noqa: F401
 from contextlib import asynccontextmanager
 from typing import Any, cast
 import os
@@ -17,7 +18,7 @@ logging.getLogger("transformers").setLevel(logging.ERROR)
 logging.getLogger("ultralytics").setLevel(logging.ERROR)
 from scanlate.translator import database
 from scanlate.translator.ml.models import load_ml_models
-from scanlate.translator.routers import ai, projects, pages, chapters, dictionary
+from scanlate.translator.routers import ai, projects, pages, chapters, dictionary, fonts
 from scanlate.translator.services.library_paths import validate_paths_on_startup
 
 # Регистрация поддержки форматов AVIF и HEIF в Pillow
@@ -95,6 +96,7 @@ app.include_router(projects.router)
 app.include_router(pages.router)
 app.include_router(chapters.router)
 app.include_router(dictionary.router)
+app.include_router(fonts.router)
 
 
 # В main.py добавить фильтр логов для uvicorn.access:

@@ -4,7 +4,6 @@
 
 "use client"
 
-import type React from "react"
 import type { TextBlock } from "@/lib/types"
 import type { ReflowOptions } from "@/lib/typeset"
 import type { BubbleReflowedState } from "./use-bubble-screen-layout"

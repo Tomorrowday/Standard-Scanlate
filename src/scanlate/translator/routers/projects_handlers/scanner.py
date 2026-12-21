@@ -3,7 +3,7 @@ import sqlite3
 from pathlib import Path
 from typing import Optional, Tuple, Set
 from fastapi import HTTPException
-from scanlate.translator.database import db_session, get_db
+from scanlate.translator.database import get_db
 from scanlate.translator.schemas import ScanProjectRequest, AddChapterRequest
 from scanlate.translator.config import natural_sort_key
 from scanlate.translator.logger import logger

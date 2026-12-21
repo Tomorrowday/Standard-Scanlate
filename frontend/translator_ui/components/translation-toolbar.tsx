@@ -2,14 +2,13 @@
 
 // manga_ui/components/translation-toolbar.tsx
 /**
- * Контракт панели действий со страницей (Detect, OCR, Clean, Translate, Typeset, JP Check).
+ * Контракт панели действий со страницей (Detect, OCR, Clean, Typeset, JP Check).
  */
 
 import {
   Zap,
   Wand2,
   ScanText,
-  PlayCircle,
   Sparkles,
   Eye,
   EyeOff,
@@ -27,7 +26,6 @@ export interface TranslationToolbarProps {
   isFullAuto: boolean
   isDetecting: boolean
   isOcrRunning: boolean
-  isBatchTranslating: boolean
   isCleaning: boolean
   isRevertingClean: boolean
   showTypeset: boolean
@@ -35,7 +33,6 @@ export interface TranslationToolbarProps {
   onFullAuto: () => void
   onAutoDetect: () => void
   onOcrAllBlocks: () => void
-  onTranslateAll: () => void
   onCleanPage: (mode?: "auto" | "lama" | "white") => void
   onRevertClean: () => void
   onToggleTypeset: () => void
@@ -49,7 +46,6 @@ export function TranslationToolbar({
   isFullAuto,
   isDetecting,
   isOcrRunning,
-  isBatchTranslating,
   isCleaning,
   isRevertingClean,
   showTypeset,
@@ -57,7 +53,6 @@ export function TranslationToolbar({
   onFullAuto,
   onAutoDetect,
   onOcrAllBlocks,
-  onTranslateAll,
   onCleanPage,
   onRevertClean,
   onToggleTypeset,
@@ -66,7 +61,7 @@ export function TranslationToolbar({
   const { hotkeys } = useHotkeysConfig()
 
   const isAnyActionRunning =
-    isFullAuto || isDetecting || isOcrRunning || isBatchTranslating || isCleaning || isRevertingClean
+    isFullAuto || isDetecting || isOcrRunning || isCleaning || isRevertingClean
 
   const japKeyLabel = hotkeys.toggleJapCheck?.label || "J"
   const typesetKeyLabel = hotkeys.toggleTypeset?.label || "T"
@@ -83,7 +78,7 @@ export function TranslationToolbar({
           onClick={onFullAuto}
           disabled={!hasCurrentPage || isAnyActionRunning}
           className="flex items-center gap-1 rounded bg-gradient-to-r from-amber-500 to-indigo-600 px-2 py-1 text-xs font-bold text-white shadow-md transition-all hover:brightness-110 disabled:opacity-50"
-          title="Полный автоматический цикл: Detect -> Clean -> Translate -> Export"
+          title="Полный автоматический цикл: Detect -> OCR -> Clean -> Export"
         >
           {isFullAuto ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5 fill-current" />}
           Auto
@@ -177,17 +172,6 @@ export function TranslationToolbar({
             </div>
           )}
         </div>
-
-        {/* 3. TRANSLATE */}
-        <button
-          onClick={onTranslateAll}
-          disabled={!hasCurrentPage || !hasBlocks || isBatchTranslating || isFullAuto}
-          className="flex items-center gap-1 rounded bg-slate-800 px-2 py-1 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700 hover:text-white disabled:opacity-50"
-          title="3. Перевести страницу"
-        >
-          {isBatchTranslating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlayCircle className="h-3.5 w-3.5 text-emerald-400" />}
-          3. Trans
-        </button>
 
         {/* JP CHECK TOGGLE (под Rikaikun / Yomitan) */}
         <button

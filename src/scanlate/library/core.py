@@ -45,8 +45,6 @@ from scanlate.tracker.models import AppSetting, Chapter, ChapterLink, Series, St
 
 from . import paths as structure
 from .trash import (
-    empty_trash,
-    list_trash,
     move_to_trash,
     trash_overview,
     trash_root,
@@ -302,8 +300,19 @@ def parse_chapter_number(raw: Any) -> float | None:
     """Достаёт номер главы из '1', 'ch 1', '第３話', '6.5' и подобных строк."""
     if raw is None:
         return None
-    normalized = unicodedata.normalize("NFKC", str(raw))
-    match = re.search(r"(\d+)(?:[._](\d+))?", normalized)
+    text = str(raw)
+    # Сначала общий парсер трекера: он понимает части «第27話-2», «第4話②»
+    # и дробные номера, чтобы папки/переводчик совпадали с реальным номером.
+    try:
+        from scanlate.tracker.parsing import parse_chapter_number as _tracker_parse
+
+        parsed = _tracker_parse(text)
+        if parsed is not None:
+            return parsed
+    except Exception:
+        pass
+    normalized = unicodedata.normalize("NFKC", text)
+    match = re.search(r"(\d+)(?:[._,](\d+))?", normalized)
     if not match:
         return None
     whole = int(match.group(1))

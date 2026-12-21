@@ -17,6 +17,7 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
 
 from scanlate import __version__
 from scanlate.tracker.config import Config
@@ -28,6 +29,31 @@ def _translator_ui_dist(config: Config) -> Path:
     if config.translator_ui_dist is not None:
         return Path(config.translator_ui_dist)
     return Path(config.base_dir) / "frontend" / "translator_ui" / "out"
+
+
+class _TranslatorUIStaticFiles(StaticFiles):
+    """Статика Next.js с корректным кешированием.
+
+    index.html не должен кешироваться браузером: после пересборки в нём
+    меняются хеши чанков, и старый HTML начинает ссылаться на уже удалённые
+    файлы (404 на CSS/JS). Хешированные ассеты из ``_next/static``, наоборот,
+    можно кешировать навсегда.
+    """
+
+    _IMMUTABLE_PREFIX = "_next/static/"
+
+    async def get_response(self, path: str, scope) -> Response:
+        response = await super().get_response(path, scope)
+        if response.status_code != 200:
+            return response
+        normalized = path.replace("\\", "/").lstrip("/")
+        if normalized.startswith(self._IMMUTABLE_PREFIX):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif response.media_type == "text/html" or normalized in ("", "index.html"):
+            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        else:
+            response.headers.setdefault("Cache-Control", "no-cache")
+        return response
 
 
 def create_unified_app(
@@ -60,7 +86,7 @@ def create_unified_app(
     if translator_ui_ready:
         application.mount(
             "/translator-ui",
-            StaticFiles(directory=str(translator_ui_dist), html=True),
+            _TranslatorUIStaticFiles(directory=str(translator_ui_dist), html=True),
             name="translator-ui",
         )
     else:

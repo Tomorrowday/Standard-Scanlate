@@ -25,6 +25,7 @@ export interface TextBlockCardProps {
   titleId?: number | null
   showJapOverlay?: boolean
   defaultFontSize?: number
+  autoFontScaleWithBase?: boolean
   autoOvalBubble?: boolean
   autoReshapeFreeText?: boolean
   freeTextAspectRatio?: number
@@ -42,8 +43,7 @@ export interface TextBlockCardProps {
   canMoveDown: boolean
   onSpotClean?: (
     block: TextBlock,
-    method: "auto" | "lama" | "white",
-    deleteAfter?: boolean
+    method: "auto" | "lama" | "white"
   ) => Promise<void>
 }
 
@@ -54,6 +54,7 @@ export const TextBlockCard = memo(function TextBlockCard({
   titleId,
   showJapOverlay = false,
   defaultFontSize = 14,
+  autoFontScaleWithBase = true,
   autoOvalBubble = true,
   autoReshapeFreeText = false,
   freeTextAspectRatio = 1.5,
@@ -89,8 +90,8 @@ export const TextBlockCard = memo(function TextBlockCard({
   const handleMoveUp = useCallback(() => onMoveUp(blockId), [onMoveUp, blockId])
   const handleMoveDown = useCallback(() => onMoveDown(blockId), [onMoveDown, blockId])
   const handleSpotClean = useCallback(
-    (method: "auto" | "lama" | "white", deleteAfter?: boolean) =>
-      onSpotClean ? onSpotClean(block, method, deleteAfter) : Promise.resolve(),
+    (method: "auto" | "lama" | "white") =>
+      onSpotClean ? onSpotClean(block, method) : Promise.resolve(),
     [onSpotClean, block]
   )
 
@@ -112,6 +113,7 @@ export const TextBlockCard = memo(function TextBlockCard({
   } = useCardRusEditor({
     block,
     defaultFontSize,
+    autoFontScaleWithBase,
     autoOvalBubble,
     autoReshapeFreeText,
     freeTextAspectRatio,
@@ -289,7 +291,12 @@ export const TextBlockCard = memo(function TextBlockCard({
         </div>
       </div>
 
-      <BubbleStyleControls block={block} defaultFontSize={defaultFontSize} onChange={handleChange} />
+      <BubbleStyleControls
+        block={block}
+        defaultFontSize={defaultFontSize}
+        autoFontScaleWithBase={autoFontScaleWithBase}
+        onChange={handleChange}
+      />
     </article>
   )
 })

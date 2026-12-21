@@ -8,6 +8,7 @@ import React, { useRef, useState } from "react"
 import { Plus, Check } from "lucide-react"
 import type { GlossaryHit, TokenSpan } from "@/lib/api/dictionary"
 import { upsertGlossaryFromDictionary } from "@/lib/api/dictionary"
+import { notifyError } from "@/lib/ui-feedback"
 
 export interface GlossaryQuickFormProps {
   token: TokenSpan
@@ -72,7 +73,7 @@ export function GlossaryQuickForm({
       setJustSaved(true)
       setTimeout(() => setJustSaved(false), 1800)
     } catch (err) {
-      alert("Не удалось сохранить в глоссарий: " + String(err))
+      notifyError("Не удалось сохранить в глоссарий: " + String(err))
     } finally {
       setIsSaving(false)
     }

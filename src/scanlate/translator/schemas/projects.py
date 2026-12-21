@@ -16,6 +16,7 @@ class AddChapterRequest(BaseModel):
 class UpdateTitleSettingsRequest(BaseModel):
     description: Optional[str] = None
     default_font_size: Optional[int] = None
+    auto_font_scale_with_base: Optional[bool] = None
     detector_model: Optional[str] = None
     ocr_model: Optional[str] = None
     clean_model: Optional[str] = None

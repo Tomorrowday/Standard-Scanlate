@@ -9,10 +9,9 @@ from typing import Any, Callable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..errors import AppError
 from ..models import Chapter, CheckRun, Series, utcnow
 from ..parsing import clean_space, jst_today
-from ..sources import AdapterContext, ReleaseInfo, SourceError, get_adapter
+from ..sources import AdapterContext, ReleaseInfo, get_adapter
 from ..sources.base import CheckResult
 from .tracker import get_series
 
@@ -110,7 +109,11 @@ def _upsert_release(
         chapter.released_at = today
     chapter.access_status = release.access_status
     chapter.kind = release.kind
-    if release.number is not None and chapter.number != release.number:
+    if release.number is None:
+        # Убираем временный отрицательный номер после двухфазного перенумерования.
+        if chapter.number is not None and chapter.number < 0:
+            chapter.number = None
+    elif chapter.number != release.number:
         conflict = next(
             (
                 c
@@ -134,6 +137,33 @@ def apply_check_result(
     now = checked_at or utcnow()
     today = jst_today(now)
     _apply_metadata(series, result)
+
+    # Двухфазное перенумерование: на сайтах вроде ComicWalker у старых глав
+    # могли быть сквозные номера, а после исправления парсера им назначаются
+    # реальные номера из подписей. Временно уводим такие главы на уникальные
+    # отрицательные номера, чтобы не упереться в уникальный индекс при
+    # перестановке (например, 47 → 33.01, пока 33 ещё занят другой главой).
+    releases_by_external = {
+        str(release.external_id): release
+        for release in result.releases
+        if release.external_id
+    }
+    if releases_by_external:
+        to_renumber = []
+        for chapter in list(series.chapters):
+            if not chapter.external_id:
+                continue
+            release = releases_by_external.get(str(chapter.external_id))
+            if release is None:
+                continue
+            if chapter.number != release.number or chapter.kind != release.kind:
+                to_renumber.append(chapter)
+        if to_renumber:
+            temp = -1
+            for chapter in to_renumber:
+                chapter.number = float(temp)
+                temp -= 1
+            session.flush()
 
     added = 0
     for release in result.releases:

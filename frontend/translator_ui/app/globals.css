@@ -143,32 +143,5 @@
   }
 }
 
-/* Подключение шрифтов манги */
-@font-face {
-  font-family: 'v_CCFaceFront';
-  src: local('v_CCFaceFront Regular'), local('v_CCFaceFront'), local('CCFaceFront'), sans-serif;
-}
-@font-face {
-  font-family: 'v_Augie';
-  src: local('v_Augie Regular'), local('v_Augie'), local('Augie'), cursive;
-}
-@font-face {
-  font-family: 'v_Blambot Casual';
-  src: local('v_Blambot Casual Regular'), local('v_Blambot Casual'), local('Blambot Casual'), sans-serif;
-}
-@font-face {
-  font-family: 'v_CCYadaYadaYadaInt';
-  src: local('v_CCYadaYadaYadaInt Regular'), local('v_CCYadaYadaYadaInt'), local('CCYadaYadaYadaInt'), sans-serif;
-}
-@font-face {
-  font-family: 'v_Mighty Zeo 2.0';
-  src: local('v_Mighty Zeo 2.0 Regular'), local('v_Mighty Zeo 2.0'), local('Mighty Zeo 2.0'), sans-serif;
-}
-@font-face {
-  font-family: 'Betina Script';
-  src: local('Betina Script'), local('BetinaScript'), cursive;
-}
-@font-face {
-  font-family: 'BirchCTT';
-  src: local('BirchCTT Normal'), local('BirchCTT'), serif;
-}
+/* Шрифты манги подключаются динамически из папки fonts/ через /api/fonts
+   (см. lib/manga-fonts.ts + FontFace API): так пользователи могут добавлять свои файлы. */

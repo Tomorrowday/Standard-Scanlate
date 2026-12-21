@@ -9,23 +9,18 @@
 """
 from __future__ import annotations
 
-from datetime import date
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from scanlate.tracker.models import Chapter, ChapterLink, Series, SeriesLink, utcnow
+from scanlate.tracker.models import Chapter, ChapterLink, Series, SeriesLink
 
 from .core import (
     IMAGE_EXTENSIONS,
     ensure_chapter_dir,
     ensure_uid,
-    ensure_within_root,
-    new_uid,
-    parse_chapter_number,
-    read_json,
     refresh_chapter_sidecar,
 )
 
@@ -223,6 +218,11 @@ def ensure_translation_for_chapter(
         chapter_dir = ensure_chapter_dir(session, root_path, chapter, series=series, create=True)
         if existing.folder_path != str(chapter_dir):
             existing.folder_path = str(chapter_dir)
+        desired_number = chapter.label or (
+            str(chapter.number) if chapter.number is not None else (chapter.title or "")
+        )
+        if desired_number and existing.chapter_number != desired_number:
+            existing.chapter_number = desired_number
         rebound = _rebind_translation_pages_to_best_source(
             session, chapter, chapter_dir, source_stage=source_stage
         )
@@ -245,7 +245,9 @@ def ensure_translation_for_chapter(
     names = [p.name for p in sources]
 
     number = chapter.number
-    chapter_number = str(number) if number is not None else (chapter.title or chapter.label)
+    chapter_number = chapter.label or (
+        str(number) if number is not None else (chapter.title or chapter.label)
+    )
     tch = TranslatorChapter(
         canonical_chapter_id=chapter.id,
         title_id=int(title.id),

@@ -10,6 +10,8 @@
 """
 from __future__ import annotations
 
+import os
+import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -149,6 +151,119 @@ def mark_chapter_downloaded(
     return verification
 
 
+def _rebase_chapter_path(value: str | None, old_dir: Path, new_dir: Path) -> str | None:
+    if not value:
+        return value
+    try:
+        old_resolved = old_dir.resolve(strict=False)
+        target = Path(value).expanduser()
+        if not target.is_absolute():
+            return value
+        resolved = target.resolve(strict=False)
+        try:
+            rel = resolved.relative_to(old_resolved)
+        except ValueError:
+            return value
+        return str(new_dir / rel)
+    except (OSError, ValueError):
+        return value
+
+
+def sync_chapter_folders_and_labels(
+    session: Session,
+    root: str | Path,
+    series: Series,
+    *,
+    index: Any | None = None,
+) -> int:
+    """Сверяет имена папок глав и подписи в переводчике с номерами/лейблами.
+
+    Нужно после смены нумерации источника (например, ComicWalker отдавал
+    сквозные номера вместо реальных «第27話-2»): папка «Глава 034» становится
+    «Глава 027.02», а translator_chapters.chapter_number получает актуальную
+    подпись главы. Все пути в БД (raw_path, folder_path, pages) переносятся.
+    """
+    from scanlate.library.core import chapter_dir_existing, readable_chapter_name
+    from scanlate.tracker.models import ChapterLink
+
+    root_path = Path(root).expanduser().resolve(strict=False)
+    if not series.chapters:
+        return 0
+    if index is None:
+        index = scan_library(root_path)
+    try:
+        from scanlate.translator.models import Page as TranslatorPage
+        from scanlate.translator.models import TranslatorChapter
+    except Exception:
+        TranslatorChapter = None  # type: ignore[assignment]
+        TranslatorPage = None  # type: ignore[assignment]
+
+    changed = 0
+    suffix_re = re.compile(r"\s*\(\d+\)$")
+    for chapter in list(series.chapters):
+        tch = None
+        if TranslatorChapter is not None:
+            tch = session.scalar(
+                select(TranslatorChapter).where(
+                    TranslatorChapter.canonical_chapter_id == chapter.id
+                )
+            )
+            if tch is None and chapter.uid:
+                link = session.scalar(
+                    select(ChapterLink).where(ChapterLink.tracker_chapter_id == chapter.id)
+                )
+                if link is not None:
+                    tch = session.get(TranslatorChapter, link.translator_chapter_id)
+            if tch is not None:
+                desired_label = chapter.label or (
+                    str(chapter.number) if chapter.number is not None else ""
+                )
+                if desired_label and tch.chapter_number != desired_label:
+                    tch.chapter_number = desired_label
+                    changed += 1
+        cdir = chapter_dir_existing(root_path, chapter, index, session=session)
+        if cdir is None or not cdir.is_dir():
+            continue
+        proposed = readable_chapter_name(chapter.number, chapter.kind, chapter.label)
+        base_current = suffix_re.sub("", cdir.name)
+        if base_current.casefold() == proposed.casefold():
+            continue
+        target_dir = cdir.parent / proposed
+        if target_dir.exists() and target_dir.resolve() != cdir.resolve():
+            continue
+        old_dir = cdir
+        try:
+            os.rename(old_dir, target_dir)
+        except OSError:
+            continue
+        chapter.raw_path = _rebase_chapter_path(chapter.raw_path, old_dir, target_dir)
+        if tch is not None:
+            tch.folder_path = _rebase_chapter_path(tch.folder_path, old_dir, target_dir)
+            if TranslatorPage is not None:
+                for page in session.scalars(
+                    select(TranslatorPage).where(TranslatorPage.chapter_id == tch.id)
+                ).all():
+                    page.file_path = _rebase_chapter_path(page.file_path, old_dir, target_dir)
+                    page.clean_path = _rebase_chapter_path(page.clean_path, old_dir, target_dir)
+        if chapter.uid:
+            index.chapters_by_uid[chapter.uid] = target_dir
+            index.chapter_dirs = [
+                (sdir, target_dir if cdir_item == old_dir else cdir_item)
+                for sdir, cdir_item in index.chapter_dirs
+            ]
+        refresh_chapter_sidecar(
+            target_dir,
+            root=root_path,
+            session=session,
+            chapter=chapter,
+            series=series,
+        )
+        changed += 1
+    if changed:
+        session.flush()
+    return changed
+
+
 def sync_series_chapter_sources(session: Session, root: str | Path, series: Series) -> int:
     """Подтягивает статусы глав трекера из реальной библиотеки.
 
@@ -199,6 +314,9 @@ def sync_series_chapter_sources(session: Session, root: str | Path, series: Seri
         changed += 1
     if changed:
         session.flush()
+    # Имена папок и подписи в переводчике должны совпадать с актуальными
+    # номерами/лейблами глав (в том числе после перенумерации источника).
+    sync_chapter_folders_and_labels(session, root_path, series, index=index)
     return changed
 
 
@@ -439,7 +557,6 @@ def reconcile_chapter_statuses(
         TranslatorChapter = TranslatorTitle = TranslatorPage = None  # type: ignore
 
     titles = list(session.scalars(select(TranslatorTitle)).all()) if TranslatorTitle else []
-    title_ids = {int(t.id) for t in titles}
     title_by_canonical = {int(t.canonical_series_id): t for t in titles if t.canonical_series_id is not None}
     tchs = list(session.scalars(select(TranslatorChapter)).all()) if TranslatorChapter else []
     tch_by_canonical = {int(t.canonical_chapter_id): t for t in tchs if t.canonical_chapter_id is not None}
@@ -635,13 +752,6 @@ def reconcile_chapter_statuses(
             )
         source_received = bool(source_files) or trans_pages_count > 0
         ops = structure.read_operations(cdir) if cdir is not None else {"retouch": False, "upscale": False}
-        statuses = structure.chapter_statuses(
-            cdir,
-            in_translation=tch is not None,
-            translated=chapter.translated,
-            cleaned=bool(ops.get("retouch") or (cdir is not None and structure.has_images(cdir / "retouch"))),
-            upscaled=bool(ops.get("upscale") or (cdir is not None and structure.has_images(cdir / "upscale"))),
-        )
         desired: dict[str, Any] = {}
         if source_received:
             desired["downloaded"] = True

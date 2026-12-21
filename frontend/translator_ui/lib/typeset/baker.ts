@@ -5,7 +5,7 @@
  */
 
 import type { TextBlock } from "../types"
-import { layoutBubbleTextLines } from "./layout"
+import { layoutBubbleTextLines, resolveBubbleMasterFontSize } from "./layout"
 
 export interface CropRect {
   x: number
@@ -105,7 +105,8 @@ export function cropRegion(img: HTMLImageElement, rect: CropRect): Promise<{ dat
 export async function bakePageBlob(
   img: HTMLImageElement,
   blocks: TextBlock[],
-  defaultFontSize: number = 14
+  defaultFontSize: number = 14,
+  autoFontScaleWithBase: boolean = true
 ): Promise<Blob | null> {
   if (typeof document !== "undefined" && document.fonts) {
     await document.fonts.ready
@@ -134,8 +135,14 @@ export async function bakePageBlob(
     const minHyphens = box.minHyphens !== undefined ? box.minHyphens : true
     const isWhiteText = box.textColor === "white"
 
-    const baseSize = box.fontSize || defaultFontSize
-    const currentFontSize = Math.round(baseSize * (canvas.height / 1200))
+    const currentFontSize = resolveBubbleMasterFontSize(
+      box,
+      { naturalW: canvas.width, naturalH: canvas.height },
+      defaultFontSize,
+      box.width,
+      box.height,
+      autoFontScaleWithBase
+    )
     const fontName = box.fontFamily || "v_CCFaceFront"
 
     const { lines, actualFontSize, lineHeight } = layoutBubbleTextLines(

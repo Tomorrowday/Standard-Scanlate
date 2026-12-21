@@ -1,10 +1,5 @@
 # schemas/__init__.py
-from .ai import (
-    OcrRequest,
-    TranslationRequest,
-    BatchTranslateItem,
-    BatchTranslationRequest,
-)
+from .ai import OcrRequest
 from .blocks import (
     BrushCleanRequest,
     SpotCleanRequest,
@@ -29,9 +24,6 @@ from .dictionary import (
 
 __all__ = [
     "OcrRequest",
-    "TranslationRequest",
-    "BatchTranslateItem",
-    "BatchTranslationRequest",
     "BrushCleanRequest",
     "SpotCleanRequest",
     "TextBlockItem",

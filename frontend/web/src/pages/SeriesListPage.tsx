@@ -4,7 +4,7 @@ import { api, errorMessage } from "../api";
 import { Icon } from "../components/Icon";
 import { ImportModal } from "../components/ImportModal";
 import { SeriesFormModal } from "../components/SeriesFormModal";
-import { EmptyState, ErrorBanner, LoadingBlock, PlatformBadge, ProgressBar, SegmentedStat, useToast } from "../components/ui";
+import { EmptyState, ErrorBanner, LoadingBlock, PlatformBadge, SegmentedStat, useToast } from "../components/ui";
 import {
   PLATFORM_OPTIONS,
   SERIES_STATUS_NAMES,
@@ -49,6 +49,7 @@ export function SeriesListPage() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState("all");
+  const [sort, setSort] = useState<"default" | "updated" | "chapters" | "activity">("default");
   const [importOpen, setImportOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [checking, setChecking] = useState<Record<number, boolean>>({});
@@ -79,7 +80,7 @@ export function SeriesListPage() {
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return series.filter((item) => {
+    const list = series.filter((item) => {
       if (platform !== "all" && item.platform !== platform) return false;
       if (!term) return true;
       return (
@@ -88,7 +89,25 @@ export function SeriesListPage() {
         item.platform_name.toLowerCase().includes(term)
       );
     });
-  }, [series, query, platform]);
+    const time = (value?: string | null) => {
+      if (!value) return 0;
+      const parsed = Date.parse(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+    if (sort === "updated") {
+      list.sort(
+        (a, b) =>
+          time(b.latest_release_at || b.updated_at) - time(a.latest_release_at || a.updated_at) || b.id - a.id,
+      );
+    } else if (sort === "chapters") {
+      list.sort((a, b) => b.chapters_total - a.chapters_total || b.id - a.id);
+    } else if (sort === "activity") {
+      list.sort(
+        (a, b) => time(b.last_activity_at || b.updated_at) - time(a.last_activity_at || a.updated_at) || b.id - a.id,
+      );
+    }
+    return list;
+  }, [series, query, platform, sort]);
 
   const checkSeries = async (item: SeriesSummary) => {
     setChecking((current) => ({ ...current, [item.id]: true }));
@@ -173,6 +192,16 @@ export function SeriesListPage() {
                 {option.label}
               </option>
             ))}
+          </select>
+          <select
+            value={sort}
+            onChange={(event) => setSort(event.target.value as "default" | "updated" | "chapters" | "activity")}
+            aria-label="Сортировка тайтлов"
+          >
+            <option value="default">Сортировка: по умолчанию</option>
+            <option value="updated">По дате обновления</option>
+            <option value="chapters">По количеству глав</option>
+            <option value="activity">По дате последней работы</option>
           </select>
           <span className="toolbar-count">
             Показано {filtered.length} из {series.length}

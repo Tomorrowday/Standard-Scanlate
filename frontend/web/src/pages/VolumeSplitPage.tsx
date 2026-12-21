@@ -3,13 +3,15 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api";
 import { Icon } from "../components/Icon";
 import { EmptyState, ErrorBanner, LoadingBlock, useToast } from "../components/ui";
-import type { LibraryVolumeInfo } from "../types";
+import { chapterNumberBadge } from "../format";
+import type { Chapter, LibraryVolumeInfo } from "../types";
 
 interface Marker {
   number: string;
   label?: string;
   title?: string;
   start_page: number;
+  target_chapter_id?: number | null;
 }
 
 interface SplitChapterInfo {
@@ -45,7 +47,8 @@ function nextChapterNumber(markers: Marker[]): string {
     .map((m) => Number(m.number.replace(",", ".")))
     .filter((n) => Number.isFinite(n));
   if (nums.length === 0) return "1";
-  return String(Math.max(...nums) + 1);
+  // После дробной главы 3.5 следующая обычная — 4, а не 4.5.
+  return String(Math.floor(Math.max(...nums)) + 1);
 }
 
 /**
@@ -147,6 +150,7 @@ export function VolumeSplitPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const [volume, setVolume] = useState<LibraryVolumeInfo | null>(null);
+  const [seriesChapters, setSeriesChapters] = useState<Chapter[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [current, setCurrent] = useState(0);
@@ -176,6 +180,12 @@ export function VolumeSplitPage() {
       setMarkers(saved.length > 0 ? saved : [{ number: "1", start_page: 0 }]);
       setNewNumber("");
       setError(null);
+      try {
+        const seriesData = await api.get<{ chapters: Chapter[] }>(`/series/${data.series_id}`);
+        setSeriesChapters(seriesData.chapters || []);
+      } catch {
+        setSeriesChapters([]);
+      }
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -279,14 +289,16 @@ export function VolumeSplitPage() {
   };
 
   const addMarkerHere = async () => {
-    const number = (newNumber || nextChapterNumber(markers)).trim();
-    if (!number) return;
+    const title = newTitle.trim();
+    // Если указано только название — создаём спецглаву/экстру без номера.
+    const number = newNumber.trim() || (title ? "" : nextChapterNumber(markers));
+    if (!number && !title) return;
     if (markers.some((m) => m.start_page === current)) {
       toast.push("На этой странице уже начинается глава", "error");
       return;
     }
     const marker: Marker = { number, start_page: current };
-    if (newTitle.trim()) marker.title = newTitle.trim();
+    if (title) marker.title = title;
     const next = [...markers, marker].sort((a, b) => a.start_page - b.start_page);
     setMarkers(next);
     setNewNumber("");
@@ -473,9 +485,9 @@ export function VolumeSplitPage() {
                   <input
                     value={newTitle}
                     onChange={(event) => setNewTitle(event.target.value)}
-                    placeholder="Название главы (необяз.)"
+                    placeholder="Название / метка спецглавы"
                     aria-label="Название главы"
-                    style={{ width: 170 }}
+                    style={{ width: 190 }}
                   />
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => void addMarkerHere()}>
                     <Icon name="plus" size={15} /> Глава с этой страницы
@@ -499,7 +511,9 @@ export function VolumeSplitPage() {
               <section className="card volume-markers-card">
                 <h2>Главы и маркеры</h2>
                 <p className="muted">
-                  Страницы нумеруются с 1. Первая глава должна начинаться со страницы 1.
+                  Страницы нумеруются с 1. Первая глава может начинаться с любой страницы — всё до первого маркера
+                  в главы не попадёт (удобно, если нужна только последняя глава тома). Номер может быть дробным
+                  (3.5); пустой номер или текстовая метка создают спецглаву.
                 </p>
                 <div className="volume-marker-list">
                   {sortedMarkers.map((marker) => (
@@ -508,13 +522,13 @@ export function VolumeSplitPage() {
                         value={marker.number}
                         onChange={(event) => updateMarker(marker.start_page, { number: event.target.value })}
                         aria-label="Номер главы"
-                        placeholder="1"
+                        placeholder="1 или 3.5"
                       />
                       <input
                         value={marker.title || ""}
                         onChange={(event) => updateMarker(marker.start_page, { title: event.target.value })}
                         aria-label="Название главы"
-                        placeholder="Название"
+                        placeholder="Название / метка"
                       />
                       <button
                         type="button"
@@ -532,6 +546,24 @@ export function VolumeSplitPage() {
                       >
                         <Icon name="trash" size={14} />
                       </button>
+                      <select
+                        className="marker-target"
+                        value={marker.target_chapter_id ? String(marker.target_chapter_id) : ""}
+                        onChange={(event) =>
+                          updateMarker(marker.start_page, {
+                            target_chapter_id: event.target.value ? Number(event.target.value) : null,
+                          })
+                        }
+                        aria-label="Привязать к существующей главе"
+                        title="Куда добавить страницы: автоматически по номеру/новой главе или в выбранную существующую главу (включая спецглавы)"
+                      >
+                        <option value="">Авто по номеру / новая глава</option>
+                        {seriesChapters.map((chapter) => (
+                          <option key={chapter.id} value={chapter.id}>
+                            {chapterNumberBadge(chapter.number)} · {chapter.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   ))}
                 </div>
@@ -594,7 +626,7 @@ export function VolumeSplitPage() {
                     {splitPreview.chapters.map((chapter, index) => (
                       <div key={`${chapter.number}-${index}`} className="volume-split-created-row">
                         <div>
-                          <strong>Глава {chapter.number}</strong>
+                          <strong>{chapter.label || (chapter.number !== null ? `Глава ${chapter.number}` : "Спецглава")}</strong>
                           <span className="muted">
                             {" "}
                             · стр. {chapter.start_page + 1}–{chapter.end_page} ({chapter.pages} стр.) ·{" "}
@@ -606,7 +638,7 @@ export function VolumeSplitPage() {
                                   ? "заменить страницы существующей"
                                   : "без изменений"}
                           </span>
-                          {chapter.existing_label ? (
+                          {chapter.existing_label && chapter.existing_label !== chapter.label ? (
                             <div className="muted">Существующая: {chapter.existing_label}</div>
                           ) : null}
                         </div>

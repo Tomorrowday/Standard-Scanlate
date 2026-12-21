@@ -26,6 +26,8 @@ export interface UseBubbleScreenLayoutParams {
   currentW: number
   currentH: number
   defaultFontSize: number
+  /** Умножать Auto-кегль на базовый кегль тайтла. */
+  autoFontScaleWithBase?: boolean
 }
 
 export interface BubbleScreenLayout {
@@ -48,6 +50,7 @@ export function useBubbleScreenLayout({
   currentW,
   currentH,
   defaultFontSize,
+  autoFontScaleWithBase = true,
 }: UseBubbleScreenLayoutParams): BubbleScreenLayout {
   // Единый стор метрик скана: один ResizeObserver живёт в ImageViewer,
   // а 25+ баблов лишь подписываются на готовые значения.
@@ -65,11 +68,13 @@ export function useBubbleScreenLayout({
         { naturalW, naturalH },
         defaultFontSize,
         currentW,
-        currentH
+        currentH,
+        undefined,
+        autoFontScaleWithBase
       ),
     // fontsEpoch: шрифт мог догрузиться — пересчитываем метрики.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [box, defaultFontSize, currentW, currentH, naturalW, naturalH, fontsEpoch]
+    [box, defaultFontSize, currentW, currentH, naturalW, naturalH, fontsEpoch, autoFontScaleWithBase]
   )
 
   const screenLines = display.screenLines

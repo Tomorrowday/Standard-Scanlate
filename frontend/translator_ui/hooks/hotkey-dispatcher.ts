@@ -4,11 +4,15 @@
 
 import {
   type HotkeyConfig,
-  type HotkeyActionId,
+  fontHotkeyActionId,
   matchHotkey,
-  MANGA_FONTS,
 } from "@/lib/hotkeys"
+import { getMangaFonts } from "@/lib/manga-fonts"
 import type { TextBlock } from "@/lib/types"
+import {
+  MIN_BUBBLE_FONT_SIZE,
+  resolveBubbleBaseFontSize,
+} from "@/lib/typeset/layout/auto-font-size"
 
 export interface HotkeyDispatchContext {
   hotkeys: HotkeyConfig
@@ -17,6 +21,8 @@ export interface HotkeyDispatchContext {
   selectedId: string | null
   textBlocks: TextBlock[]
   defaultFontSize: number
+  /** Умножать Auto-кегль на базовый кегль тайтла. */
+  autoFontScaleWithBase?: boolean
   onPrevPage: () => void
   onNextPage: () => void
   onSave: () => void
@@ -31,7 +37,7 @@ export interface HotkeyDispatchContext {
   onMoveBlock: (id: string, direction: "up" | "down") => void
   onUpdateBlock: (id: string, patch: Partial<TextBlock>) => void
   onCleanPage?: (mode?: "auto" | "lama" | "white") => void
-  onSpotClean?: (block: TextBlock, method: "auto" | "lama" | "white", deleteAfter?: boolean) => Promise<void>
+  onSpotClean?: (block: TextBlock, method: "auto" | "lama" | "white") => Promise<void>
   onBrushResize?: (delta: number) => void
   onToggleToolMode?: () => void
   onChapterDetectAll?: () => void
@@ -235,10 +241,9 @@ export function dispatchMangaHotkey(e: KeyboardEvent, ctx: HotkeyDispatchContext
     return true
   }
 
-  // 11. Выбор шрифтов 1..7
-  for (const font of MANGA_FONTS) {
-    const actionKey = `font${font.index}` as HotkeyActionId
-    const binding = hotkeys[actionKey]
+  // 11. Быстрый выбор шрифта (динамические бинды по id шрифта)
+  for (const font of getMangaFonts()) {
+    const binding = hotkeys[fontHotkeyActionId(font.id)]
     if (binding && matchHotkey(e, binding)) {
       e.preventDefault()
       ctx.onUpdateBlock(selectedId, { fontFamily: font.id })
@@ -247,24 +252,14 @@ export function dispatchMangaHotkey(e: KeyboardEvent, ctx: HotkeyDispatchContext
   }
 
   // 12. Точечный клин
-  if (matchHotkey(e, hotkeys.spotWhiteDel)) {
-    e.preventDefault()
-    ctx.onSpotClean?.(activeBlock, "white", true)
-    return true
-  }
   if (matchHotkey(e, hotkeys.spotWhite)) {
     e.preventDefault()
-    ctx.onSpotClean?.(activeBlock, "white", false)
-    return true
-  }
-  if (matchHotkey(e, hotkeys.spotLamaDel)) {
-    e.preventDefault()
-    ctx.onSpotClean?.(activeBlock, "lama", true)
+    ctx.onSpotClean?.(activeBlock, "white")
     return true
   }
   if (matchHotkey(e, hotkeys.spotLama)) {
     e.preventDefault()
-    ctx.onSpotClean?.(activeBlock, "lama", false)
+    ctx.onSpotClean?.(activeBlock, "lama")
     return true
   }
 
@@ -293,16 +288,24 @@ export function dispatchMangaHotkey(e: KeyboardEvent, ctx: HotkeyDispatchContext
     return true
   }
 
-  // 15. Размер шрифта
-  const currentEffectiveFont = activeBlock.fontSize ?? defaultFontSize
+  // 15. Размер шрифта (в Auto шагаем от реального авто-размера, а не от базы)
+  const currentEffectiveFont = resolveBubbleBaseFontSize(
+    activeBlock,
+    defaultFontSize,
+    ctx.autoFontScaleWithBase ?? true
+  )
   if (matchHotkey(e, hotkeys.fontSizeDown)) {
     e.preventDefault()
-    ctx.onUpdateBlock(selectedId, { fontSize: Math.max(8, currentEffectiveFont - 1) })
+    ctx.onUpdateBlock(selectedId, {
+      fontSize: Math.max(MIN_BUBBLE_FONT_SIZE, currentEffectiveFont - 1),
+    })
     return true
   }
   if (matchHotkey(e, hotkeys.fontSizeUp)) {
     e.preventDefault()
-    ctx.onUpdateBlock(selectedId, { fontSize: Math.min(48, currentEffectiveFont + 1) })
+    ctx.onUpdateBlock(selectedId, {
+      fontSize: currentEffectiveFont + 1,
+    })
     return true
   }
 

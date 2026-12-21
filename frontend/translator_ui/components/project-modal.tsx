@@ -2,22 +2,14 @@
 
 // manga_ui/components/project-modal.tsx
 /**
- * Контракт модального окна управления глоссарием и синопсисом проекта.
+ * Контракт модального окна справочника и синопсиса проекта.
  */
 
 import { useState, useEffect, useCallback } from "react"
 import { createPortal } from "react-dom"
 import { BookMarked, Sliders, X } from "lucide-react"
-import type { CharacterItem, GlossaryItem, ReferenceItem } from "@/lib/types"
+import type { ReferenceItem } from "@/lib/types"
 import {
-  getGlossary,
-  addGlossaryItem,
-  updateGlossaryItem,
-  deleteGlossaryItem,
-  getCharacters,
-  addCharacter,
-  updateCharacter,
-  deleteCharacter,
   getReference,
   addReferenceItem,
   updateReferenceItem,
@@ -33,7 +25,7 @@ import { openUiLayer } from "@/lib/ui-layer-store"
 export interface ProjectModalProps {
   titleId: number
   titleName: string
-  initialTab?: "glossary" | "characters" | "synopsis"
+  initialTab?: "glossary" | "synopsis"
   onClose: () => void
   onSettingsUpdated?: (newDescription: string) => void
 }
@@ -62,21 +54,6 @@ export function ProjectModal({
   const [isSavingSettings, setIsSavingSettings] = useState(false)
   const [settingsSavedSuccess, setSettingsSavedSuccess] = useState(false)
 
-  const [glossary, setGlossary] = useState<GlossaryItem[]>([])
-  const [loadingGlossary, setLoadingGlossary] = useState(false)
-  const [japWord, setJapWord] = useState("")
-  const [rusWord, setRusWord] = useState("")
-  const [context, setContext] = useState("")
-  const [isAdding, setIsAdding] = useState(false)
-
-  const [characters, setCharacters] = useState<CharacterItem[]>([])
-  const [loadingCharacters, setLoadingCharacters] = useState(false)
-  const [charName, setCharName] = useState("")
-  const [charOriginal, setCharOriginal] = useState("")
-  const [charRole, setCharRole] = useState("")
-  const [charDescription, setCharDescription] = useState("")
-  const [isAddingCharacter, setIsAddingCharacter] = useState(false)
-
   useEffect(() => {
     setMounted(true)
   }, [])
@@ -103,28 +80,9 @@ export function ProjectModal({
     }
   }, [titleId])
 
-  const loadGlossary = useCallback(async () => {
-    setLoadingGlossary(true)
-    try {
-      const list = await getGlossary(titleId)
-      setGlossary(list)
-    } finally {
-      setLoadingGlossary(false)
-    }
-  }, [titleId])
-
   useEffect(() => {
     loadProjectInfo()
   }, [loadProjectInfo])
-
-  const loadCharacters = useCallback(async () => {
-    setLoadingCharacters(true)
-    try {
-      setCharacters(await getCharacters(titleId))
-    } finally {
-      setLoadingCharacters(false)
-    }
-  }, [titleId])
 
   const loadReference = useCallback(async () => {
     setLoadingReference(true)
@@ -187,82 +145,6 @@ export function ProjectModal({
       }
     } finally {
       setIsSavingSettings(false)
-    }
-  }
-
-  const handleAddGlossary = async () => {
-    if (!rusWord.trim()) return
-
-    setIsAdding(true)
-    try {
-      const item = await addGlossaryItem(titleId, {
-        jap_word: japWord.trim(),
-        rus_word: rusWord.trim(),
-        context: context.trim(),
-      })
-      if (item) {
-        setGlossary((prev) => [item, ...prev])
-        setJapWord("")
-        setRusWord("")
-        setContext("")
-        clearDictionaryAnalyzeCache()
-      }
-    } finally {
-      setIsAdding(false)
-    }
-  }
-
-  const handleDeleteGlossary = async (id: number) => {
-    await deleteGlossaryItem(titleId, id)
-    setGlossary((prev) => prev.filter((it) => it.id !== id))
-    clearDictionaryAnalyzeCache()
-  }
-
-  const handleUpdateGlossary = async (
-    id: number,
-    patch: { jap_word: string; rus_word: string; context: string }
-  ) => {
-    const updated = await updateGlossaryItem(titleId, id, patch)
-    if (updated) {
-      setGlossary((prev) => prev.map((it) => (it.id === id ? updated : it)))
-      clearDictionaryAnalyzeCache()
-    }
-  }
-
-  const handleAddCharacter = async () => {
-    if (!charName.trim()) return
-    setIsAddingCharacter(true)
-    try {
-      const item = await addCharacter(titleId, {
-        name: charName.trim(),
-        original_name: charOriginal.trim(),
-        role: charRole.trim(),
-        description: charDescription.trim(),
-      })
-      if (item) {
-        setCharacters((prev) => [item, ...prev])
-        setCharName("")
-        setCharOriginal("")
-        setCharRole("")
-        setCharDescription("")
-      }
-    } finally {
-      setIsAddingCharacter(false)
-    }
-  }
-
-  const handleDeleteCharacter = async (id: number) => {
-    await deleteCharacter(titleId, id)
-    setCharacters((prev) => prev.filter((item) => item.id !== id))
-  }
-
-  const handleUpdateCharacter = async (
-    id: number,
-    patch: { name: string; original_name: string; role: string; description: string }
-  ) => {
-    const updated = await updateCharacter(titleId, id, patch)
-    if (updated) {
-      setCharacters((prev) => prev.map((item) => (item.id === id ? updated : item)))
     }
   }
 

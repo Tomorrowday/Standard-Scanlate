@@ -4,23 +4,18 @@
  * матчинг событий и персистентность настроек.
  */
 
-export interface MangaFontOption {
-  id: string
-  label: string
-  index: number
-}
+import {
+  DEFAULT_MANGA_FONTS,
+  getMangaFonts,
+  type MangaFontOption,
+} from "@/lib/manga-fonts"
 
-export const MANGA_FONTS: MangaFontOption[] = [
-  { id: "v_CCFaceFront", label: "v_CCFaceFront (Основной)", index: 1 },
-  { id: "v_Augie", label: "v_Augie Regular", index: 2 },
-  { id: "v_Blambot Casual", label: "v_Blambot Casual Regular", index: 3 },
-  { id: "v_CCYadaYadaYadaInt", label: "v_CCYadaYadaYadaInt Regular", index: 4 },
-  { id: "v_Mighty Zeo 2.0", label: "v_Mighty Zeo 2.0 Regular", index: 5 },
-  { id: "Betina Script", label: "Betina Script", index: 6 },
-  { id: "BirchCTT", label: "BirchCTT Normal", index: 7 },
-]
+export type { MangaFontOption } from "@/lib/manga-fonts"
 
 export type HotkeyCategory = "navigation" | "bubble" | "font" | "cleaning" | "tools" | "chapter"
+
+/** Динамический id действия для горячей клавиши шрифта. */
+export type FontHotkeyActionId = `font:${string}`
 
 export type HotkeyActionId =
   | "prevPage"
@@ -31,13 +26,6 @@ export type HotkeyActionId =
   | "toggleViewMode"
   | "toggleTypeset"
   | "toggleJapCheck"
-  | "font1"
-  | "font2"
-  | "font3"
-  | "font4"
-  | "font5"
-  | "font6"
-  | "font7"
   | "fontSizeUp"
   | "fontSizeDown"
   | "ocrBlock"
@@ -60,8 +48,6 @@ export type HotkeyActionId =
   | "cleanPageLama"
   | "spotWhite"
   | "spotLama"
-  | "spotWhiteDel"
-  | "spotLamaDel"
   | "brushSizeUp"
   | "brushSizeDown"
   | "toggleToolMode"
@@ -70,6 +56,7 @@ export type HotkeyActionId =
   | "chapterExportAll"
   | "chapterExportJson"
   | "chapterImportJson"
+  | FontHotkeyActionId
 
 export interface HotkeyBinding {
   code: string
@@ -81,12 +68,93 @@ export interface HotkeyBinding {
   category: HotkeyCategory
 }
 
-export type HotkeyConfig = Record<HotkeyActionId, HotkeyBinding>
+export type HotkeyConfig = Record<string, HotkeyBinding>
 
 export const HOTKEYS_STORAGE_KEY = "manga_translator_hotkeys_v2"
 export const HOTKEYS_UPDATED_EVENT = "hotkeys-updated"
 
-export const DEFAULT_HOTKEYS: HotkeyConfig = {
+export const FONT_HOTKEY_PREFIX = "font:"
+
+export function fontHotkeyActionId(fontId: string): FontHotkeyActionId {
+  return `${FONT_HOTKEY_PREFIX}${fontId}`
+}
+
+export function isFontHotkeyActionId(action: string): action is FontHotkeyActionId {
+  return action.startsWith(FONT_HOTKEY_PREFIX)
+}
+
+function fontHotkeyDigit(index: number): string | null {
+  return index >= 1 && index <= 9 ? String(index) : null
+}
+
+export function createDefaultFontHotkey(font: MangaFontOption): HotkeyBinding {
+  const digit = fontHotkeyDigit(font.index)
+  return {
+    code: digit ? `Digit${digit}` : "",
+    label: digit ?? "—",
+    name: `Шрифт: ${font.label}`,
+    category: "font",
+  }
+}
+
+function bindingSignature(binding: HotkeyBinding): string {
+  return [
+    binding.code,
+    Boolean(binding.ctrl) ? "c" : "",
+    Boolean(binding.shift) ? "s" : "",
+    Boolean(binding.alt) ? "a" : "",
+  ].join(":")
+}
+
+/**
+ * Добавляет к конфигу динамические действия для всех доступных шрифтов.
+ * Привязанные к шрифту клавиши хранятся по стабильному id шрифта, поэтому
+ * добавление новых файлов в fonts/ не сдвигает уже настроенные бинды.
+ */
+export function mergeFontHotkeys(
+  config: HotkeyConfig,
+  fonts: MangaFontOption[] = getMangaFonts()
+): HotkeyConfig {
+  const next: HotkeyConfig = {}
+  const usedKeys = new Set<string>()
+
+  for (const [action, binding] of Object.entries(config)) {
+    if (!binding) continue
+    // Сохранённые бинды шрифтов переносим как есть: список шрифтов может
+    // загрузиться позже (или временно не содержать новый шрифт), и терять
+    // пользовательские комбинации при этом нельзя.
+    next[action] = binding
+    if (binding.code) usedKeys.add(bindingSignature(binding))
+  }
+
+  for (const font of fonts) {
+    const actionId = fontHotkeyActionId(font.id)
+    const existing = config[actionId]
+    const fallback = createDefaultFontHotkey(font)
+    let binding: HotkeyBinding
+
+    if (existing) {
+      binding = { ...existing, name: fallback.name, category: "font" }
+    } else if (fallback.code && !usedKeys.has(bindingSignature(fallback))) {
+      binding = fallback
+    } else {
+      // Для шрифтов без свободной цифры (или при конфликте с другим биндом)
+      // клавиша не назначается — её можно задать в окне горячих клавиш.
+      binding = { ...fallback, code: "", label: "—" }
+    }
+
+    next[actionId] = binding
+    if (binding.code) usedKeys.add(bindingSignature(binding))
+  }
+
+  return next
+}
+
+export function getDefaultHotkeys(fonts: MangaFontOption[] = getMangaFonts()): HotkeyConfig {
+  return mergeFontHotkeys(BASE_HOTKEYS, fonts)
+}
+
+const BASE_HOTKEYS: HotkeyConfig = {
   // Навигация и просмотр
   prevPage: { code: "KeyQ", label: "Q", name: "Предыдущая страница", category: "navigation" },
   nextPage: { code: "KeyE", label: "E", name: "Следующая страница", category: "navigation" },
@@ -97,14 +165,7 @@ export const DEFAULT_HOTKEYS: HotkeyConfig = {
   toggleTypeset: { code: "KeyT", label: "T", name: "Вкл/Выкл Тайпсет", category: "navigation" },
   toggleJapCheck: { code: "KeyJ", label: "J", name: "Вкл/Выкл Японский текст у баблов", category: "navigation" },
 
-  // Быстрый выбор шрифтов 1..7
-  font1: { code: "Digit1", label: "1", name: "Шрифт: CCFaceFront", category: "font" },
-  font2: { code: "Digit2", label: "2", name: "Шрифт: Augie", category: "font" },
-  font3: { code: "Digit3", label: "3", name: "Шрифт: Blambot Casual", category: "font" },
-  font4: { code: "Digit4", label: "4", name: "Шрифт: CCYadaYadaYadaInt", category: "font" },
-  font5: { code: "Digit5", label: "5", name: "Шрифт: Mighty Zeo 2.0", category: "font" },
-  font6: { code: "Digit6", label: "6", name: "Шрифт: Betina Script", category: "font" },
-  font7: { code: "Digit7", label: "7", name: "Шрифт: BirchCTT", category: "font" },
+  // Размер шрифта (быстрый выбор шрифтов добавляется динамически в getDefaultHotkeys)
   fontSizeUp: { code: "Equal", label: "+", name: "Увеличить шрифт", category: "font" },
   fontSizeDown: { code: "Minus", label: "-", name: "Уменьшить шрифт", category: "font" },
 
@@ -135,8 +196,6 @@ export const DEFAULT_HOTKEYS: HotkeyConfig = {
   cleanPageLama: { code: "KeyL", alt: true, label: "Alt+L", name: "Клин всей страницы: LaMa", category: "cleaning" },
   spotWhite: { code: "KeyW", label: "W", name: "Точечный клин: Белый", category: "cleaning" },
   spotLama: { code: "KeyL", label: "L", name: "Точечный клин: LaMa", category: "cleaning" },
-  spotWhiteDel: { code: "KeyW", shift: true, label: "Shift+W", name: "Белый + Удалить", category: "cleaning" },
-  spotLamaDel: { code: "KeyL", shift: true, label: "Shift+L", name: "LaMa + Удалить", category: "cleaning" },
   brushSizeUp: { code: "ArrowUp", label: "↑", name: "Кисть: увеличить", category: "tools" },
   brushSizeDown: { code: "ArrowDown", label: "↓", name: "Кисть: уменьшить", category: "tools" },
   toggleToolMode: { code: "KeyV", label: "V", name: "Инструмент: Box / Brush", category: "tools" },
@@ -148,6 +207,8 @@ export const DEFAULT_HOTKEYS: HotkeyConfig = {
   chapterExportJson: { code: "KeyJ", alt: true, label: "Alt+J", name: "Глава: Экспорт JSON", category: "chapter" },
   chapterImportJson: { code: "KeyI", alt: true, label: "Alt+I", name: "Глава: Импорт JSON", category: "chapter" },
 }
+
+export const DEFAULT_HOTKEYS: HotkeyConfig = mergeFontHotkeys(BASE_HOTKEYS, DEFAULT_MANGA_FONTS)
 
 export function matchHotkey(e: KeyboardEvent, binding: HotkeyBinding): boolean {
   if (!binding || !binding.code) return false
@@ -218,13 +279,39 @@ export function formatKeyEvent(e: KeyboardEvent): {
   }
 }
 
-export function loadHotkeys(): HotkeyConfig {
-  if (typeof window === "undefined") return { ...DEFAULT_HOTKEYS }
+export function loadHotkeys(fonts: MangaFontOption[] = getMangaFonts()): HotkeyConfig {
+  if (typeof window === "undefined") return getDefaultHotkeys(fonts)
   try {
     const raw = localStorage.getItem(HOTKEYS_STORAGE_KEY)
-    if (!raw) return { ...DEFAULT_HOTKEYS }
+    if (!raw) return getDefaultHotkeys(fonts)
     const parsed = JSON.parse(raw) as Partial<HotkeyConfig>
-    const merged: HotkeyConfig = { ...DEFAULT_HOTKEYS, ...parsed }
+    const merged: HotkeyConfig = { ...BASE_HOTKEYS }
+    for (const [action, binding] of Object.entries(parsed)) {
+      if (binding) merged[action] = binding
+    }
+
+    // Миграция старых конфигов со статичными font1..font7 на динамические
+    // действия, привязанные к id шрифта.
+    for (const key of Object.keys(merged)) {
+      const match = /^font(\d+)$/.exec(key)
+      if (!match) continue
+      const legacy = merged[key]
+      delete merged[key]
+      if (!legacy) continue
+      const index = Number(match[1])
+      const font =
+        fonts.find((item) => item.index === index) ??
+        DEFAULT_MANGA_FONTS.find((item) => item.index === index)
+      if (!font) continue
+      const actionId = fontHotkeyActionId(font.id)
+      if (!merged[actionId]) {
+        merged[actionId] = {
+          ...legacy,
+          name: `Шрифт: ${font.label}`,
+          category: "font",
+        }
+      }
+    }
 
     // Миграция старых конфигов: клавиша "C" перешла от класса бабла к автоклину
     // страницы. Если пользователь не перенастраивал класс бабла, переносим его
@@ -258,9 +345,14 @@ export function loadHotkeys(): HotkeyConfig {
       }
     }
 
-    return merged
+    // Убираем из старых сохранённых конфигов удалённые действия spotWhiteDel/spotLamaDel.
+    const mergedRecord = merged as Record<string, unknown>
+    delete mergedRecord.spotWhiteDel
+    delete mergedRecord.spotLamaDel
+
+    return mergeFontHotkeys(merged, fonts)
   } catch {
-    return { ...DEFAULT_HOTKEYS }
+    return getDefaultHotkeys(fonts)
   }
 }
 

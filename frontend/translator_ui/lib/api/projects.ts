@@ -5,7 +5,7 @@
  */
 
 import { API_BASE_URL, handleApiResponse } from "./client"
-import type { TitleProject, ProjectTree, GlossaryItem, CharacterItem, TitleSettings, ReferenceItem } from "../types"
+import type { TitleProject, ProjectTree, TitleSettings, ReferenceItem } from "../types"
 
 export async function getGlobalSettings(): Promise<{ success: boolean; settings: TitleSettings }> {
   const res = await fetch(`${API_BASE_URL}/api/projects/global-settings`)
@@ -106,89 +106,6 @@ export async function deleteProject(titleId: number): Promise<{ success: boolean
     method: "DELETE",
   })
   return handleApiResponse(res, "Ошибка удаления проекта")
-}
-
-export async function getGlossary(titleId: number): Promise<GlossaryItem[]> {
-  const res = await fetch(`${API_BASE_URL}/api/projects/${titleId}/glossary`)
-  const data = await handleApiResponse<{ success: boolean; items: GlossaryItem[] }>(res, "Ошибка загрузки глоссария")
-  return data.items || []
-}
-
-export async function addGlossaryItem(
-  titleId: number,
-  item: { jap_word?: string; rus_word: string; context?: string }
-): Promise<GlossaryItem> {
-  const res = await fetch(`${API_BASE_URL}/api/projects/${titleId}/glossary`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(item),
-  })
-  const data = await handleApiResponse<{ success: boolean; item: GlossaryItem }>(res, "Ошибка добавления в глоссарий")
-  return data.item
-}
-
-export async function updateGlossaryItem(
-  titleId: number,
-  entryId: number,
-  patch: { jap_word?: string; rus_word?: string; context?: string }
-): Promise<GlossaryItem> {
-  const res = await fetch(`${API_BASE_URL}/api/projects/${titleId}/glossary/${entryId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(patch),
-  })
-  const data = await handleApiResponse<{ success: boolean; item: GlossaryItem }>(
-    res,
-    "Ошибка обновления термина глоссария"
-  )
-  return data.item
-}
-
-export async function deleteGlossaryItem(titleId: number, entryId: number): Promise<void> {
-  const res = await fetch(`${API_BASE_URL}/api/projects/${titleId}/glossary/${entryId}`, {
-    method: "DELETE",
-  })
-  await handleApiResponse(res, "Ошибка удаления из глоссария")
-}
-
-export async function getCharacters(titleId: number): Promise<CharacterItem[]> {
-  const res = await fetch(`${API_BASE_URL}/api/projects/${titleId}/characters`)
-  const data = await handleApiResponse<{ success: boolean; items: CharacterItem[] }>(res, "Ошибка загрузки персонажей")
-  return data.items || []
-}
-
-export async function addCharacter(
-  titleId: number,
-  item: { name: string; original_name?: string; description?: string; role?: string }
-): Promise<CharacterItem> {
-  const res = await fetch(`${API_BASE_URL}/api/projects/${titleId}/characters`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(item),
-  })
-  const data = await handleApiResponse<{ success: boolean; item: CharacterItem }>(res, "Ошибка добавления персонажа")
-  return data.item
-}
-
-export async function updateCharacter(
-  titleId: number,
-  characterId: number,
-  patch: { name?: string; original_name?: string; description?: string; role?: string }
-): Promise<CharacterItem> {
-  const res = await fetch(`${API_BASE_URL}/api/projects/${titleId}/characters/${characterId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(patch),
-  })
-  const data = await handleApiResponse<{ success: boolean; item: CharacterItem }>(res, "Ошибка обновления персонажа")
-  return data.item
-}
-
-export async function deleteCharacter(titleId: number, characterId: number): Promise<void> {
-  const res = await fetch(`${API_BASE_URL}/api/projects/${titleId}/characters/${characterId}`, {
-    method: "DELETE",
-  })
-  await handleApiResponse(res, "Ошибка удаления персонажа")
 }
 
 // ---- Единый справочник тайтла (термины и персонажи) ----

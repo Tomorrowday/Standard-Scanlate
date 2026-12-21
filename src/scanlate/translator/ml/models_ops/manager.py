@@ -228,6 +228,77 @@ class MLManager:
             self._brushes[name] = wrapper
             return wrapper
 
+    def preload_all(self, cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Прогревает настроенные модели (YOLO, OCR, LaMa, U-Net, NLP словаря) в VRAM/RAM.
+
+        Ошибка загрузки одной модели не мешает остальным: она возвращается в
+        ``errors``, а успешно загруженные — в ``loaded``.
+        """
+        cfg = cfg or {}
+        vram_before = 0.0
+        if torch.cuda.is_available():
+            vram_before = torch.cuda.memory_allocated() / (1024 * 1024)
+
+        loaded: list[str] = []
+        errors: Dict[str, str] = {}
+
+        tasks = [
+            (
+                "detector",
+                lambda: self.get_yolo(cfg.get("detector_model") or "v3.3.pt"),
+            ),
+            (
+                "ocr",
+                lambda: self.get_ocr(cfg.get("ocr_model") or "manga-ocr-base"),
+            ),
+            (
+                "cleaner",
+                lambda: self.load_cleaner(cfg.get("clean_model") or "anime-manga-big-lama.pt"),
+            ),
+        ]
+        brush_name = str(cfg.get("brush_model") or "opencv").strip()
+        if brush_name and brush_name.casefold() != "opencv":
+            tasks.append(("brush", lambda: self.load_brush(brush_name)))
+
+        for name, loader in tasks:
+            try:
+                loader()
+                loaded.append(name)
+                logger.info(f"Прогрев модели: {name} загружена.")
+            except Exception as exc:
+                errors[name] = str(exc)
+                logger.warning(f"Прогрев модели {name} не удался: {exc}")
+
+        try:
+            from scanlate.translator.services.dictionary_ops.analyzer import dict_engine
+
+            nlp_mode = str(cfg.get("dict_nlp_mode") or "auto")
+            if dict_engine.warmup(nlp_mode):
+                loaded.append("dictionary")
+            else:
+                errors["dictionary"] = "Не удалось инициализировать NLP-модель словаря"
+        except Exception as exc:
+            errors["dictionary"] = str(exc)
+            logger.warning(f"Прогрев NLP-моделей словаря не удался: {exc}")
+
+        vram_after = 0.0
+        if torch.cuda.is_available():
+            vram_after = torch.cuda.memory_allocated() / (1024 * 1024)
+
+        logger.info(
+            "Прогрев моделей завершён: загружено %s, ошибок %s (VRAM %.1f → %.1f МБ).",
+            loaded,
+            list(errors.keys()),
+            vram_before,
+            vram_after,
+        )
+        return {
+            "vram_before_mb": round(vram_before, 1),
+            "vram_after_mb": round(vram_after, 1),
+            "loaded": loaded,
+            "errors": errors,
+        }
+
     def release_vram(self):
         return release_vram()
 

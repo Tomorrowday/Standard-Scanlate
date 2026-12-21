@@ -17,6 +17,7 @@ export interface TextBlocksListProps {
   titleId?: number | null
   showJapOverlay?: boolean
   defaultFontSize?: number
+  autoFontScaleWithBase?: boolean
   autoOvalBubble?: boolean
   autoReshapeFreeText?: boolean
   freeTextAspectRatio?: number
@@ -29,7 +30,7 @@ export interface TextBlocksListProps {
   onDelete: (id: string) => void
   onMoveUp: (id: string) => void
   onMoveDown: (id: string) => void
-  onSpotClean: (block: TextBlock, method: "auto" | "lama" | "white", deleteAfter?: boolean) => Promise<void>
+  onSpotClean: (block: TextBlock, method: "auto" | "lama" | "white") => Promise<void>
 }
 
 export function TextBlocksList({
@@ -39,6 +40,7 @@ export function TextBlocksList({
   titleId,
   showJapOverlay = false,
   defaultFontSize = 14,
+  autoFontScaleWithBase = true,
   autoOvalBubble = true,
   autoReshapeFreeText = false,
   freeTextAspectRatio = 1.5,
@@ -88,6 +90,7 @@ export function TextBlocksList({
           titleId={titleId}
           showJapOverlay={showJapOverlay}
           defaultFontSize={defaultFontSize}
+          autoFontScaleWithBase={autoFontScaleWithBase}
           autoOvalBubble={autoOvalBubble}
           autoReshapeFreeText={autoReshapeFreeText}
           freeTextAspectRatio={freeTextAspectRatio}

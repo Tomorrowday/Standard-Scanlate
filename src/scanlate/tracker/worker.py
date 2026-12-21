@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 from .config import Config
@@ -17,7 +19,7 @@ from .services.jobs import (
 )
 from .settings import get_settings
 from .sources import AdapterContext
-from .sources.browser import open_browser
+from .sources.browser import visible_browser_command
 
 logger = logging.getLogger(__name__)
 
@@ -69,21 +71,26 @@ class BackgroundWorker:
                 with self.db.session() as session:
                     settings = get_settings(session, self.config)
                 with self.browser_lock:
-                    with open_browser(
-                        profile_dir=str(settings["browser_profile_dir"]),
-                        headless=False,
-                        viewport={"width": 1280, "height": 900},
-                    ) as browser:
-                        closed = threading.Event()
-                        browser.on("close", lambda *_: closed.set())
-                        page = browser.pages[0] if browser.pages else browser.new_page()
-                        try:
-                            page.goto(url, wait_until="domcontentloaded", timeout=60_000)
-                        except Exception:
-                            pass
+                    profile_dir = str(settings["browser_profile_dir"])
+                    Path(profile_dir).mkdir(parents=True, exist_ok=True)
+                    command = visible_browser_command(profile_dir, url)
+                    proc = subprocess.Popen(
+                        command,
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    try:
                         # Окно открыто, пока пользователь сам его не закроет.
-                        while not self._stop.is_set() and not closed.wait(0.5):
-                            pass
+                        while not self._stop.is_set() and proc.poll() is None:
+                            time.sleep(0.5)
+                    finally:
+                        if proc.poll() is None:
+                            proc.terminate()
+                            try:
+                                proc.wait(timeout=5)
+                            except subprocess.TimeoutExpired:
+                                proc.kill()
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Не удалось открыть окно входа: %s", exc)
 
@@ -133,7 +140,7 @@ class BackgroundWorker:
         import json
 
         from .library import connect_chapter_to_translation, resolve_library_root
-        from .models import Chapter, Job
+        from .models import Job
 
         with self.db.session() as session:
             job = session.get(Job, job_id)
@@ -170,7 +177,10 @@ class BackgroundWorker:
         with self.db.session() as session:
             settings = get_settings(session, self.config)
             due_ids = list_due_series(session, self.config, settings)
-            for series_id in due_ids:
-                enqueue_check(session, series_id)
+            # Не ставим в очередь проверки всех тайтлов разом (особенно при
+            # запуске, когда просрочено много источников): берём по одной
+            # проверке за цикл, чтобы очередь не блокировалась надолго.
             if due_ids:
-                logger.info("Запланированы проверки тайтлов: %s", due_ids)
+                series_id = due_ids[0]
+                enqueue_check(session, series_id)
+                logger.info("Запланирована проверка тайтла: %s", series_id)

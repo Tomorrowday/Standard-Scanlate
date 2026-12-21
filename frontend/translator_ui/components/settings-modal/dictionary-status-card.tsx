@@ -11,6 +11,7 @@ import {
   triggerDictionaryBuild,
   type DictStatusResponse,
 } from "@/lib/api/dictionary"
+import { notifyError } from "@/lib/ui-feedback"
 
 export type DictNlpMode = "auto" | "sudachi" | "electra" | "bert_large"
 
@@ -70,10 +71,10 @@ export function DictionaryStatusCard({
       // кроме информационного случая «сборка уже выполняется».
       const alreadyBuilding = (res.message || "").includes("уже выполняется")
       if (!res.success && res.error && !alreadyBuilding) {
-        alert("Ошибка сборки словаря: " + res.error)
+        notifyError("Ошибка сборки словаря: " + res.error)
       }
     } catch (e) {
-      alert("Ошибка сборки словаря: " + String(e))
+      notifyError("Ошибка сборки словаря: " + String(e))
     } finally {
       setBuilding(false)
     }

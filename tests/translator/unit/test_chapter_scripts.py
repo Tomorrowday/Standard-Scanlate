@@ -2,11 +2,18 @@
 # Экспорт/импорт JSON-скриптов главы и безопасный Content-Disposition.
 
 import json
+from pathlib import Path
 
 import pytest
 from scanlate.translator.database import db_session, get_db
 from scanlate.translator.routers.chapters_handlers.dialogue_scripts import _build_attachment_header
-from scanlate.translator.services.chapter_service_ops.export_payloads import build_chapter_export_payloads
+from scanlate.translator.services.chapter_service_ops.export_payloads import (
+    build_chapter_export_payloads,
+    export_chapter_dialogue_to_folder,
+)
+from scanlate.translator.services.chapter_service_ops.folder_finder import (
+    find_latest_dialogue_json_in_folder,
+)
 from scanlate.translator.services.chapter_service_ops.import_payloads import import_chapter_dialogue_payload
 
 pytestmark = pytest.mark.unit
@@ -66,6 +73,32 @@ def test_build_chapter_export_payloads_matches_page_order_and_types(
     assert dialogues_name.endswith("_dialogues.json")
     assert context_name.endswith("_context.json")
     assert not any(ch in dialogues_name for ch in '\\/*?:"<>|')
+
+
+def test_export_and_find_dialogue_use_chapter_raw_folder(
+    make_title, make_chapter, make_page, insert_block, tmp_path
+):
+    chapter_dir = tmp_path / "Chapter 1"
+    raw_dir = chapter_dir / "raw"
+    raw_dir.mkdir(parents=True)
+
+    title_id = make_title(folder_path=str(tmp_path))
+    chapter_id = make_chapter(title_id=title_id, chapter_number="1", folder_path=str(chapter_dir))
+    page_id = make_page(chapter_id, page_number=1)
+    insert_block(page_id, "raw-folder-block", order_index=1, rus_text="Привет", speaker="Макима")
+
+    res = export_chapter_dialogue_to_folder(chapter_id)
+
+    assert res["success"] is True
+    assert Path(res["folder"]) == raw_dir
+    assert (raw_dir / res["context_file"]).is_file()
+    assert (raw_dir / res["dialogues_file"]).is_file()
+    assert not (chapter_dir / res["context_file"]).exists()
+    assert not (chapter_dir / res["dialogues_file"]).exists()
+    assert Path(res["saved_path"]) == raw_dir / res["dialogues_file"]
+
+    found = find_latest_dialogue_json_in_folder(chapter_id)
+    assert found == str(raw_dir / res["dialogues_file"])
 
 
 def test_import_dialogue_matches_by_page_order_and_uuid(make_title, make_chapter, make_page, insert_block):

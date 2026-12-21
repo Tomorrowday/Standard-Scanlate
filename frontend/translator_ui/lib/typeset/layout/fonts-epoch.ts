@@ -22,6 +22,11 @@ function bump() {
   listeners.forEach((l) => l())
 }
 
+/** Уведомить движок вёрстки, что набор/метрики шрифтов изменились. */
+export function notifyFontsChanged(): void {
+  bump()
+}
+
 function ensureSubscribed() {
   if (initialized || typeof document === "undefined" || !document.fonts) return
   initialized = true

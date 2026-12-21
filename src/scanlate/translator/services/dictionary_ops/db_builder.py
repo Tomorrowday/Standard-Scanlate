@@ -24,7 +24,6 @@ from scanlate.translator.services.dictionary_ops.starter_data import (
     STARTER_MANGA_ENTRIES,
 )
 from scanlate.translator.services.dictionary_ops.yomitan_importer import (
-    _extract_structured_text,
     extract_plain_senses,
     import_yomitan_zip,
 )

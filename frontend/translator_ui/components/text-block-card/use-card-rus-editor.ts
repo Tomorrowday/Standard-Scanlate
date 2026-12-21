@@ -21,6 +21,7 @@ import {
 export interface UseCardRusEditorProps {
   block: TextBlock
   defaultFontSize?: number
+  autoFontScaleWithBase?: boolean
   autoOvalBubble?: boolean
   /** Авто-переориентация Free-Text (класс 2) после первого перевода. */
   autoReshapeFreeText?: boolean
@@ -51,6 +52,7 @@ export interface UseCardRusEditorReturn {
 export function useCardRusEditor({
   block,
   defaultFontSize = 14,
+  autoFontScaleWithBase = true,
   autoOvalBubble = true,
   autoReshapeFreeText = false,
   freeTextAspectRatio = 1.5,
@@ -101,7 +103,9 @@ export function useCardRusEditor({
       { naturalW, naturalH },
       defaultFontSize,
       block.width,
-      block.height
+      block.height,
+      undefined,
+      autoFontScaleWithBase
     )
 
     // Маркер однострочности НЕ добавляем: в textarea должен быть только
@@ -112,6 +116,7 @@ export function useCardRusEditor({
     block.width,
     block.height,
     block.fontSize,
+    block.originalFontSize,
     block.fontFamily,
     block.shape,
     block.paddingMode,
@@ -120,6 +125,7 @@ export function useCardRusEditor({
     block.isUppercase,
     block.minHyphens,
     defaultFontSize,
+    autoFontScaleWithBase,
     naturalW,
     naturalH,
     fontsEpoch,

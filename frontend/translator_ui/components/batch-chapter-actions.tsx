@@ -7,10 +7,10 @@
 
 import type { ChangeEvent, RefObject } from "react"
 import type { PageItem, PageStatus } from "@/lib/types"
-import { Wand2, Languages, Sparkles, Download, Loader2, Layers3, Check, FileDown, FileUp } from "lucide-react"
+import { Wand2, Sparkles, Download, Loader2, Layers3, Check, FileDown, FileUp, FolderOpen } from "lucide-react"
 import { useBatchChapterActions } from "@/hooks/use-batch-chapter-actions"
 
-export type BatchAction = "detect" | "clean" | "translate" | "export" | "script-export" | "script-import"
+export type BatchAction = "detect" | "clean" | "export" | "script-export" | "script-import"
 
 export interface BatchProgress {
   action: BatchAction
@@ -32,17 +32,18 @@ export interface BatchChapterActionsController {
   percent: number
   detectAll: () => void
   cleanChapter: () => void
-  translateChapter: () => Promise<void>
   exportAll: () => Promise<void>
   handleExportScript: () => Promise<void>
   handleImportClick: () => Promise<void>
   handleImportScriptFile: (e: ChangeEvent<HTMLInputElement>) => Promise<void>
+  handleOpenRawFolder: () => Promise<void>
 }
 
 export interface BatchChapterActionsProps {
   pages: PageItem[]
   currentPageId: number | null
   titleDefaultFontSize?: number
+  titleAutoFontScaleWithBase?: boolean
   onSaveCurrentPage?: () => Promise<void>
   onPageStatusUpdate?: (pageId: number, status: PageStatus, cleanPath?: string) => void
   onRefreshCurrent: (action?: BatchAction) => void
@@ -65,17 +66,16 @@ function BatchChapterActionsView({ pages, controller }: BatchChapterActionsViewP
     percent,
     detectAll,
     cleanChapter,
-    translateChapter,
     exportAll,
     handleExportScript,
     handleImportClick,
     handleImportScriptFile,
+    handleOpenRawFolder,
   } = controller
 
   const buttons: Array<{ key: BatchAction; label: string; icon: typeof Wand2; onClick: () => void; accent: string }> = [
     { key: "detect", label: "Detect & OCR All", icon: Wand2, onClick: detectAll, accent: "text-indigo-400" },
     { key: "clean", label: "Smart Clean Chapter", icon: Sparkles, onClick: cleanChapter, accent: "text-purple-400" },
-    { key: "translate", label: "Translate Chapter", icon: Languages, onClick: translateChapter, accent: "text-emerald-400" },
     { key: "export", label: "Export All", icon: Download, onClick: exportAll, accent: "text-amber-400" },
   ]
 
@@ -145,6 +145,16 @@ function BatchChapterActionsView({ pages, controller }: BatchChapterActionsViewP
             <FileUp className="h-3.5 w-3.5 text-amber-400" />
           )}
           Import JSON
+        </button>
+
+        <button
+          onClick={() => void handleOpenRawFolder()}
+          disabled={disabled}
+          className="flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white disabled:opacity-50"
+          title="Открыть папку raw главы в Проводнике"
+        >
+          <FolderOpen className="h-3.5 w-3.5 text-amber-400" />
+          Folder
         </button>
 
         <input

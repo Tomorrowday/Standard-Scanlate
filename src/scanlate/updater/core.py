@@ -13,7 +13,6 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -37,6 +36,8 @@ PROTECTED_TOP_LEVEL = {
     "projects",
     "output",
     "library",
+    "fonts",
+    "tools",
     "Ultralytics",
     "node_modules",
     ".pytest_cache",
@@ -131,17 +132,25 @@ def _http_get_json(url: str, timeout: float = 8.0) -> dict[str, Any]:
     return payload
 
 
+APP_ARCHIVE_PATTERN = re.compile(r"^standard-scanlate-v.+\.zip$", re.IGNORECASE)
+
+
 def _select_asset(assets: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    zip_asset: dict[str, Any] | None = None
+    """Выбирает zip приложения (не pack моделей) и файл контрольной суммы."""
+    app_zip: dict[str, Any] | None = None
+    any_zip: dict[str, Any] | None = None
     checksum_asset: dict[str, Any] | None = None
     for asset in assets:
         name = str(asset.get("name") or "")
         lower = name.lower()
-        if lower.endswith(".zip") and zip_asset is None:
-            zip_asset = asset
+        if lower.endswith(".zip"):
+            if APP_ARCHIVE_PATTERN.match(name) and app_zip is None:
+                app_zip = asset
+            elif any_zip is None:
+                any_zip = asset
         elif lower.endswith(".sha256") and checksum_asset is None:
             checksum_asset = asset
-    return zip_asset, checksum_asset
+    return app_zip or any_zip, checksum_asset
 
 
 def _release_payload(release: dict[str, Any]) -> dict[str, Any]:
@@ -468,8 +477,16 @@ def _run_command(command: list[str], cwd: Path, *, timeout: float = 900.0) -> tu
         return 1, str(exc)
 
 
+def find_uv(root: Path) -> str | None:
+    """Ищет uv: сначала портативный из start.bat, затем в PATH."""
+    local = root / "tools" / "uv" / "uv.exe"
+    if local.is_file():
+        return str(local)
+    return shutil.which("uv") or shutil.which("uv.exe")
+
+
 def _sync_python_deps(root: Path) -> None:
-    uv = shutil.which("uv") or shutil.which("uv.exe")
+    uv = find_uv(root)
     if not uv:
         raise RuntimeError("uv не найден: не могу обновить Python-зависимости (uv sync --locked)")
     code, output = _run_command([uv, "sync", "--locked"], root)
@@ -734,6 +751,7 @@ __all__ = [
     "check_for_update",
     "current_version",
     "download_and_stage_update",
+    "find_uv",
     "get_pending",
     "is_git_checkout",
     "is_newer_version",

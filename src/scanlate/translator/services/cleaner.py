@@ -4,8 +4,6 @@
 Зависимости: os, math, pathlib, cv2, numpy, PIL, torch, ml.models, config, database, logger
 """
 
-from typing import Tuple
-import numpy as np
 from scanlate.translator.services.cleaner_ops import (
     _blend_rotated_patch,
     _build_bubble_interior_mask,

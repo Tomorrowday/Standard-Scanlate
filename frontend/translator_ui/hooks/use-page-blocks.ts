@@ -51,7 +51,7 @@ export interface UsePageBlocksReturn {
   updateBlockTransient: (id: string, patch: Partial<TextBlock>) => void
   deleteBlock: (id: string) => void
   moveBlock: (id: string, direction: "up" | "down") => void
-  spotCleanBlock: (block: TextBlock, method?: "auto" | "lama" | "white", deleteAfter?: boolean) => Promise<void>
+  spotCleanBlock: (block: TextBlock, method?: "auto" | "lama" | "white") => Promise<void>
   addOrUpdateDrawnBlock: (rect: DrawRect, img: HTMLImageElement, existingId?: string, rotation?: number) => Promise<void>
 }
 
@@ -358,9 +358,9 @@ export function usePageBlocks(
   }
 
   const spotCleanBlock = useCallback(
-    (block: TextBlock, method: "auto" | "lama" | "white" = "auto", deleteAfter = false) =>
+    (block: TextBlock, method: "auto" | "lama" | "white" = "auto") =>
       blockOpsCtxRef.current
-        ? spotCleanBlockOp(blockOpsCtxRef.current, block, method, deleteAfter)
+        ? spotCleanBlockOp(blockOpsCtxRef.current, block, method)
         : Promise.resolve(),
     []
   )

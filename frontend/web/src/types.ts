@@ -116,6 +116,8 @@ export interface SeriesSummary {
   chapters_awaiting_translation: number;
   chapters_awaiting_publish: number;
   latest_chapter: Chapter | null;
+  latest_release_at?: string | null;
+  last_activity_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -390,7 +392,13 @@ export interface LibraryVolumeInfo {
   operations?: { retouch: boolean; upscale: boolean };
   pages_count: number;
   source_stage: string | null;
-  chapter_markers: Array<{ number: string; label?: string; title?: string; start_page: number }>;
+  chapter_markers: Array<{
+    number: string;
+    label?: string;
+    title?: string;
+    start_page: number;
+    target_chapter_id?: number | null;
+  }>;
   split_completed_at: string | null;
   clean_project_id: string | null;
   total_bytes: number;

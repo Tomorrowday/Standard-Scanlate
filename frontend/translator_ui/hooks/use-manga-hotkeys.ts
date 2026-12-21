@@ -20,6 +20,8 @@ export interface UseMangaHotkeysProps {
   selectedId: string | null
   textBlocks: TextBlock[]
   defaultFontSize?: number
+  /** Умножать Auto-кегль на базовый кегль тайтла. */
+  autoFontScaleWithBase?: boolean
   onPrevPage: () => void
   onNextPage: () => void
   onSave: () => void
@@ -34,7 +36,7 @@ export interface UseMangaHotkeysProps {
   onMoveBlock: (id: string, direction: "up" | "down") => void
   onUpdateBlock: (id: string, patch: Partial<TextBlock>) => void
   onCleanPage?: (mode?: "auto" | "lama" | "white") => void
-  onSpotClean?: (block: TextBlock, method: "auto" | "lama" | "white", deleteAfter?: boolean) => Promise<void>
+  onSpotClean?: (block: TextBlock, method: "auto" | "lama" | "white") => Promise<void>
   onBrushResize?: (delta: number) => void
   onToggleToolMode?: () => void
   onChapterDetectAll?: () => void
@@ -63,6 +65,7 @@ export function useMangaHotkeys(props: UseMangaHotkeysProps): void {
         selectedId: p.selectedId,
         textBlocks: p.textBlocks,
         defaultFontSize: p.defaultFontSize ?? 14,
+        autoFontScaleWithBase: p.autoFontScaleWithBase ?? true,
         onPrevPage: p.onPrevPage,
         onNextPage: p.onNextPage,
         onSave: p.onSave,

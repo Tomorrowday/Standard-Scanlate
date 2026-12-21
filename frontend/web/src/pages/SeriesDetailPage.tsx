@@ -24,7 +24,6 @@ import {
   fmtDate,
   fmtDateShort,
   fmtDateTime,
-  formatChapterNumber,
   nextReleaseSourceLabel,
   relativeTime,
   truncate,
@@ -126,6 +125,8 @@ export function SeriesDetailPage() {
   const [volumeNumber, setVolumeNumber] = useState("");
   const [volumeLabel, setVolumeLabel] = useState("");
   const [volumeImporting, setVolumeImporting] = useState(false);
+  const [deletingVolume, setDeletingVolume] = useState<LibraryVolumeInfo | null>(null);
+  const [deletingVolumeBusy, setDeletingVolumeBusy] = useState(false);
   const [ensuringChapter, setEnsuringChapter] = useState<number | null>(null);
   const [attachMode, setAttachMode] = useState<"none" | "upscale" | "translation">("none");
 
@@ -361,6 +362,21 @@ export function SeriesDetailPage() {
     } catch (err) {
       toast.push(errorMessage(err), "error");
       setDeletingSeries(false);
+    }
+  };
+
+  const confirmDeleteVolume = async () => {
+    if (!deletingVolume) return;
+    setDeletingVolumeBusy(true);
+    try {
+      await api.delete(`/volumes/${deletingVolume.volume_id}`);
+      toast.push(`Том «${deletingVolume.label}» удалён`);
+      setDeletingVolume(null);
+      await load(true);
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setDeletingVolumeBusy(false);
     }
   };
 
@@ -680,6 +696,14 @@ export function SeriesDetailPage() {
                   <Link to={`/upscale?volume=${vol.volume_id}`} className="btn btn-sm">
                     <Icon name="upscale" size={14} /> Апскейл
                   </Link>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost-danger"
+                    onClick={() => setDeletingVolume(vol)}
+                    title="Удалить том из библиотеки и его папку"
+                  >
+                    <Icon name="trash" size={14} />
+                  </button>
                 </div>
               </article>
             ))}
@@ -762,7 +786,6 @@ export function SeriesDetailPage() {
               <tbody>
                 {chapters.map((chapter) => {
                   const activeJob = activeByChapter.get(chapter.id);
-                  const isRawBusy = Boolean(activeJob) || chapter.raw_status === "queued" || chapter.raw_status === "downloading";
                   return (
                     <tr
                       key={chapter.id}
@@ -1194,6 +1217,21 @@ export function SeriesDetailPage() {
         busy={deletingSeries}
         onConfirm={confirmDeleteSeries}
         onClose={() => setDeleteSeriesOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deletingVolume)}
+        title="Удалить том?"
+        message={
+          <>
+            Том <strong>«{deletingVolume?.label || ""}»</strong> будет удалён из библиотеки вместе с папкой тома.
+            Уже созданные главы останутся на месте.
+          </>
+        }
+        confirmLabel="Удалить том"
+        busy={deletingVolumeBusy}
+        onConfirm={() => void confirmDeleteVolume()}
+        onClose={() => setDeletingVolume(null)}
       />
 
       <ConfirmDialog

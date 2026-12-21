@@ -35,6 +35,8 @@ export interface BubbleOverlayItemProps {
   activeBox: DrawRect | null
   activeRotation: number
   defaultFontSize?: number
+  /** Умножать Auto-кегль на базовый кегль тайтла. */
+  autoFontScaleWithBase?: boolean
   /** Автоматически превращать пустой бабл речи в овал после ввода перевода. */
   autoOvalBubble?: boolean
   /** Авто-переориентация Free-Text (класс 2) после первого перевода. */
@@ -63,6 +65,7 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
   activeBox,
   activeRotation,
   defaultFontSize = 14,
+  autoFontScaleWithBase = true,
   autoOvalBubble = true,
   autoReshapeFreeText = false,
   freeTextAspectRatio = 1.5,
@@ -96,7 +99,14 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
     masterBoxPixelH,
     screenScale,
     computeReflowedState,
-  } = useBubbleScreenLayout({ imgElement, box, currentW, currentH, defaultFontSize })
+  } = useBubbleScreenLayout({
+    imgElement,
+    box,
+    currentW,
+    currentH,
+    defaultFontSize,
+    autoFontScaleWithBase,
+  })
 
   const handleMouseDown = (e: React.MouseEvent, action: EditAction) => {
     if (e.button !== 0) return

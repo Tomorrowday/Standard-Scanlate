@@ -10,7 +10,6 @@
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
@@ -18,9 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .core import (
-    _norm_key,
     chapter_dir_existing,
-    find_garbage,
     read_json,
     scan_library,
 )
@@ -192,8 +189,6 @@ def check_integrity(session: Session, root: str | Path) -> dict[str, Any]:
 
     # --- 3. Папки глав: единые имена, конфликты версий, sidecar ----------------
     for series_dir, chapter_dir in index.chapter_dirs:
-        sidecar = read_json(chapter_dir / "chapter.json")
-        sidecar_dict = sidecar if isinstance(sidecar, dict) else {}
         # Несколько файлов с одинаковым stem в одной папке этапа — две версии страницы.
         stage_dirs: list[tuple[str, Path]] = [
             (stage, chapter_dir / stage) for stage in CANONICAL_SOURCE_STAGES

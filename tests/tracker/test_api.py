@@ -262,3 +262,37 @@ def test_new_platforms_detection_and_urls(client):
         )
         assert created["platform"] == platform
         assert created["source_url"] == normalized
+
+
+def test_dismiss_problem_messages_without_deleting_entities(client):
+    from scanlate.tracker.models import Job, Series, utcnow
+
+    series = create_series_via_api(client)
+    sid = series["id"]
+    with client.app.state.db.session() as session:
+        item = session.get(Series, sid)
+        item.last_check_status = "error"
+        item.last_check_error = "Источник недоступен"
+        failed = Job(
+            type="check_series",
+            status="failed",
+            series_id=sid,
+            message="Ошибка",
+            error="Таймаут",
+            finished_at=utcnow(),
+        )
+        session.add(failed)
+        session.flush()
+        job_id = failed.id
+
+    dashboard = client.get("/api/dashboard").json()
+    assert any(p["id"] == sid for p in dashboard["problems"])
+    assert any(j["id"] == job_id for j in dashboard["failed_jobs"])
+
+    assert client.delete(f"/api/series/{sid}/check-error").status_code == 200
+    assert client.delete(f"/api/jobs/{job_id}").status_code == 200
+
+    dashboard = client.get("/api/dashboard").json()
+    assert all(p["id"] != sid for p in dashboard["problems"])
+    assert all(j["id"] != job_id for j in dashboard["failed_jobs"])
+    assert client.get(f"/api/series/{sid}").status_code == 200

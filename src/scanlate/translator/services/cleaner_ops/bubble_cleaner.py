@@ -6,7 +6,6 @@ import cv2
 import numpy as np
 from scanlate.translator.services.cleaner_ops.image_io import get_box_geometry
 from scanlate.translator.services.cleaner_ops.white_bubble import (
-    is_mostly_white_bubble,
     clean_white_bubble_patch,
     _create_shape_mask,
 )
@@ -140,14 +139,13 @@ def clean_speech_bubble(
             return "skipped"
 
         if target_use_white:
+            # White — выбранный метод (вручную или для класса в Auto): всегда
+            # пробуем залить белым и не подменяем на LaMa по эвристике фона.
+            # Причина зафиксирована в docs/CLEANING.md.
             gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-            if is_mostly_white_bubble(roi, gray):
-                clean_white_bubble_patch(roi, gray)
-                image_np[y1:y2, x1:x2] = roi
-                return "white"
-            # Бабл не на белом фоне (тёмный/цветной): White закрасит не то,
-            # поэтому уходим в LaMa по маске штрихов.
-            logger.debug("White-клин пропущен: фон не белый, откат на LaMa")
+            clean_white_bubble_patch(roi, gray)
+            image_np[y1:y2, x1:x2] = roi
+            return "white"
 
         # Строим точечную маску штрихов текста + обводки вместо вырезания всей коробки
         box_mask = _resolve_lama_roi_mask(
@@ -189,11 +187,9 @@ def clean_speech_bubble(
     )
 
     gray_patch = cv2.cvtColor(upright_patch, cv2.COLOR_BGR2GRAY)
-    use_white = target_use_white and is_mostly_white_bubble(upright_patch, gray_patch)
-    if target_use_white and not use_white:
-        logger.debug("White-клин пропущен: фон не белый, откат на LaMa (повёрнутый бабл)")
-
-    if use_white:
+    if target_use_white:
+        # См. docs/CLEANING.md: White не откатывается на LaMa и не пропускает
+        # бабл из-за эвристики «в основном белый».
         clean_white_bubble_patch(upright_patch, gray_patch)
         cleaned_upright = upright_patch
         blend_mask = None

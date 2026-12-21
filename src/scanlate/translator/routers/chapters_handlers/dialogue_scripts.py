@@ -36,7 +36,7 @@ def export_chapter_dialogue_to_folder_endpoint(chapter_id: int):
     try:
         return chapter_service.export_chapter_dialogue_to_folder(chapter_id)
     except Exception as e:
-        logger.error(f"Ошибка экспорта диалогов в папку главы {chapter_id}: {e}")
+        logger.error(f"Ошибка экспорта диалогов в папку raw главы {chapter_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -56,7 +56,7 @@ async def import_chapter_dialogue(chapter_id: int, file: UploadFile):
 
 def pick_and_import_dialogue_endpoint(chapter_id: int):
     """
-    Пытается автоматически найти и импортировать *_dialogues.json из папки главы.
+    Пытается автоматически найти и импортировать *_dialogues.json из папки raw главы.
     Если файл не найден, возвращает {"success": False, "auto_found": False, "cancelled": False},
     чтобы фронтенд открыл стандартное окно выбора файла без HTTP-ошибки 404.
     """

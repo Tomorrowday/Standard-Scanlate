@@ -13,6 +13,7 @@ export interface UsePageNavigationProps {
   setChapterPages: React.Dispatch<React.SetStateAction<PageItem[]>>
   setCurrentTitleId: (titleId: number) => void
   setTitleFontSize?: (size: number) => void
+  setAutoFontScaleWithBase?: (value: boolean) => void
   setIsDetecting?: (isDetecting: boolean) => void
   setViewMode: (mode: "original" | "clean") => void
   setCleanCacheBuster: (value: number) => void
@@ -41,6 +42,7 @@ export function usePageNavigation({
   setChapterPages,
   setCurrentTitleId,
   setTitleFontSize,
+  setAutoFontScaleWithBase,
   setIsDetecting,
   setViewMode,
   setCleanCacheBuster,
@@ -100,6 +102,13 @@ export function usePageNavigation({
         }
         if (freshPage.default_font_size && setTitleFontSize) {
           setTitleFontSize(freshPage.default_font_size)
+        }
+        if (
+          freshPage.auto_font_scale_with_base !== undefined &&
+          freshPage.auto_font_scale_with_base !== null &&
+          setAutoFontScaleWithBase
+        ) {
+          setAutoFontScaleWithBase(Boolean(Number(freshPage.auto_font_scale_with_base)))
         }
 
         setViewMode(freshPage.clean_path ? "clean" : "original")
@@ -193,6 +202,7 @@ export function usePageNavigation({
       setCurrentPage,
       setChapterPages,
       setCurrentTitleId,
+      setAutoFontScaleWithBase,
       setIsDetecting,
       setNewPageBlocks,
       setSelectedId,

@@ -24,7 +24,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from scanlate.tracker.models import Chapter, ChapterLink, Series, Volume, utcnow
+from scanlate.tracker.models import Chapter, Series, Volume, utcnow
 from scanlate.tracker.parsing import make_manual_label
 
 from .core import (
@@ -44,16 +44,13 @@ from .core import (
     parse_chapter_number,
     read_json,
     refresh_chapter_sidecar,
-    resolve_library_root,
     sanitize_name,
     set_sidecar_operation,
     set_stage_state,
-    stage_dir,
     stage_stats,
     tree_stats,
     write_json_atomic,
 )
-from .links import ensure_translator_title_orm
 
 VOLUME_STAGES = ("raw", "retouch", "upscale")
 
@@ -245,13 +242,10 @@ def volume_pages(volume_dir: str | Path) -> list[dict[str, Any]]:
     raw = _image_files(vdir / "raw")
     if raw:
         base = raw
-        base_dir = vdir / "raw"
     elif _image_files(vdir / "retouch"):
         base = _image_files(vdir / "retouch")
-        base_dir = vdir / "retouch"
     elif _image_files(vdir / "upscale"):
         base = _image_files(vdir / "upscale")
-        base_dir = vdir / "upscale"
     else:
         return []
     pages: list[dict[str, Any]] = []
@@ -382,16 +376,65 @@ def list_volumes(
         statement = statement.where(Volume.series_id == series_id)
     volumes = list(session.scalars(statement).all())
     result = []
+    stale: list[Volume] = []
     for volume in volumes:
         series = session.get(Series, volume.series_id)
         if series is None:
             continue
         try:
-            result.append(volume_info(session, root, volume, series=series))
+            info = volume_info(session, root, volume, series=series)
         except Exception:
             continue
+        if not info["folder_exists"]:
+            # Папку тома могли удалить вручную после разбиения на главы.
+            # Убираем такую запись, но только если диск/папка серии доступны:
+            # при отключённом накопителе записи томов не должны пропадать.
+            candidate = Path(info["folder_path"] or volume.folder_path or "")
+            if candidate.parent.is_dir():
+                stale.append(volume)
+                continue
+        result.append(info)
+    if stale:
+        for volume in stale:
+            session.delete(volume)
+        session.flush()
     result.sort(key=lambda v: (v["series_id"], v["number"] is None, v["number"] or 0.0, v["volume_id"]))
     return result
+
+
+def delete_volume(
+    session: Session,
+    root: str | Path,
+    volume_id: int,
+    *,
+    to_trash: bool = False,
+) -> dict[str, Any]:
+    """Удаляет том из библиотеки: запись в БД и папку тома (если она есть)."""
+    root_path = Path(root).expanduser().resolve(strict=False)
+    volume = session.get(Volume, volume_id)
+    if volume is None:
+        raise LibraryError("Том не найден")
+    series = session.get(Series, volume.series_id)
+    vdir = ensure_volume_dir(session, root_path, volume, series=series, create=False) if series else Path(volume.folder_path or "")
+    freed = {"exists": False, "files": 0, "bytes": 0, "removed": False, "trashed_path": None}
+    if vdir and vdir.exists():
+        try:
+            ensure_within_root(vdir, root_path)
+        except LibraryError:
+            vdir = None
+        if vdir is not None:
+            freed = _delete_path(vdir, root_path, to_trash=to_trash)
+    session.delete(volume)
+    session.flush()
+    return {
+        "volume_id": volume_id,
+        "removed": True,
+        "folder_removed": bool(freed.get("removed")),
+        "files": int(freed.get("files", 0)),
+        "bytes": int(freed.get("bytes", 0)),
+        "freed_bytes": int(freed.get("bytes", 0)),
+        "trashed_path": freed.get("trashed_path"),
+    }
 
 
 def _flatten_source_images(
@@ -513,21 +556,34 @@ def save_volume_markers(
             continue
         number = str(item.get("number") or "").strip()
         label = str(item.get("label") or "").strip()
-        if not number and not label:
+        title = str(item.get("title") or "").strip()
+        if not number and not label and not title:
             continue
         try:
             start_page = int(item.get("start_page"))
         except (TypeError, ValueError):
             raise LibraryError("Некорректный номер стартовой страницы главы")
         entry: dict[str, Any] = {
-            "number": number or label,
+            "number": number or label or title,
             "start_page": start_page,
         }
         if label:
             entry["label"] = label
-        title = str(item.get("title") or "").strip()
         if title:
             entry["title"] = title
+        target_chapter_id = item.get("target_chapter_id")
+        if target_chapter_id not in (None, ""):
+            try:
+                target_id = int(target_chapter_id)
+            except (TypeError, ValueError):
+                raise LibraryError("Некорректная привязка маркера к существующей главе")
+            target = session.get(Chapter, target_id)
+            if target is None or target.series_id != series.id:
+                raise LibraryError("Глава для привязки маркера не найдена в этом тайтле")
+            entry["target_chapter_id"] = target_id
+        action = str(item.get("action") or "").strip().lower()
+        if action in ("append", "replace", "create"):
+            entry["action"] = action
         clean.append(entry)
     clean.sort(key=lambda m: m["start_page"])
     side_path = vdir / "volume.json"
@@ -537,231 +593,6 @@ def save_volume_markers(
     side["updated_at"] = _now_iso()
     write_json_atomic(side_path, side, tmp_dir=ensure_tmp_dir(root_path))
     return volume_info(session, root_path, volume, series=series)
-
-
-def _legacy_split_volume(
-    session: Session,
-    root: str | Path,
-    volume_id: int,
-    markers: list[dict[str, Any]] | None = None,
-) -> dict[str, Any]:
-    """Устаревшая реализация разбиения (оставлена только для истории)."""
-    from scanlate.translator.models import Page as TranslatorPage, TranslatorChapter
-
-    root_path = Path(root).expanduser().resolve(strict=False)
-    volume = session.get(Volume, volume_id)
-    if volume is None:
-        raise LibraryError("Том не найден")
-    series = session.get(Series, volume.series_id)
-    if series is None:
-        raise LibraryError("Тайтл тома не найден")
-    vdir = ensure_volume_dir(session, root_path, volume, series=series, create=False)
-    if not vdir.is_dir():
-        raise LibraryError("Папка тома не найдена")
-    pages = volume_pages(vdir)
-    if not pages:
-        raise LibraryError("В томе нет страниц")
-    if markers is not None:
-        volume_info_data = save_volume_markers(session, root_path, volume_id, markers)
-        markers = volume_info_data["chapter_markers"]
-    else:
-        side = read_json(vdir / "volume.json")
-        side = side if isinstance(side, dict) else {}
-        markers = side.get("chapter_markers") if isinstance(side.get("chapter_markers"), list) else []
-    if not markers:
-        raise LibraryError("Не заданы маркеры начала глав")
-    normalized = []
-    for item in markers:
-        try:
-            start = int(item.get("start_page"))
-        except (TypeError, ValueError):
-            raise LibraryError("Некорректная стартовая страница главы")
-        number_text = str(item.get("number") or item.get("label") or "").strip()
-        if not number_text:
-            raise LibraryError("У главы не указан номер")
-        normalized.append(
-            {
-                "number": number_text,
-                "label": str(item.get("label") or "").strip() or None,
-                "title": str(item.get("title") or "").strip() or None,
-                "start_page": start,
-            }
-        )
-    normalized.sort(key=lambda m: m["start_page"])
-    if normalized[0]["start_page"] != 0:
-        raise LibraryError("Первая глава должна начинаться со страницы 1 (start_page=0)")
-    seen_starts: set[int] = set()
-    for marker in normalized:
-        if marker["start_page"] < 0 or marker["start_page"] >= len(pages):
-            raise LibraryError(
-                f"Стартовая страница главы {marker['number']} вне диапазона (в томе {len(pages)} стр.)"
-            )
-        if marker["start_page"] in seen_starts:
-            raise LibraryError("Две главы не могут начинаться с одной страницы")
-        seen_starts.add(marker["start_page"])
-    # Проверяем дубликаты глав заранее, до копирования файлов.
-    prepared: list[dict[str, Any]] = []
-    for index, marker in enumerate(normalized):
-        end = normalized[index + 1]["start_page"] if index + 1 < len(normalized) else len(pages)
-        number_value = parse_chapter_number(marker["number"])
-        kind = "regular" if number_value is not None else "special"
-        number_for_db = number_value if number_value is not None else None
-        if number_for_db is not None:
-            existing = session.scalar(
-                select(Chapter).where(
-                    Chapter.series_id == series.id,
-                    Chapter.kind == "regular",
-                    Chapter.number == number_for_db,
-                )
-            )
-        else:
-            existing = session.scalar(
-                select(Chapter).where(
-                    Chapter.series_id == series.id,
-                    Chapter.kind == "special",
-                    Chapter.label == (marker["label"] or marker["number"]),
-                )
-            )
-        if existing is not None:
-            raise LibraryError(
-                f"Глава {number_for_db if number_for_db is not None else marker['number']} уже есть в этом тайтле"
-            )
-        label = marker["label"] or make_manual_label(number_for_db, marker["title"])
-        chapter_label_text = str(number_value) if number_value is not None else marker["number"]
-        prepared.append(
-            {
-                **marker,
-                "end_page": end,
-                "number_value": number_for_db,
-                "kind": kind,
-                "db_label": label,
-                "chapter_number_text": chapter_label_text,
-            }
-        )
-
-    title = ensure_translator_title_orm(session, root_path, series)
-    created: list[dict[str, Any]] = []
-    today = date.today()
-    now = utcnow()
-    try:
-        for item in prepared:
-            chapter = Chapter(
-                uid=new_uid(),
-                series_id=series.id,
-                number=item["number_value"],
-                label=item["db_label"],
-                title=item["title"],
-                kind=item["kind"],
-                released=True,
-                released_at=today,
-                first_seen_at=now,
-                downloaded=True,
-                downloaded_at=today,
-                translated=False,
-                published=False,
-                access_status="unknown",
-                raw_status="ready",
-                raw_source="manual",
-            )
-            session.add(chapter)
-            session.flush()
-            cdir = ensure_chapter_dir(session, root_path, chapter, series=series, create=True)
-            raw_dir = ensure_within_root(cdir / "raw", root_path)
-            stages_to_mirror: set[str] = set()
-            raw_dir.mkdir(parents=True, exist_ok=True)
-            selected = pages[item["start_page"]: item["end_page"]]
-            names: list[str] = []
-            for local_index, page in enumerate(selected, start=1):
-                src = Path(page["path"])
-                ext = src.suffix.lower()
-                name = f"{local_index:03d}{ext}"
-                names.append(name)
-                shutil.copy2(src, raw_dir / name)
-                if page["stage"] in ("retouch", "upscale"):
-                    stages_to_mirror.add(page["stage"])
-                    mirror_dir = ensure_within_root(cdir / page["stage"], root_path)
-                    mirror_dir.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(src, mirror_dir / name)
-            chapter.raw_path = str(raw_dir)
-            chapter.raw_pages = len(names)
-            chapter.raw_downloaded_at = now
-            chapter.downloaded = True
-            chapter.downloaded_at = chapter.downloaded_at or today
-            if chapter.uid:
-                set_stage_state(
-                    session,
-                    chapter.uid,
-                    "raw",
-                    "ready",
-                    details={"files": len(names), "source": "volume_split", "volume_id": volume.id},
-                )
-
-            tch = TranslatorChapter(
-                canonical_chapter_id=chapter.id,
-                title_id=int(title.id),
-                chapter_number=item["chapter_number_text"],
-                folder_path=str(cdir),
-            )
-            session.add(tch)
-            session.flush()
-            for page_number, name in enumerate(names, start=1):
-                session.add(
-                    TranslatorPage(
-                        chapter_id=int(tch.id),
-                        page_number=page_number,
-                        file_path=str(raw_dir / name),
-                        status="raw",
-                    )
-                )
-            if chapter.uid and series.uid:
-                session.add(
-                    ChapterLink(
-                        chapter_uid=chapter.uid,
-                        series_uid=series.uid,
-                        tracker_chapter_id=chapter.id,
-                        translator_chapter_id=int(tch.id),
-                    )
-                )
-            session.flush()
-            refresh_chapter_sidecar(
-                cdir, root=root_path, session=session, chapter=chapter, series=series
-            )
-            created.append(
-                {
-                    "chapter_id": chapter.id,
-                    "uid": chapter.uid,
-                    "translator_chapter_id": int(tch.id),
-                    "translator_title_id": int(title.id),
-                    "number": chapter.number,
-                    "label": chapter.label,
-                    "pages": len(names),
-                    "start_page": item["start_page"],
-                    "end_page": item["end_page"],
-                    "folder_path": str(cdir),
-                    "stages": sorted(stages_to_mirror),
-                }
-            )
-    except Exception:
-        # Транзакцию откатит вызывающий слой; файлы-сироты уберём.
-        for item in created:
-            shutil.rmtree(Path(item["folder_path"]), ignore_errors=True)
-        raise
-
-    side_path = vdir / "volume.json"
-    side = read_json(side_path)
-    side = dict(side) if isinstance(side, dict) else {}
-    side["chapter_markers"] = normalized
-    side["split_completed_at"] = _now_iso()
-    side["split_chapters"] = [
-        {"chapter_id": c["chapter_id"], "number": c["number"], "label": c["label"], "pages": c["pages"]}
-        for c in created
-    ]
-    write_json_atomic(side_path, side, tmp_dir=ensure_tmp_dir(root_path))
-    refresh_volume_sidecar(vdir, root=root_path, session=session, volume=volume, series=series)
-    return {
-        "volume": volume_info(session, root_path, volume, series=series),
-        "chapters": created,
-    }
 
 
 def _split_page_hash(volume_uid: str, start: int, end: int, selected: list[dict[str, Any]]) -> str:
@@ -785,24 +616,33 @@ def _normalize_split_markers(markers: list[dict[str, Any]], total_pages: int) ->
             start = int(item.get("start_page"))
         except (TypeError, ValueError):
             raise LibraryError("Некорректная стартовая страница главы")
-        number_text = str(item.get("number") or item.get("label") or "").strip()
-        if not number_text:
-            raise LibraryError("У главы не указан номер")
+        number_text = str(item.get("number") or "").strip()
+        label_text = str(item.get("label") or "").strip()
+        title_text = str(item.get("title") or "").strip()
+        if not number_text and not label_text and not title_text:
+            raise LibraryError("У главы не указан номер или метка")
         entry: dict[str, Any] = {
-            "number": number_text,
-            "label": str(item.get("label") or "").strip() or None,
-            "title": str(item.get("title") or "").strip() or None,
+            "number": number_text or label_text or title_text,
+            "label": label_text or None,
+            "title": title_text or None,
             "start_page": start,
         }
+        target_chapter_id = item.get("target_chapter_id")
+        if target_chapter_id not in (None, ""):
+            try:
+                entry["target_chapter_id"] = int(target_chapter_id)
+            except (TypeError, ValueError):
+                raise LibraryError("Некорректная привязка маркера к существующей главе")
         action = str(item.get("action") or "").strip().lower()
-        if action in ("append", "replace"):
+        if action in ("append", "replace", "create"):
             entry["action"] = action
         normalized.append(entry)
     normalized.sort(key=lambda m: m["start_page"])
     if not normalized:
         raise LibraryError("Не заданы маркеры начала глав")
-    if normalized[0]["start_page"] != 0:
-        raise LibraryError("Первая глава должна начинаться со страницы 1 (start_page=0)")
+    # Первая глава может начинаться не с первой страницы: страницы до первого
+    # маркера просто не попадают в главы (например, нужна только последняя
+    # глава тома).
     seen: set[int] = set()
     for marker in normalized:
         if marker["start_page"] < 0 or marker["start_page"] >= total_pages:
@@ -813,6 +653,33 @@ def _normalize_split_markers(markers: list[dict[str, Any]], total_pages: int) ->
             raise LibraryError("Две главы не могут начинаться с одной страницы")
         seen.add(marker["start_page"])
     return normalized
+
+
+def _marker_chapter_identity(marker: dict[str, Any]) -> dict[str, Any]:
+    """Определяет номер/вид/подпись главы для маркера разбиения.
+
+    Номер может быть дробным («3.5»), метка спецглавы может быть текстом
+    («おまけ①», «後日談 立川のぞみ») — тогда глава считается спецвыпуском и
+    ищется среди существующих спецглав по точной подписи.
+    """
+    number_text = str(marker.get("number") or "").strip()
+    label = str(marker.get("label") or "").strip()
+    title = str(marker.get("title") or "").strip()
+    number_value = parse_chapter_number(number_text) if number_text else None
+    if number_value is not None:
+        kind = "regular"
+        db_label = label or make_manual_label(number_value, title)
+        chapter_number_text = str(number_value)
+    else:
+        kind = "special"
+        db_label = label or title or number_text or "Спецвыпуск"
+        chapter_number_text = db_label
+    return {
+        "number_value": number_value,
+        "kind": kind,
+        "db_label": db_label,
+        "chapter_number_text": chapter_number_text,
+    }
 
 
 def _find_existing_chapter(
@@ -889,7 +756,6 @@ def _copy_split_pages_to_dir(
     *,
     start_index: int,
     added_files: list[Path],
-    include_raw: bool | None = None,
 ) -> list[dict[str, Any]]:
     """Копирует актуальные страницы диапазона в единственную папку raw главы."""
     out: list[dict[str, Any]] = []
@@ -1007,7 +873,6 @@ def _backup_chapter_dirs(chapter_dir: Path, backup_root: Path, tag: str) -> list
         src = chapter_dir / name
         if src.exists():
             dst = backup_root / f"{tag}-{name}"
-            parent = src.parent
             # сначала копируем в backup (чтобы не оставить главу без папки при сбое)
             if src.is_dir():
                 shutil.copytree(src, dst)
@@ -1015,18 +880,6 @@ def _backup_chapter_dirs(chapter_dir: Path, backup_root: Path, tag: str) -> list
                 shutil.copy2(src, dst)
             backups.append((src, dst))
     return backups
-
-
-def _activate_replace_backups(backups: list[tuple[Path, Path]]) -> None:
-    """Убирает старые папки главы после успешного копирования (бэкапы уже сняты)."""
-    for src, _dst in backups:
-        if src.is_dir():
-            shutil.rmtree(src, ignore_errors=True)
-        elif src.exists():
-            try:
-                src.unlink()
-            except OSError:
-                pass
 
 
 def _restore_backups(backups: list[tuple[Path, Path]]) -> None:
@@ -1063,7 +916,6 @@ def split_volume(
         connect_chapter_to_translation,
         mark_chapter_downloaded,
     )
-    from scanlate.library.paths import IMAGE_EXTENSIONS as _IMG  # noqa: F401
 
     root_path = Path(root).expanduser().resolve(strict=False)
     volume = session.get(Volume, volume_id)
@@ -1116,25 +968,54 @@ def split_volume(
     for index, marker in enumerate(normalized):
         end = normalized[index + 1]["start_page"] if index + 1 < len(normalized) else len(pages)
         selected = pages[marker["start_page"]:end]
-        number_value = parse_chapter_number(marker["number"])
-        kind = "regular" if number_value is not None else "special"
-        db_label = marker["label"] or make_manual_label(number_value, marker["title"])
-        chapter_number_text = str(number_value) if number_value is not None else marker["number"]
+        identity = _marker_chapter_identity(marker)
+        number_value = identity["number_value"]
+        kind = identity["kind"]
+        db_label = identity["db_label"]
+        chapter_number_text = identity["chapter_number_text"]
         source_hash = _split_page_hash(volume_key, marker["start_page"], end, selected)
         signature = f"{volume_key}:{marker['start_page']}:{end}:{source_hash}"
-        existing = _find_existing_chapter(
-            session, series.id, number_value, kind, db_label, marker["number"]
-        )
+        target_chapter_id = marker.get("target_chapter_id")
+        existing: Chapter | None = None
+        if target_chapter_id not in (None, ""):
+            try:
+                target_id = int(target_chapter_id)
+            except (TypeError, ValueError):
+                raise LibraryError("Некорректная привязка маркера к существующей главе")
+            existing = session.get(Chapter, target_id)
+            if existing is None or existing.series_id != series.id or not existing.released:
+                raise LibraryError(
+                    f"Глава для привязки маркера не найдена в этом тайтле (id {target_id})"
+                )
+            # Для привязанной существующей главы сохраняем её номер/подпись.
+            if existing.number is not None:
+                number_value = existing.number
+                kind = existing.kind
+            else:
+                number_value = None
+                kind = "special"
+            db_label = existing.label
+            chapter_number_text = existing.label
+        else:
+            existing = _find_existing_chapter(
+                session, series.id, number_value, kind, db_label, marker["number"]
+            )
         action = "create"
         idempotent = False
         applied = next((r for r in applied_ranges if r.get("signature") == signature), None)
-        if applied and applied.get("chapter_id") is not None:
+        applied_matches_target = True
+        if applied and applied.get("chapter_id") is not None and target_chapter_id not in (None, ""):
+            try:
+                applied_matches_target = int(target_chapter_id) == int(applied["chapter_id"])
+            except (TypeError, ValueError):
+                applied_matches_target = False
+        if applied and applied.get("chapter_id") is not None and applied_matches_target:
             recorded = session.get(Chapter, int(applied["chapter_id"]))
             if recorded is not None:
                 existing = recorded
                 action = "skip"
                 idempotent = True
-        elif existing is not None:
+        if action != "skip" and existing is not None:
             marker_action = marker.get("action")
             if marker_action in ("append", "replace"):
                 action = marker_action
@@ -1170,14 +1051,15 @@ def split_volume(
     def _entry_preview(entry: dict[str, Any]) -> dict[str, Any]:
         existing = entry["existing"]
         return {
-            "number": entry["marker"]["number"],
-            "label": entry["db_label"],
+            "number": existing.number if existing is not None else entry["number_value"],
+            "label": existing.label if existing is not None else entry["db_label"],
             "title": entry["marker"]["title"],
             "start_page": entry["start_page"],
             "end_page": entry["end_page"],
             "pages": len(entry["selected"]),
             "action": entry["action"],
             "idempotent": entry["idempotent"],
+            "target_chapter_id": entry["marker"].get("target_chapter_id"),
             "existing_chapter_id": existing.id if existing is not None else None,
             "existing_label": existing.label if existing is not None else None,
             "existing_downloaded": bool(existing.downloaded) if existing is not None else None,

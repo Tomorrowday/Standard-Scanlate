@@ -119,16 +119,6 @@ export function UpscalePage() {
     [toast],
   );
 
-  const loadSystem = useCallback(async () => {
-    try {
-      const info = await api.get<UpscaleSystemInfo>("/upscale/system");
-      setSystem(info);
-    } catch (err) {
-      setSystem(null);
-      toast.push(errorMessage(err), "error");
-    }
-  }, [toast]);
-
   const loadAll = useCallback(
     async (silent = false) => {
       if (!silent) {
@@ -509,44 +499,6 @@ export function UpscalePage() {
       toast.push(errorMessage(err), "error");
     } finally {
       setBusyKey(null);
-    }
-  };
-
-  const requestDelete = async (chapter: UpscaleChapterInfo) => {
-    const targetId = chapter.chapter_id;
-    setDeleteDialog({ targetType: "chapter", id: targetId, title: `${chapter.series_title} · ${chapter.label}`, preview: null, loading: true });
-    try {
-      const response = await api.post<UpscaleDeleteResponse>(`/upscale/chapters/${targetId}/delete`, {
-        confirm: false,
-        dry_run: true,
-      });
-      setDeleteDialog((current) =>
-        current && current.targetType === "chapter" && current.id === targetId
-          ? { ...current, preview: response.preview || null, loading: false }
-          : current,
-      );
-    } catch (err) {
-      setDeleteDialog(null);
-      toast.push(errorMessage(err), "error");
-    }
-  };
-
-  const requestDeleteVolume = async (volume: UpscaleVolumeInfo) => {
-    const targetId = volume.volume_id;
-    setDeleteDialog({ targetType: "volume", id: targetId, title: `${volume.series_title} · ${volume.label}`, preview: null, loading: true });
-    try {
-      const response = await api.post<UpscaleDeleteResponse>(`/upscale/volumes/${targetId}/delete`, {
-        confirm: false,
-        dry_run: true,
-      });
-      setDeleteDialog((current) =>
-        current && current.targetType === "volume" && current.id === targetId
-          ? { ...current, preview: response.preview || null, loading: false }
-          : current,
-      );
-    } catch (err) {
-      setDeleteDialog(null);
-      toast.push(errorMessage(err), "error");
     }
   };
 

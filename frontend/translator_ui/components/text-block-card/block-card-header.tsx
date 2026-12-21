@@ -20,6 +20,7 @@ import {
 import { runOcr } from "@/lib/api"
 import { useHotkeysConfig } from "@/hooks/use-manga-hotkeys"
 import { SpotCleanControls } from "@/components/text-block-card/spot-clean-controls"
+import { notifyError } from "@/lib/ui-feedback"
 
 export interface BlockCardHeaderProps {
   block: TextBlock
@@ -35,7 +36,7 @@ export interface BlockCardHeaderProps {
   onMoveDown: () => void
   canMoveUp: boolean
   canMoveDown: boolean
-  onSpotClean?: (method: "auto" | "lama" | "white", deleteAfter?: boolean) => Promise<void>
+  onSpotClean?: (method: "auto" | "lama" | "white") => Promise<void>
 }
 
 const CLASS_CONFIG: Record<number, { label: string; className: string; title: string }> = {
@@ -84,7 +85,7 @@ export function BlockCardHeader({
     if (!pageId || ocrLoading) return
     setOcrLoading(true)
     try {
-      const text = await runOcr(
+      const ocr = await runOcr(
         pageId,
         block.x,
         block.y,
@@ -94,15 +95,19 @@ export function BlockCardHeader({
         block.id,
         block.class_id ?? 0
       )
-      onChange({ japText: text, status: block.status === "translated" ? "translated" : "ocr-done" })
+      onChange({
+        japText: ocr.text,
+        originalFontSize: ocr.originalFontSize ?? block.originalFontSize,
+        status: block.status === "translated" ? "translated" : "ocr-done",
+      })
     } catch (e) {
       // Ошибка OCR не должна затирать существующий текст блока.
       console.error("Ошибка OCR блока:", e)
-      alert("OCR не удался: " + String(e))
+      notifyError("OCR не удался: " + String(e))
     } finally {
       setOcrLoading(false)
     }
-  }, [pageId, ocrLoading, block.id, block.x, block.y, block.width, block.height, block.rotation, block.class_id, block.status, onChange])
+  }, [pageId, ocrLoading, block.id, block.x, block.y, block.width, block.height, block.rotation, block.class_id, block.status, block.originalFontSize, onChange])
 
   const currentClassId = block.class_id ?? 0
   const classCfg = CLASS_CONFIG[currentClassId] || CLASS_CONFIG[0]

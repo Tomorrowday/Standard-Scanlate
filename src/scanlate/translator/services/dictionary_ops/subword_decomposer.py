@@ -1,7 +1,7 @@
 # services/dictionary_ops/subword_decomposer.py
 # Декомпозиция составных слов в стиле Rikaikun: продуктивные суффиксы и поиск подслов-префиксов
 
-from typing import List, Dict, Any, Tuple
+from typing import List, Any, Tuple
 from scanlate.translator.services.dictionary_ops.constants import (
     PRODUCTIVE_SUFFIXES_RU,
     SUFFIX_EXTRA_LEMMAS,

@@ -1,7 +1,6 @@
 // manga_ui/__tests__/api-helpers.test.ts
 import { describe, expect, it } from "vitest"
 
-import { pickBestOllamaModel } from "@/lib/api/ollama"
 import { toPageBlocksPayload } from "@/lib/api/pages"
 import type { TextBlock } from "@/lib/types"
 
@@ -84,28 +83,5 @@ describe("toPageBlocksPayload", () => {
     expect(payload.shape).toBe("rect")
     expect(payload.padding_mode).toBe("safe")
     expect(payload.min_hyphens).toBe(true)
-  })
-})
-
-describe("pickBestOllamaModel", () => {
-  it("возвращает qwen по умолчанию для пустого списка", () => {
-    expect(pickBestOllamaModel([])).toBe("qwen2.5:7b")
-  })
-
-  it("игнорирует embedding-модели", () => {
-    expect(
-      pickBestOllamaModel(["nomic-embed-text:latest", "bge-m3", "llama3.1:8b"])
-    ).toBe("llama3.1:8b")
-    expect(pickBestOllamaModel(["mxbai-embed-large", "qwen2.5:7b"])).toBe("qwen2.5:7b")
-  })
-
-  it("предпочитает чат-модели с известным именем и берёт первую подходящую", () => {
-    expect(pickBestOllamaModel(["phi3:mini", "mistral:7b", "qwen2.5:7b"])).toBe("mistral:7b")
-    expect(pickBestOllamaModel(["phi3:mini", "qwen2.5:7b"])).toBe("qwen2.5:7b")
-    expect(pickBestOllamaModel(["phi3:mini", "gemma:2b"])).toBe("gemma:2b")
-  })
-
-  it("иначе берёт первую доступную модель", () => {
-    expect(pickBestOllamaModel(["phi3:mini", "wizardlm:7b"])).toBe("phi3:mini")
   })
 })

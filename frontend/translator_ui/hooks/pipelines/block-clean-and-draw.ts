@@ -6,6 +6,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react"
 import type { PageItem, PageStatus, TextBlock, TitleSettings } from "@/lib/types"
 import { insertBlockInMangaOrder } from "@/lib/typeset"
 import { runSpotClean, runOcr } from "@/lib/api"
+import { notifyError } from "@/lib/ui-feedback"
 import type { DrawRect } from "../use-page-blocks"
 
 export interface BlockCleanAndDrawContext {
@@ -31,8 +32,7 @@ export interface BlockCleanAndDrawContext {
 export async function spotCleanBlockOp(
   ctx: BlockCleanAndDrawContext,
   block: TextBlock,
-  method: "auto" | "lama" | "white" = "auto",
-  deleteAfter = false
+  method: "auto" | "lama" | "white" = "auto"
 ): Promise<void> {
   const page = ctx.currentPageRef.current
   if (!page) return
@@ -55,30 +55,13 @@ export async function spotCleanBlockOp(
     )
     if (res.success) {
       ctx.onPageStatusUpdate(targetPageId, res.page_status || "cleaned", res.clean_path)
-      // Удаление блока и правки блоков — только у всё ещё открытой страницы.
-      if (deleteAfter && ctx.isCurrentPage(targetPageId)) {
-        ctx.markDirty()
-        ctx.setTextBlocks((prev) => {
-          const idx = prev.findIndex((b) => b.id === block.id)
-          const filtered = prev.filter((b) => b.id !== block.id)
-          const updated = filtered.map((b, i) => ({ ...b, orderIndex: i + 1 }))
-          ctx.textBlocksRef.current = updated
-          ctx.setSelectedId((cur) => {
-            if (cur !== block.id) return cur
-            if (updated.length === 0) return null
-            const nextIdx = Math.min(Math.max(0, idx), updated.length - 1)
-            return updated[nextIdx].id
-          })
-          return updated
-        })
-      }
     } else {
       if (ctx.isCurrentPage(targetPageId)) ctx.discardLastSnapshot()
-      alert("Ошибка точечного клина: " + (res.error || "Неизвестная ошибка"))
+      notifyError("Ошибка точечного клина: " + (res.error || "Неизвестная ошибка"))
     }
   } catch (e) {
     if (ctx.isCurrentPage(targetPageId)) ctx.discardLastSnapshot()
-    alert("Ошибка точечного клина: " + String(e))
+    notifyError("Ошибка точечного клина: " + String(e))
   }
 }
 
@@ -163,7 +146,7 @@ export async function addOrUpdateDrawnBlockOp(
     id,
     newBlock.class_id ?? 0
   )
-    .then((ocrText) => {
+    .then((ocr) => {
       // Если пользователь уже переключил страницу — игнорируем ответ
       if (ctx.currentPageRef.current?.id !== targetPageId) return
       // Проверяем, что блок не был удалён пользователем, пока шёл OCR
@@ -175,13 +158,17 @@ export async function addOrUpdateDrawnBlockOp(
       ctx.setTextBlocks((prev) => {
         const next = prev.map((b) => {
           if (b.id !== id) return b
+          const measured = ocr.originalFontSize ?? b.originalFontSize
           // Если пользователь уже сам вписал japText вручную — не затираем
-          if (b.japText && b.japText.trim().length > 0) return b
+          if (b.japText && b.japText.trim().length > 0) {
+            return measured !== b.originalFontSize ? { ...b, originalFontSize: measured } : b
+          }
           const nextStatus: TextBlock["status"] =
             b.status === "translated" ? "translated" : "ocr-done"
           return {
             ...b,
-            japText: ocrText,
+            japText: ocr.text,
+            originalFontSize: measured,
             status: nextStatus,
           }
         })

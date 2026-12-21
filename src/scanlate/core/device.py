@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,63 @@ def cuda_is_available(torch_module: Any = None) -> bool:
         return False
 
 
+def _arch_numbers(values: Any) -> list[int]:
+    result: list[int] = []
+    for value in values or []:
+        match = re.match(r"^(?:sm|compute)_(\d+)$", str(value).strip().lower())
+        if match:
+            result.append(int(match.group(1)))
+    return sorted(set(result))
+
+
+def cuda_architecture_supported(torch_module: Any = None, index: int | None = None) -> bool:
+    """Проверяет, что GPU поддерживается установленной сборкой PyTorch.
+
+    Колёса PyTorch cu128 собраны под sm_70+ (Volta/Turing/Ampere/Ada/Blackwell).
+    На Pascal/Maxwell CUDA-ядра отсутствуют: без этой проверки первое вычисление
+    падает с «no kernel image is available». В таком случае безопаснее CPU.
+    """
+    try:
+        torch = torch_module
+        if torch is None:
+            import torch  # type: ignore
+
+        if not (torch.cuda.is_available() and torch.cuda.device_count() > 0):
+            return False
+        gpu_index = cuda_device_index() if index is None else max(0, int(index))
+        if gpu_index >= torch.cuda.device_count():
+            gpu_index = 0
+        props = torch.cuda.get_device_properties(gpu_index)
+        cc = int(getattr(props, "major", 0)) * 10 + int(getattr(props, "minor", 0))
+        if cc <= 0:
+            return True
+        get_arch_list = getattr(torch.cuda, "get_arch_list", None)
+        archs = _arch_numbers(get_arch_list() if callable(get_arch_list) else [])
+        if not archs:
+            return True
+        if cc in archs:
+            return True
+        # PTX-совместимость для GPU новее самого свежего cubin в сборке.
+        return cc > max(archs)
+    except Exception:
+        return True
+
+
+def _gpu_description(torch: Any, index: int) -> str:
+    try:
+        props = torch.cuda.get_device_properties(index)
+        return f"{props.name} (compute {props.major}.{props.minor})"
+    except Exception:
+        return f"GPU #{index}"
+
+
+def _unsupported_cuda_message(torch: Any, index: int) -> str:
+    return (
+        f"{_gpu_description(torch, index)} не поддерживается установленной сборкой PyTorch "
+        "(нужны Volta/Turing/Ampere/Ada/Blackwell, sm_70+). Используется CPU."
+    )
+
+
 def get_device(torch_module: Any = None) -> Any:
     """Возвращает ``torch.device`` с учётом MANGA_DEVICE / MANGA_CUDA_DEVICE."""
     mode = device_mode()
@@ -68,6 +126,9 @@ def get_device(torch_module: Any = None) -> Any:
                 torch.cuda.device_count(),
             )
             index = 0
+        if not cuda_architecture_supported(torch, index):
+            logger.warning("%s", _unsupported_cuda_message(torch, index))
+            return torch.device("cpu")
         return torch.device(f"cuda:{index}")
 
     if mode == "cuda":
@@ -112,6 +173,8 @@ def system_info() -> dict[str, Any]:
         "gpu_vram_total_mb": None,
         "gpu_vram_free_mb": None,
         "gpu_compute_capability": None,
+        "cuda_supported": False,
+        "device_warning": None,
         "bfloat16_supported": False,
         "selected_device": "cpu",
         "error": None,
@@ -140,6 +203,9 @@ def system_info() -> dict[str, Any]:
                 info["bfloat16_supported"] = bool(torch.cuda.is_bf16_supported())
             except Exception:
                 pass
+            info["cuda_supported"] = cuda_architecture_supported(torch, index)
+            if not info["cuda_supported"]:
+                info["device_warning"] = _unsupported_cuda_message(torch, index)
         info["selected_device"] = str(get_device(torch))
     except Exception as exc:  # pragma: no cover - depends on environment
         info["error"] = f"Не удалось получить данные PyTorch: {exc}"
@@ -149,6 +215,7 @@ def system_info() -> dict[str, Any]:
 
 __all__ = [
     "clear_cuda_cache",
+    "cuda_architecture_supported",
     "cuda_device_index",
     "cuda_is_available",
     "device_mode",

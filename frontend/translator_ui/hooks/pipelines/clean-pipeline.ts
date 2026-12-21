@@ -3,6 +3,7 @@
 
 import { revertCleanPage, runCleanPage } from "@/lib/api"
 import type { PageStatus } from "@/lib/types"
+import { confirmAction, notifyError, notifyInfo } from "@/lib/ui-feedback"
 import type { PagePipelineContext } from "./types"
 
 export async function executeCleanPage(
@@ -23,7 +24,7 @@ export async function executeCleanPage(
   const currentPage = ctx.currentPage
   if (!currentPage) return
   if (textBlocks.length === 0) {
-    alert("Сначала добавьте или найдите баблы для очистки.")
+    notifyInfo("Сначала добавьте или найдите баблы для очистки.")
     return
   }
 
@@ -58,12 +59,12 @@ export async function executeCleanPage(
       }
     } else {
       if (isCurrentPage(targetPageId)) discardLastSnapshot()
-      alert("Ошибка клина: " + res.error)
+      notifyError("Ошибка клина: " + res.error)
     }
   } catch (e) {
     if (isCurrentPage(targetPageId)) discardLastSnapshot()
     console.error(e)
-    alert("Не удалось очистить страницу")
+    notifyError("Не удалось очистить страницу")
   } finally {
     setIsCleaning(false)
   }
@@ -79,7 +80,13 @@ export async function executeRevertClean(ctx: PagePipelineContext): Promise<void
   } = ctx
   const currentPage = ctx.currentPage
   if (!currentPage || !currentPage.clean_path) return
-  if (!confirm("Откатить клин этой страницы и вернуться к исходному скану?")) return
+  const ok = await confirmAction({
+    title: "Откатить клин?",
+    message: "Откатить клин этой страницы и вернуться к исходному скану?",
+    confirmLabel: "Откатить",
+    tone: "danger",
+  })
+  if (!ok) return
 
   const targetPageId = currentPage.id
 
@@ -94,10 +101,10 @@ export async function executeRevertClean(ctx: PagePipelineContext): Promise<void
       if (isCurrentPage(targetPageId)) setViewMode("original")
       onPageStatusUpdate(targetPageId, res.page_status, "")
     } else {
-      alert("Ошибка отката клина: " + (res.error || res.detail))
+      notifyError("Ошибка отката клина: " + (res.error || res.detail))
     }
   } catch (e) {
-    alert("Ошибка при откате клина: " + String(e))
+    notifyError("Ошибка при откате клина: " + String(e))
   } finally {
     setIsRevertingClean(false)
   }

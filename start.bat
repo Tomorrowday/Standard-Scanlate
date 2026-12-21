@@ -3,18 +3,40 @@ setlocal
 cd /d "%~dp0"
 set "PYTHONPATH=%CD%\src;%PYTHONPATH%"
 
+set "UV_EXE="
 where uv >nul 2>nul
-if errorlevel 1 (
-  echo [Error] uv not found. Install it: https://docs.astral.sh/uv/
+if not errorlevel 1 set "UV_EXE=uv"
+
+if not defined UV_EXE (
+  if exist "tools\uv\uv.exe" set "UV_EXE=%CD%\tools\uv\uv.exe"
+)
+
+if not defined UV_EXE (
+  echo [0/5] uv not found. Installing portable uv into tools\uv ...
+  call "scripts\ensure_uv.bat"
+  if errorlevel 1 (
+    echo [Error] Could not download uv automatically.
+    echo Check your internet connection or install uv manually: https://docs.astral.sh/uv/
+    pause
+    exit /b 1
+  )
+  if exist "tools\uv\uv.exe" set "UV_EXE=%CD%\tools\uv\uv.exe"
+)
+
+if not defined UV_EXE (
+  echo [Error] uv is not available. Install it: https://docs.astral.sh/uv/
   pause
   exit /b 1
 )
 
+rem Add local uv to PATH so the updater can also run uv sync.
+if exist "tools\uv\uv.exe" set "PATH=%CD%\tools\uv;%PATH%"
+
 echo [1/5] Syncing Python 3.11 environment...
 if exist ".venv\Scripts\python.exe" (
-  uv sync --locked --quiet
+  "%UV_EXE%" sync --locked --quiet
 ) else (
-  uv sync --locked
+  "%UV_EXE%" sync --locked
 )
 if errorlevel 1 goto :fail
 

@@ -112,7 +112,7 @@ export function DiscoveryPage() {
   const [genre, setGenre] = useState("");
   const [kind, setKind] = useState("");
   const [day, setDay] = useState("");
-  const [sort, setSort] = useState("");
+  const [sort, setSort] = useState("newest");
   const [query, setQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -245,7 +245,7 @@ export function DiscoveryPage() {
     setGenre("");
     setKind("");
     setDay("");
-    setSort("");
+    setSort("newest");
     setQuery("");
     setAppliedQuery("");
     setPage(1);
@@ -430,10 +430,9 @@ export function DiscoveryPage() {
               }}
               aria-label="Сортировка"
             >
-              <option value="">Сортировка: по умолчанию</option>
-              <option value="ranking">По рейтингу</option>
-              <option value="latest">По дате последней главы</option>
               <option value="newest">По дате старта</option>
+              <option value="latest">По дате последней главы</option>
+              <option value="ranking">По рейтингу</option>
             </select>
             <span className="toolbar-count">
               {feedData
@@ -487,7 +486,7 @@ export function DiscoveryPage() {
                       setGenre("");
                       setKind("");
                       setDay("");
-                      setSort("");
+                      setSort("newest");
                       setPage(1);
                     }}
                   >

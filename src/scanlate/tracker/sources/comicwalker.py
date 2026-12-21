@@ -19,7 +19,27 @@ from .http import make_client
 WORK_API = "https://comic-walker.com/api/contents/details/work"
 
 
+_SPECIAL_LABEL_RE = re.compile(
+    r"(宣伝|おまけ|オマケ|番外|特別|後日談|エクストラ|extra|special|спец|твиттер|twitter)",
+    re.I,
+)
+
+
 def episode_number(episode: dict[str, Any], label: str) -> float | None:
+    """Реальный номер главы из японской подписи.
+
+    ``internal.episodeNo`` на ComicWalker — сквозной порядковый номер записи
+    (для серий с частями вида «第27話-2» он расходится с настоящим номером),
+    поэтому он используется только как запасной вариант. Спецвыпуски и
+    экстры без номера в подписи не должны получать порядковый номер главы.
+    """
+    parsed_label = parse_chapter_number(label)
+    if parsed_label is not None:
+        return parsed_label
+    if episode.get("type") not in (None, "normal"):
+        return None
+    if label and _SPECIAL_LABEL_RE.search(label):
+        return None
     internal = episode.get("internal") or {}
     raw = internal.get("episodeNo")
     if isinstance(raw, (int, float)):
@@ -29,7 +49,7 @@ def episode_number(episode: dict[str, Any], label: str) -> float | None:
             return float(raw)
         except ValueError:
             pass
-    return parse_chapter_number(label)
+    return None
 
 
 class ComicWalkerAdapter:

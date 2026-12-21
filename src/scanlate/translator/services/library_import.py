@@ -22,7 +22,6 @@ from scanlate.translator.services.library_paths import (
     new_uid,
     read_json,
     readable_chapter_name,
-    refresh_chapter_sidecar_file,
     sanitize_name,
     unique_dir_name,
     write_json_atomic,

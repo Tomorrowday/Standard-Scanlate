@@ -2,15 +2,15 @@
 
 // manga_ui/components/text-block-card/spot-clean-controls.tsx
 /**
- * Контракт кнопок точечной очистки бабла (White, LaMa, с удалением рамки).
+ * Контракт кнопок точечной очистки бабла (White, LaMa).
  */
 
 import { useState } from "react"
-import { Eraser, Loader2 } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { useHotkeysConfig } from "@/hooks/use-manga-hotkeys"
 
 export interface SpotCleanControlsProps {
-  onSpotClean?: (method: "auto" | "lama" | "white", deleteAfter?: boolean) => Promise<void>
+  onSpotClean?: (method: "auto" | "lama" | "white") => Promise<void>
 }
 
 export function SpotCleanControls({ onSpotClean }: SpotCleanControlsProps) {
@@ -21,13 +21,12 @@ export function SpotCleanControls({ onSpotClean }: SpotCleanControlsProps) {
 
   const handleClean = async (
     e: React.MouseEvent,
-    method: "auto" | "lama" | "white",
-    deleteAfter = false
+    method: "auto" | "lama" | "white"
   ) => {
     e.stopPropagation()
     setLoading(true)
     try {
-      await onSpotClean(method, deleteAfter)
+      await onSpotClean(method)
     } finally {
       setLoading(false)
     }
@@ -38,7 +37,7 @@ export function SpotCleanControls({ onSpotClean }: SpotCleanControlsProps) {
       <button
         type="button"
         disabled={loading}
-        onClick={(e) => handleClean(e, "white", false)}
+        onClick={(e) => handleClean(e, "white")}
         className="h-6 rounded border border-slate-700 bg-slate-900 px-1.5 text-[10px] font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
         title={`Белый клин [${hotkeys.spotWhite.label}]`}
       >
@@ -49,33 +48,11 @@ export function SpotCleanControls({ onSpotClean }: SpotCleanControlsProps) {
       <button
         type="button"
         disabled={loading}
-        onClick={(e) => handleClean(e, "lama", false)}
+        onClick={(e) => handleClean(e, "lama")}
         className="h-6 rounded bg-purple-900/60 px-1.5 text-[10px] font-medium text-purple-200 hover:bg-purple-800 disabled:opacity-50 transition-colors whitespace-nowrap"
         title={`Стереть нейросетью LaMa [${hotkeys.spotLama.label}]`}
       >
         LaMa [{hotkeys.spotLama.label}]
-      </button>
-
-      <button
-        type="button"
-        disabled={loading}
-        onClick={(e) => handleClean(e, "white", true)}
-        className="flex items-center gap-0.5 h-6 rounded border border-slate-700 bg-slate-850 px-1.5 text-[10px] font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
-        title={`Белый клин и сразу удалить рамку [${hotkeys.spotWhiteDel.label}]`}
-      >
-        <Eraser className="h-2.5 w-2.5 text-slate-400" />
-        W&Del
-      </button>
-
-      <button
-        type="button"
-        disabled={loading}
-        onClick={(e) => handleClean(e, "lama", true)}
-        className="flex items-center gap-0.5 h-6 rounded border border-rose-800/60 bg-rose-950/40 px-1.5 text-[10px] font-medium text-rose-300 hover:bg-rose-900/60 disabled:opacity-50 transition-colors whitespace-nowrap"
-        title={`Стереть нейросетью LaMa и сразу удалить рамку [${hotkeys.spotLamaDel.label}]`}
-      >
-        <Eraser className="h-2.5 w-2.5 text-rose-400" />
-        L&Del
       </button>
     </div>
   )

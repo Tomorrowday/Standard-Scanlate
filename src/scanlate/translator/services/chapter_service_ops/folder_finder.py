@@ -23,23 +23,43 @@ def get_chapter_folder_path(chapter_id: int) -> Optional[str]:
     return folder
 
 
+def scripts_dir_for_chapter_folder(folder: str | Path) -> Path:
+    """Папка raw главы, куда складываются JSON-скрипты (контекст и диалоги)."""
+    base = Path(folder)
+    # Запасной путь из pages.file_path уже может указывать прямо на raw.
+    if base.name.casefold() == "raw":
+        return base
+    return base / "raw"
+
+
+def get_chapter_raw_folder_path(chapter_id: int) -> Optional[str]:
+    folder = get_chapter_folder_path(chapter_id)
+    if not folder:
+        return None
+    return str(scripts_dir_for_chapter_folder(folder))
+
+
 def find_latest_dialogue_json_in_folder(chapter_id: int) -> Optional[str]:
     """
-    Приоритетно ищет файл *_dialogues.json в папке главы.
+    Приоритетно ищет файл *_dialogues.json в папке raw главы.
     Если не найден, ищет любой .json, кроме файлов _context.json.
     """
     folder = get_chapter_folder_path(chapter_id)
     if not folder or not os.path.exists(folder):
         return None
 
+    raw_dir = scripts_dir_for_chapter_folder(folder)
+    if not raw_dir.is_dir():
+        return None
+
     # 1. Приоритетный поиск файлов с суффиксом _dialogues.json
-    dialogue_files = list(Path(folder).glob("*_dialogues.json"))
+    dialogue_files = list(raw_dir.glob("*_dialogues.json"))
     if dialogue_files:
         dialogue_files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
         return str(dialogue_files[0])
 
     # 2. Поиск любых других json-файлов за исключением _context.json
-    other_json = [f for f in Path(folder).glob("*.json") if not f.name.endswith("_context.json")]
+    other_json = [f for f in raw_dir.glob("*.json") if not f.name.endswith("_context.json")]
     if other_json:
         other_json.sort(key=lambda f: f.stat().st_mtime, reverse=True)
         return str(other_json[0])

@@ -20,7 +20,6 @@ from scanlate.models_catalog import (
     download_model,
     list_models,
     models_root,
-    required_missing,
 )
 from scanlate.updater.core import (
     check_for_update,

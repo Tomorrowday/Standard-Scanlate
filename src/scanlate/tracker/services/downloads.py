@@ -16,7 +16,6 @@ from ..downloaders import DownloadRequest, get_downloader
 from ..downloaders.base import ProgressCallback
 from ..errors import AppError, ConflictError, LockedContentError, NotFoundError
 from ..library import (
-    LibraryError,
     cleanup_tmp,
     effective_library_root,
     ensure_chapter_dir,
@@ -25,11 +24,9 @@ from ..library import (
     planned_chapter_dir,
     refresh_chapter_sidecar,
     resolve_library_root,
-    set_stage_state,
     stage_dir,
 )
 from ..models import Chapter, Job, Series, utcnow
-from ..settings import get_settings
 from ..sources import AdapterContext
 from .tracker import (
     list_directory_images,
@@ -137,7 +134,6 @@ def execute_download(
         if job.type != "download_chapter":
             raise AppError("Задача не является скачиванием главы")
         series, chapter = get_chapter_snapshot(session, job.chapter_id)
-        settings = get_settings(session, context.config)
         root = resolve_library_root(session, context.config)
         request = DownloadRequest(
             series_id=series.id,

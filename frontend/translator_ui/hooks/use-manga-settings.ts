@@ -35,16 +35,25 @@ export interface UseMangaSettingsReturn {
   setCurrentTitleId: (titleId: number | null) => void
   titleFontSize: number
   setTitleFontSize: React.Dispatch<React.SetStateAction<number>>
+  autoFontScaleWithBase: boolean
+  setAutoFontScaleWithBase: React.Dispatch<React.SetStateAction<boolean>>
   isApplyingChapterFont: boolean
   setIsApplyingChapterFont: React.Dispatch<React.SetStateAction<boolean>>
   handleTitleFontSizeChange: (newSize: number) => void
-  handleTitleSelected: (titleId: number, defaultFontSize?: number) => void
+  handleAutoFontScaleWithBaseChange: (enabled: boolean) => void
+  handleTitleSelected: (
+    titleId: number,
+    defaultFontSize?: number,
+    autoFontScaleWithBase?: boolean
+  ) => void
 }
 
 export function useMangaSettings(): UseMangaSettingsReturn {
   // Базовый размер шрифта для текущего тайтла
   const [currentTitleId, setCurrentTitleId] = useState<number | null>(null)
   const [titleFontSize, setTitleFontSize] = useState<number>(14)
+  // Переключатель «умножать Auto-кегль на базовый кегль тайтла».
+  const [autoFontScaleWithBase, setAutoFontScaleWithBase] = useState<boolean>(true)
   const [isApplyingChapterFont, setIsApplyingChapterFont] = useState(false)
 
   // Глобальные настройки приложения
@@ -96,12 +105,30 @@ export function useMangaSettings(): UseMangaSettingsReturn {
     }, 400)
   }, [currentTitleId])
 
-  const handleTitleSelected = useCallback((titleId: number, defaultFontSize?: number) => {
-    setCurrentTitleId(titleId)
-    if (defaultFontSize) {
-      setTitleFontSize(defaultFontSize)
-    }
-  }, [])
+  const handleAutoFontScaleWithBaseChange = useCallback(
+    (enabled: boolean) => {
+      setAutoFontScaleWithBase(enabled)
+      const titleId = currentTitleId
+      if (!titleId) return
+      updateTitleSettings(titleId, { auto_font_scale_with_base: enabled } as any).catch((err) => {
+        console.warn("Не удалось сохранить переключатель базового кегля:", err)
+      })
+    },
+    [currentTitleId]
+  )
+
+  const handleTitleSelected = useCallback(
+    (titleId: number, defaultFontSize?: number, autoFontScaleWithBase?: boolean) => {
+      setCurrentTitleId(titleId)
+      if (defaultFontSize) {
+        setTitleFontSize(defaultFontSize)
+      }
+      setAutoFontScaleWithBase(
+        autoFontScaleWithBase === undefined ? true : Boolean(autoFontScaleWithBase)
+      )
+    },
+    []
+  )
 
   return {
     globalSettings,
@@ -110,9 +137,12 @@ export function useMangaSettings(): UseMangaSettingsReturn {
     setCurrentTitleId,
     titleFontSize,
     setTitleFontSize,
+    autoFontScaleWithBase,
+    setAutoFontScaleWithBase,
     isApplyingChapterFont,
     setIsApplyingChapterFont,
     handleTitleFontSizeChange,
+    handleAutoFontScaleWithBaseChange,
     handleTitleSelected,
   }
 }

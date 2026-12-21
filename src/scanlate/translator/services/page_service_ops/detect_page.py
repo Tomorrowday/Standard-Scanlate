@@ -14,6 +14,7 @@ from scanlate.translator.services.cleaner import release_vram
 from scanlate.translator.services.detector import detect_and_filter_bubbles
 from scanlate.translator.services.detector_ops import estimate_text_angle_and_obb
 from scanlate.translator.services.ocr import ocr_image_region
+from scanlate.translator.services.original_font_size import estimate_original_font_size_base
 from scanlate.translator.services.page_service_ops.active_settings import get_active_global_settings
 
 
@@ -71,13 +72,11 @@ def detect_page_bubbles_service(
         )
         boxes: List[Dict[str, Any]] = [dict(b) for b in raw_boxes]
 
-        # BGR-копия страницы нужна только для авто-угла (один раз на страницу).
+        # BGR-копия страницы нужна для авто-угла и замера кегля оригинала
+        # (один раз на страницу).
         angle_enabled = any(angle_flags.values())
-        image_bgr = None
-        img_h = img_w = 0
-        if angle_enabled:
-            image_bgr = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
-            img_h, img_w = image_bgr.shape[:2]
+        image_bgr = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
+        img_h, img_w = image_bgr.shape[:2]
 
         # Сначала собираем все метаданные и выполняем OCR ВНЕ транзакции:
         # OCR страницы занимает 5–30 секунд, и открытый write-lock SQLite на это
@@ -134,6 +133,16 @@ def detect_page_bubbles_service(
                     rot = 0.0
             b["rotation"] = rot
 
+            # Размер оригинала по реальным штрихам текста (для Auto-кегля).
+            b["original_font_size"] = estimate_original_font_size_base(
+                image_bgr,
+                b,
+                class_id=cls_id,
+                brush_model=brush_model,
+                brush_threshold=brush_threshold,
+                brush_max_side=brush_max_side,
+            )
+
             other_boxes = [boxes[j] for j in range(len(boxes)) if j != idx]
             jap_text = ocr_image_region(
                 image,
@@ -151,7 +160,8 @@ def detect_page_bubbles_service(
 
             rows_to_insert.append((
                 block_id, page_id, cls_id, b["x"], b["y"], b["width"], b["height"], rot, jap_text, b["order_index"],
-                block_font, block_shape, default_pad, int(min_hyphens), int(default_stroke), b["status"]
+                block_font, block_shape, default_pad, int(min_hyphens), int(default_stroke), b["status"],
+                b["original_font_size"],
             ))
 
         # Быстрая запись (< 2 мс): удаление старых блоков и вставка новых.
@@ -162,9 +172,10 @@ def detect_page_bubbles_service(
                     """
                     INSERT OR REPLACE INTO text_blocks (
                         id, page_id, class_id, x, y, width, height, rotation, jap_text, order_index, 
-                        font_size, font_family, text_color, shape, padding_mode, min_hyphens, has_stroke, status
+                        font_size, font_family, text_color, shape, padding_mode, min_hyphens, has_stroke, status,
+                        original_font_size
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'black', ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'black', ?, ?, ?, ?, ?, ?)
                     """,
                     rows_to_insert,
                 )

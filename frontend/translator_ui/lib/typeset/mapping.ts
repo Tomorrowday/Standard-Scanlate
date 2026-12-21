@@ -67,6 +67,13 @@ export function mapDbBlockToTextBlock(dbBlock: any): TextBlock {
     dbBlock.font_size !== null && dbBlock.font_size !== undefined && !Number.isNaN(Number(dbBlock.font_size))
       ? Number(dbBlock.font_size)
       : undefined
+  const parsedOriginalFontSize =
+    dbBlock.original_font_size !== null &&
+    dbBlock.original_font_size !== undefined &&
+    Number.isFinite(Number(dbBlock.original_font_size)) &&
+    Number(dbBlock.original_font_size) > 0
+      ? Number(dbBlock.original_font_size)
+      : undefined
 
   return {
     id: String(dbBlock.id),
@@ -82,6 +89,7 @@ export function mapDbBlockToTextBlock(dbBlock: any): TextBlock {
     orderIndex: Number(dbBlock.order_index) || 0,
     status: dbBlock.status || (dbBlock.rus_text ? "translated" : dbBlock.jap_text ? "ocr-done" : "new"),
     fontSize: parsedFontSize,
+    originalFontSize: parsedOriginalFontSize,
     fontFamily: dbBlock.font_family || "v_CCFaceFront",
     isBold: Boolean(dbBlock.is_bold),
     isItalic: Boolean(dbBlock.is_italic),

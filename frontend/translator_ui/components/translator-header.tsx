@@ -8,7 +8,6 @@
 import type { PageItem } from "@/lib/types"
 import {
   BookText,
-  FolderOpen,
   Loader2,
   Check,
   Download,
@@ -20,6 +19,7 @@ import {
   Type,
   CheckCheck,
   BarChart3,
+  Zap,
   ZapOff,
 } from "lucide-react"
 import { useHotkeysConfig } from "@/hooks/use-manga-hotkeys"
@@ -32,6 +32,8 @@ export interface TranslatorHeaderProps {
   currentChapterId?: number | null
   titleFontSize: number
   onTitleFontSizeChange: (newSize: number) => void
+  autoFontScaleWithBase: boolean
+  onAutoFontScaleWithBaseChange: (enabled: boolean) => void
   onApplyFontSizeToChapter: () => void
   isApplyingChapterFont: boolean
   isSaving: boolean
@@ -40,7 +42,9 @@ export interface TranslatorHeaderProps {
   isUnloadingModels?: boolean
   unloadMessage?: string | null
   onUnloadModels?: () => void
-  onOpenFolder: () => void
+  isPreloadingModels?: boolean
+  preloadMessage?: string | null
+  onPreloadModels?: () => void
   onExportPage: () => void
   onSaveBlocks: () => void
   onPrevPage?: () => void
@@ -57,6 +61,8 @@ export function TranslatorHeader({
   currentChapterId,
   titleFontSize,
   onTitleFontSizeChange,
+  autoFontScaleWithBase,
+  onAutoFontScaleWithBaseChange,
   onApplyFontSizeToChapter,
   isApplyingChapterFont,
   isSaving,
@@ -65,7 +71,9 @@ export function TranslatorHeader({
   isUnloadingModels = false,
   unloadMessage = null,
   onUnloadModels,
-  onOpenFolder,
+  isPreloadingModels = false,
+  preloadMessage = null,
+  onPreloadModels,
   onExportPage,
   onSaveBlocks,
   onPrevPage,
@@ -128,6 +136,30 @@ export function TranslatorHeader({
         {/* Трекинг времени текущей главы: тик изолирован внутри виджета */}
         <ChapterTimerWidget chapterId={currentChapterId ?? null} />
 
+        {/* Кнопка прогрева нейросетей в VRAM и RAM */}
+        <button
+          type="button"
+          onClick={onPreloadModels}
+          disabled={isPreloadingModels}
+          className={[
+            "flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors",
+            preloadMessage
+              ? "border-emerald-500/60 bg-emerald-600/20 text-emerald-300"
+              : "border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white",
+            isPreloadingModels ? "opacity-60" : "",
+          ].join(" ")}
+          title="Загрузить YOLO, OCR, LaMa, U-Net и NLP-модели словаря в VRAM и RAM для прогрева перед работой"
+        >
+          {isPreloadingModels ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
+          ) : preloadMessage ? (
+            <Check className="h-3.5 w-3.5 text-emerald-400" />
+          ) : (
+            <Zap className="h-3.5 w-3.5 text-emerald-400" />
+          )}
+          {preloadMessage ?? "Загрузить в VRAM"}
+        </button>
+
         {/* Кнопка полной выгрузки нейросетей из VRAM и RAM */}
         <button
           type="button"
@@ -188,10 +220,29 @@ export function TranslatorHeader({
 
           <button
             type="button"
+            aria-pressed={autoFontScaleWithBase}
+            onClick={() => onAutoFontScaleWithBaseChange(!autoFontScaleWithBase)}
+            className={[
+              "rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors",
+              autoFontScaleWithBase
+                ? "border-indigo-500/60 bg-indigo-600/30 text-indigo-200"
+                : "border-slate-700 bg-slate-800 text-slate-400 hover:text-slate-200",
+            ].join(" ")}
+            title={
+              autoFontScaleWithBase
+                ? `Авто-кегль умножается на базовый кегль тайтла (${titleFontSize}px; 14px = 1:1 с оригиналом). Нажмите, чтобы Auto был строго по оригиналу.`
+                : "Авто-кегль всегда соответствует оригиналу. Нажмите, чтобы масштабировать его базовым кеглем тайтла (14px = 1:1)."
+            }
+          >
+            {autoFontScaleWithBase ? "× базовый" : "= оригинал"}
+          </button>
+
+          <button
+            type="button"
             disabled={!currentPage || isApplyingChapterFont}
             onClick={onApplyFontSizeToChapter}
             className="flex items-center gap-1 rounded bg-indigo-600/40 hover:bg-indigo-600 px-2 py-0.5 text-[11px] font-medium text-indigo-200 hover:text-white transition-all disabled:opacity-40"
-            title="Сбросить все баблы текущей главы в режим Auto по этому базовому кеглю"
+            title="Сбросить все баблы текущей главы в режим Auto (размер по оригиналу с учётом переключателя базового кегля)"
           >
             {isApplyingChapterFont ? (
               <Loader2 className="h-3 w-3 animate-spin text-white" />
@@ -222,15 +273,6 @@ export function TranslatorHeader({
 
         {currentPage && (
           <>
-            <button
-              onClick={onOpenFolder}
-              className="flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
-              title="Открыть готовую папку в Explorer"
-            >
-              <FolderOpen className="h-3.5 w-3.5 text-amber-400" />
-              Folder
-            </button>
-
             <button
               onClick={onExportPage}
               disabled={isExporting}

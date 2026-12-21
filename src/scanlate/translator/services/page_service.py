@@ -5,8 +5,6 @@
                     services.cleaner, services.detector, services.ocr, logger
 """
 
-from typing import List, Dict, Any, Tuple, Optional
-from scanlate.translator.schemas import TextBlockItem
 from scanlate.translator.services.page_service_ops import (
     clean_page_bubbles_service,
     detect_page_bubbles_service,

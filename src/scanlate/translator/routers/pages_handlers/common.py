@@ -2,7 +2,6 @@ import os
 import shutil
 import mimetypes
 import threading
-from pathlib import Path
 from typing import Optional, List
 from fastapi import HTTPException
 from fastapi.responses import Response, FileResponse

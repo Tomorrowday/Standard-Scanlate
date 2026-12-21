@@ -16,28 +16,43 @@ import {
   WrapText,
   Palette,
 } from "lucide-react"
-import { MANGA_FONTS } from "@/lib/hotkeys"
+import { useMangaFonts, withCurrentFontOption } from "@/lib/manga-fonts"
 import { useHotkeysConfig } from "@/hooks/use-manga-hotkeys"
+import { fontHotkeyActionId } from "@/lib/hotkeys"
+import {
+  MIN_BUBBLE_FONT_SIZE,
+  resolveBubbleBaseFontSize,
+} from "@/lib/typeset/layout/auto-font-size"
 
 export interface BubbleStyleControlsProps {
   block: TextBlock
   defaultFontSize?: number
+  autoFontScaleWithBase?: boolean
   onChange: (patch: Partial<TextBlock>) => void
 }
 
 export function BubbleStyleControls({
   block,
   defaultFontSize = 14,
+  autoFontScaleWithBase = true,
   onChange,
 }: BubbleStyleControlsProps) {
   const { hotkeys } = useHotkeysConfig()
+  const mangaFonts = useMangaFonts()
+  const fontOptions = withCurrentFontOption(mangaFonts, block.fontFamily || "v_CCFaceFront")
 
   const isEllipse = block.shape === "ellipse"
   const isFit = block.paddingMode === "fit"
   const isMinHyphens = block.minHyphens !== false
   const isWhiteText = block.textColor === "white"
   const isManual = block.fontSize !== undefined
-  const currentEffectiveSize = block.fontSize ?? defaultFontSize
+  // В Auto шаг +/- и фиксация идут от реального авто-размера, а не от
+  // базового кегля тайтла.
+  const currentEffectiveSize = resolveBubbleBaseFontSize(
+    block,
+    defaultFontSize,
+    autoFontScaleWithBase
+  )
 
   return (
     <div
@@ -52,11 +67,12 @@ export function BubbleStyleControls({
           onChange={(e) => onChange({ fontFamily: e.target.value })}
           className="w-full rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-200 outline-none focus:border-indigo-500"
         >
-          {MANGA_FONTS.map((f) => {
-            const fontHotkeyLabel = hotkeys[`font${f.index}` as keyof typeof hotkeys]?.label || String(f.index)
+          {fontOptions.map((f) => {
+            const binding = hotkeys[fontHotkeyActionId(f.id)]
+            const hotkeyPrefix = binding?.code ? `[${binding.label}] ` : ""
             return (
               <option key={f.id} value={f.id}>
-                [{fontHotkeyLabel}] {f.label}
+                {hotkeyPrefix}{f.label}
               </option>
             )
           })}
@@ -68,7 +84,9 @@ export function BubbleStyleControls({
         <div className="flex items-center gap-1 text-slate-400">
           <button
             type="button"
-            onClick={() => onChange({ fontSize: Math.max(8, currentEffectiveSize - 1) })}
+            onClick={() =>
+              onChange({ fontSize: Math.max(MIN_BUBBLE_FONT_SIZE, currentEffectiveSize - 1) })
+            }
             className="h-6 w-6 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white transition-colors font-mono font-bold"
             title={`Уменьшить шрифт [${hotkeys.fontSizeDown.label}]`}
           >
@@ -86,16 +104,20 @@ export function BubbleStyleControls({
             ].join(" ")}
             title={
               !isManual
-                ? `Авто-размер (базовый кегль тайтла: ${defaultFontSize}px). Нажмите, чтобы зафиксировать.`
+                ? `Авто-кегль по оригиналу: ${currentEffectiveSize}px` +
+                  (block.originalFontSize
+                    ? ` (измерено ~${Math.round(block.originalFontSize)}px).`
+                    : ` (замер оригинала ещё не выполнен).`) +
+                  " Нажмите, чтобы зафиксировать."
                 : `Кегль зафиксирован: ${block.fontSize}px. Нажмите, чтобы сбросить в Auto.`
             }
           >
-            {!isManual ? `Auto (${currentEffectiveSize}px)` : `${block.fontSize}px (Фикс)`}
+            {!isManual ? `Auto ${currentEffectiveSize}px` : `${block.fontSize}px (Фикс)`}
           </button>
 
           <button
             type="button"
-            onClick={() => onChange({ fontSize: Math.min(48, currentEffectiveSize + 1) })}
+            onClick={() => onChange({ fontSize: currentEffectiveSize + 1 })}
             className="h-6 w-6 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white transition-colors font-mono font-bold"
             title={`Увеличить шрифт [${hotkeys.fontSizeUp.label}]`}
           >

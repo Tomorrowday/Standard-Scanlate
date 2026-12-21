@@ -10,7 +10,7 @@ def get_page_details(page_id: int, cleanup_backups: bool = True):
         cursor.execute(
             """
             SELECT p.id, p.chapter_id, p.page_number, p.file_path, p.clean_path, p.status,
-                   c.title_id, t.default_font_size
+                   c.title_id, t.default_font_size, t.auto_font_scale_with_base
             FROM pages p
             JOIN translator_chapters c ON c.id = p.chapter_id
             JOIN translator_titles t ON t.id = c.title_id

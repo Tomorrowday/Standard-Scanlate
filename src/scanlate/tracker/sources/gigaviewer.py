@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -74,7 +73,6 @@ def _extract_series_info(
     series = readable.get("series") if isinstance(readable.get("series"), dict) else {}
     series_id = str(series.get("id") or gtm.get("series_id") or "")
     if not series_id:
-        match = os.path.basename(urlsplit(source_url).path)
         # На странице тайтла в GigaViewer обычно нет episode-json, но иногда
         # aggregate id указан в разметке.
         el = soup.find(attrs={"data-aggregate-id": True})

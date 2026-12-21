@@ -37,6 +37,8 @@ EXCLUDED_DIRS = {
     "data",
     "models",
     "weights",
+    "fonts",
+    "tools",
     "logs",
     "projects",
     "output",
@@ -44,6 +46,7 @@ EXCLUDED_DIRS = {
     "Ultralytics",
     "test_data",
     "repomix",
+    "tests",
     "dist",
     "release",
     "build",
@@ -55,7 +58,30 @@ EXCLUDED_FILES = {
     "Thumbs.db",
     ".DS_Store",
 }
-EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".pyd", ".tmp", ".log", ".db", ".sqlite", ".sqlite3", ".bundle"}
+EXCLUDED_RELATIVE_FILES = {
+    "docs/RELEASING.md",
+    "docs/todo.txt",
+    "frontend/translator_ui/tsconfig.tsbuildinfo",
+    "frontend/translator_ui/pnpm-lock.yaml",
+    "frontend/translator_ui/pnpm-workspace.yaml",
+}
+# В release-архиве из scripts/ нужны только файлы, которые запускает start.bat.
+RELEASE_SCRIPTS = {
+    "scripts/ensure_uv.bat",
+    "scripts/run_scanlate.bat",
+}
+EXCLUDED_SUFFIXES = {
+    ".pyc",
+    ".pyo",
+    ".pyd",
+    ".tmp",
+    ".log",
+    ".db",
+    ".sqlite",
+    ".sqlite3",
+    ".bundle",
+    ".tsbuildinfo",
+}
 # Собранные фронтенды лежат в игнорируемых git папках, но нужны пользователям
 # release-архива (чтобы им не требовался Node.js).
 INCLUDED_BUILD_DIRS = {
@@ -93,6 +119,10 @@ def collect_files(root: Path) -> list[Path]:
         if excluded:
             continue
         if path.name in EXCLUDED_FILES or path.name.startswith(".env.") and path.name != ".env.example":
+            continue
+        if relative in EXCLUDED_RELATIVE_FILES:
+            continue
+        if relative.startswith("scripts/") and relative not in RELEASE_SCRIPTS:
             continue
         if path.suffix.lower() in EXCLUDED_SUFFIXES:
             continue

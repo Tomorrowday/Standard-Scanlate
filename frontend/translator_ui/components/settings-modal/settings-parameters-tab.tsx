@@ -1,12 +1,11 @@
 // manga_ui/components/settings-modal/settings-parameters-tab.tsx
 // Вкладка «Параметры и Модели»: модели детектора и клинера, Confidence,
-// стандартные шрифты по типам баблов и статус локального сервера Ollama
+// стандартные шрифты по типам баблов
 
 "use client"
 
 import { Scan, Sparkles, ScanText, Brush } from "lucide-react"
-import { MANGA_FONTS } from "@/lib/hotkeys"
-import { OllamaStatusCard, type OllamaStatus } from "@/components/settings-modal/ollama-status-card"
+import { useMangaFonts, withCurrentFontOption } from "@/lib/manga-fonts"
 import {
   DictionaryStatusCard,
   type DictNlpMode,
@@ -41,9 +40,6 @@ export interface SettingsParametersTabProps {
   onFontSfxChange: (value: string) => void
   dictNlpMode: DictNlpMode
   onDictNlpModeChange: (value: DictNlpMode) => void
-  ollamaStatus: OllamaStatus
-  ollamaModels: string[]
-  onRefreshOllama: () => void
 }
 
 export function SettingsParametersTab({
@@ -75,10 +71,11 @@ export function SettingsParametersTab({
   onFontSfxChange,
   dictNlpMode,
   onDictNlpModeChange,
-  ollamaStatus,
-  ollamaModels,
-  onRefreshOllama,
 }: SettingsParametersTabProps) {
+  const mangaFonts = useMangaFonts()
+  const fontsBubble = withCurrentFontOption(mangaFonts, fontBubble)
+  const fontsThought = withCurrentFontOption(mangaFonts, fontThought)
+  const fontsSfx = withCurrentFontOption(mangaFonts, fontSfx)
   return (
     <div className="space-y-4">
 
@@ -271,9 +268,21 @@ export function SettingsParametersTab({
 
       {/* Стандартные шрифты по типам */}
       <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-3">
-        <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-          Стандартный шрифт по типу бабла
-        </label>
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Стандартный шрифт по типу бабла
+          </label>
+          <p className="mt-1 text-[11px] text-slate-500">
+            Шрифты берутся из папки <span className="font-mono text-slate-400">fonts/</span> в корне проекта.
+            Положите туда свои .ttf/.otf/.woff/.woff2 и обновите страницу — они появятся в списках.
+          </p>
+          {mangaFonts.every((font) => font.id === "__system__") ? (
+            <p className="mt-1 text-[11px] text-amber-400">
+              Файлы шрифтов не найдены — используется системный шрифт. В релиз шрифты не входят:
+              добавьте свои файлы в папку fonts/ и перезагрузите страницу.
+            </p>
+          ) : null}
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
@@ -285,7 +294,7 @@ export function SettingsParametersTab({
               onChange={(e) => onFontBubbleChange(e.target.value)}
               className="w-full rounded border border-slate-800 bg-slate-900 px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500"
             >
-              {MANGA_FONTS.map((f) => (
+              {fontsBubble.map((f) => (
                 <option key={f.id} value={f.id}>{f.label}</option>
               ))}
             </select>
@@ -300,7 +309,7 @@ export function SettingsParametersTab({
               onChange={(e) => onFontThoughtChange(e.target.value)}
               className="w-full rounded border border-slate-800 bg-slate-900 px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500"
             >
-              {MANGA_FONTS.map((f) => (
+              {fontsThought.map((f) => (
                 <option key={f.id} value={f.id}>{f.label}</option>
               ))}
             </select>
@@ -315,7 +324,7 @@ export function SettingsParametersTab({
               onChange={(e) => onFontSfxChange(e.target.value)}
               className="w-full rounded border border-slate-800 bg-slate-900 px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500"
             >
-              {MANGA_FONTS.map((f) => (
+              {fontsSfx.map((f) => (
                 <option key={f.id} value={f.id}>{f.label}</option>
               ))}
             </select>
@@ -327,13 +336,6 @@ export function SettingsParametersTab({
       <DictionaryStatusCard
         dictNlpMode={dictNlpMode}
         onDictNlpModeChange={onDictNlpModeChange}
-      />
-
-      {/* Статус Ollama */}
-      <OllamaStatusCard
-        status={ollamaStatus}
-        models={ollamaModels}
-        onRefresh={onRefreshOllama}
       />
 
     </div>

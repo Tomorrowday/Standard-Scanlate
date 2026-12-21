@@ -22,11 +22,9 @@ from .frontend_build import rebuild_frontends
 from .library import (
     LibraryError,
     chapter_dir_existing,
-    chapter_source_pages,
     clean_project_id_for_uid,
     cleanup_tmp,
     consolidate_all_source_dirs,
-    ensure_translation_for_chapter,
     ensure_within_root,
     resolve_library_root,
     scan_library,
@@ -56,6 +54,7 @@ from .schemas import (
 )
 from .services.downloads import attach_raw_folder
 from .services.jobs import (
+    delete_failed_job,
     enqueue_check,
     enqueue_check_all,
     enqueue_download,
@@ -68,9 +67,9 @@ from .services.tracker import (
     create_series,
     delete_chapter,
     delete_series,
+    dismiss_check_error,
     get_chapter,
     get_series,
-    list_series,
     preview_import,
     serialize_chapter,
     serialize_job,
@@ -508,6 +507,12 @@ def create_app(config: Config | None = None, *, start_worker: bool = True, migra
             delete_series(session, series_id)
             return {"ok": True}
 
+    @application.delete("/api/series/{series_id}/check-error")
+    def api_dismiss_check_error(series_id: int, request: Request):
+        with request.app.state.db.session() as session:
+            dismiss_check_error(session, series_id)
+            return {"ok": True}
+
     @application.post("/api/series/{series_id}/check")
     def api_check_series(series_id: int, request: Request):
         with request.app.state.db.session() as session:
@@ -633,6 +638,12 @@ def create_app(config: Config | None = None, *, start_worker: bool = True, migra
             job = retry_job(session, job_id)
             session.flush()
             return _job_payloads(session, [job])[0]
+
+    @application.delete("/api/jobs/{job_id}")
+    def api_delete_failed_job(job_id: int, request: Request):
+        with request.app.state.db.session() as session:
+            delete_failed_job(session, job_id)
+            return {"ok": True}
 
     # ------------------------------------------------------------------ #
     # Импорт

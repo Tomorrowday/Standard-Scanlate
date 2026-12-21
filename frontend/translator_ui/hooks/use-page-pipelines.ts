@@ -1,6 +1,6 @@
 // manga_ui/hooks/use-page-pipelines.ts
 /**
- * Хук конвейеров обработки страницы (AutoDetect, Clean, Translate, Export, FullAuto).
+ * Хук конвейеров обработки страницы (AutoDetect, Clean, Export, FullAuto).
  * Оркестратор пайплайнов: стейты загрузки и делегирование в hooks/pipelines/*
  */
 
@@ -9,7 +9,6 @@ import type { PageItem, PageStatus, TextBlock, TitleSettings } from "@/lib/types
 import type { PagePipelineContext } from "./pipelines/types"
 import { executeAutoDetect, executeOcrAllBlocks } from "./pipelines/detect-ocr-pipeline"
 import { executeCleanPage, executeRevertClean } from "./pipelines/clean-pipeline"
-import { executeTranslateAll } from "./pipelines/translate-pipeline"
 import { executeExportPage, executeFullAuto } from "./pipelines/export-fullauto-pipeline"
 
 export interface UsePagePipelinesProps {
@@ -41,7 +40,6 @@ export interface UsePagePipelinesReturn {
   isDetecting: boolean
   setIsDetecting: (value: boolean) => void
   isOcrRunning: boolean
-  isBatchTranslating: boolean
   isCleaning: boolean
   isRevertingClean: boolean
   isFullAuto: boolean
@@ -49,7 +47,6 @@ export interface UsePagePipelinesReturn {
   isExportSuccess: boolean
   handleAutoDetect: () => Promise<void>
   handleOcrAllBlocks: () => Promise<void>
-  handleTranslateAll: () => Promise<void>
   handleCleanPage: (mode?: "auto" | "lama" | "white") => Promise<void>
   handleRevertClean: () => Promise<void>
   handleExportPage: () => Promise<void>
@@ -59,7 +56,6 @@ export interface UsePagePipelinesReturn {
 export function usePagePipelines(props: UsePagePipelinesProps): UsePagePipelinesReturn {
   const [isDetecting, setIsDetecting] = useState(false)
   const [isOcrRunning, setIsOcrRunning] = useState(false)
-  const [isBatchTranslating, setIsBatchTranslating] = useState(false)
   const [isCleaning, setIsCleaning] = useState(false)
   const [isRevertingClean, setIsRevertingClean] = useState(false)
   const [isFullAuto, setIsFullAuto] = useState(false)
@@ -70,7 +66,6 @@ export function usePagePipelines(props: UsePagePipelinesProps): UsePagePipelines
     ...props,
     setIsDetecting,
     setIsOcrRunning,
-    setIsBatchTranslating,
     setIsCleaning,
     setIsRevertingClean,
     setIsFullAuto,
@@ -80,7 +75,6 @@ export function usePagePipelines(props: UsePagePipelinesProps): UsePagePipelines
 
   const handleAutoDetect = () => executeAutoDetect(ctx)
   const handleOcrAllBlocks = () => executeOcrAllBlocks(ctx)
-  const handleTranslateAll = () => executeTranslateAll(ctx)
   const handleCleanPage = (mode: "auto" | "lama" | "white" = "auto") => executeCleanPage(ctx, mode)
   const handleRevertClean = () => executeRevertClean(ctx)
   const handleExportPage = () => executeExportPage(ctx)
@@ -90,7 +84,6 @@ export function usePagePipelines(props: UsePagePipelinesProps): UsePagePipelines
     isDetecting,
     setIsDetecting,
     isOcrRunning,
-    isBatchTranslating,
     isCleaning,
     isRevertingClean,
     isFullAuto,
@@ -98,7 +91,6 @@ export function usePagePipelines(props: UsePagePipelinesProps): UsePagePipelines
     isExportSuccess,
     handleAutoDetect,
     handleOcrAllBlocks,
-    handleTranslateAll,
     handleCleanPage,
     handleRevertClean,
     handleExportPage,
