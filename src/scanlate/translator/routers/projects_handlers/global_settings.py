@@ -1,6 +1,12 @@
 from scanlate.translator.database import db_session, get_db
 from scanlate.translator.schemas import UpdateTitleSettingsRequest
-from scanlate.translator.config import get_available_detectors, get_available_cleaners, get_available_ocr_models, get_available_brush_models
+from scanlate.translator.config import (
+    DEFAULT_OCR_MODEL,
+    get_available_detectors,
+    get_available_cleaners,
+    get_available_ocr_models,
+    get_available_brush_models,
+)
 from scanlate.translator.logger import logger
 from scanlate.translator.services.page_service_ops.active_settings import invalidate_global_settings_cache
 from scanlate.translator.services.page_service_ops.free_text_reshape import clamp_free_text_aspect_ratio
@@ -15,7 +21,7 @@ def get_global_settings_endpoint():
 
     settings = dict(row) if row else {
         "detector_model": "v3.3.pt",
-        "ocr_model": "manga-ocr-base",
+        "ocr_model": DEFAULT_OCR_MODEL,
         "clean_model": "anime-manga-big-lama.pt",
         "detect_conf": 0.25,
         "auto_oval_bubble": 1,
@@ -51,7 +57,7 @@ def get_global_settings_endpoint():
     settings["lama_downscale"] = bool(settings.get("lama_downscale", 0))
     settings["show_sfx"] = bool(row["show_sfx"]) if (row and "show_sfx" in row.keys()) else False
     settings["dict_nlp_mode"] = (row["dict_nlp_mode"] if (row and "dict_nlp_mode" in row.keys() and row["dict_nlp_mode"]) else "auto")
-    settings["ocr_model"] = (row["ocr_model"] if (row and "ocr_model" in row.keys() and row["ocr_model"]) else "manga-ocr-base")
+    settings["ocr_model"] = (row["ocr_model"] if (row and "ocr_model" in row.keys() and row["ocr_model"]) else DEFAULT_OCR_MODEL)
     settings["export_format"] = (
         row["export_format"]
         if (row and "export_format" in row.keys() and row["export_format"] in ("png", "webp", "avif"))
@@ -63,7 +69,12 @@ def get_global_settings_endpoint():
     if detector_current not in available_detectors and available_detectors:
         # Сохранённая модель могла быть удалена/не скачана — не ломаем настройки.
         settings["detector_model"] = next(iter(available_detectors))
-    settings["available_ocr_models"] = get_available_ocr_models()
+    available_ocr = get_available_ocr_models()
+    settings["available_ocr_models"] = available_ocr
+    if settings.get("ocr_model") not in available_ocr and available_ocr:
+        settings["ocr_model"] = (
+            DEFAULT_OCR_MODEL if DEFAULT_OCR_MODEL in available_ocr else next(iter(available_ocr))
+        )
     settings["available_cleaners"] = get_available_cleaners()
 
     available_brush = get_available_brush_models()
@@ -114,7 +125,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
         cleaner_req = "anime-manga-big-lama.pt"
 
     detector = detector_req if detector_req is not None else (current.get("detector_model") or "v3.3.pt")
-    ocr_model_val = ocr_req if ocr_req is not None else (current.get("ocr_model") or "manga-ocr-base")
+    ocr_model_val = ocr_req if ocr_req is not None else (current.get("ocr_model") or DEFAULT_OCR_MODEL)
     cleaner = cleaner_req if cleaner_req is not None else (current.get("clean_model") or "anime-manga-big-lama.pt")
     if cleaner == "simple_lama":
         cleaner = "anime-manga-big-lama.pt"

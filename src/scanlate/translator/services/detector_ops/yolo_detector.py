@@ -35,7 +35,7 @@ def _iou(a: List[float], b: List[float]) -> float:
 
 def detect_and_filter_bubbles(
     image: Image.Image,
-    model_name: str = "v3.3.pt",
+    model_name: str = "",
     conf_threshold: float = 0.25,
     detect_sfx: bool = False
 ) -> List[Dict[str, Any]]:

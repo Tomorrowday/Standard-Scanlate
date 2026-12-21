@@ -8,6 +8,7 @@ import type { TextBlock } from "@/lib/types"
 import type { ReflowOptions } from "@/lib/typeset"
 import type { BubbleReflowedState } from "./use-bubble-screen-layout"
 import { useBubbleInlineEditor } from "./use-bubble-inline-editor"
+import { fontFamilyCssStack } from "@/lib/font-registry"
 
 export interface BubbleInlineEditorProps {
   box: TextBlock
@@ -123,7 +124,7 @@ export function BubbleInlineEditor({
             .filter(Boolean)
             .join(" ")}
           style={{
-            fontFamily: `'${currentFont}', sans-serif`,
+            fontFamily: fontFamilyCssStack(currentFont),
             fontSize: `${Math.max(11, finalScreenFontSize)}px`,
             lineHeight: `${Math.max(13, finalScreenLineHeight)}px`,
           }}

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api";
 import { Icon } from "../components/Icon";
-import { ImportModal } from "../components/ImportModal";
 import { SeriesFormModal } from "../components/SeriesFormModal";
 import { EmptyState, ErrorBanner, LoadingBlock, PlatformBadge, SegmentedStat, useToast } from "../components/ui";
 import {
@@ -14,7 +13,7 @@ import {
   relativeTime,
   truncate,
 } from "../format";
-import type { ImportResult, SeriesDetail, SeriesSummary } from "../types";
+import type { SeriesDetail, SeriesSummary } from "../types";
 
 function SeriesCover({ series, size = "md" }: { series: Pick<SeriesSummary, "cover_url" | "title_ru" | "title_original">; size?: "md" | "lg" }) {
   const [failed, setFailed] = useState(false);
@@ -50,7 +49,6 @@ export function SeriesListPage() {
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState("all");
   const [sort, setSort] = useState<"default" | "updated" | "chapters" | "activity">("default");
-  const [importOpen, setImportOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [checking, setChecking] = useState<Record<number, boolean>>({});
 
@@ -128,11 +126,6 @@ export function SeriesListPage() {
     navigate(`/series/${saved.id}`);
   };
 
-  const onImported = (result: ImportResult) => {
-    void result;
-    void load();
-  };
-
   if (loading && series.length === 0) {
     return (
       <div className="page">
@@ -150,10 +143,6 @@ export function SeriesListPage() {
           <p>Карточки онгоингов: прогресс по трём статусам, следующая глава и состояние мониторинга.</p>
         </div>
         <div className="head-actions">
-          <button type="button" className="btn" onClick={() => setImportOpen(true)}>
-            <Icon name="import" size={16} />
-            Импорт «Онгоинги.txt»
-          </button>
           <button
             type="button"
             className="btn btn-primary"
@@ -214,18 +203,12 @@ export function SeriesListPage() {
           <EmptyState
             icon="books"
             title="В трекере пока ни одного тайтла"
-            text="Импортируйте активный список из «Онгоинги.txt» или добавьте тайтл вручную по ссылке на официальный источник."
+            text="Добавьте тайтл вручную по ссылке на официальный источник."
             action={
-              <div className="inline-actions">
-                <button type="button" className="btn btn-primary" onClick={() => setImportOpen(true)}>
-                  <Icon name="import" size={16} />
-                  Импортировать «Онгоинги.txt»
-                </button>
-                <button type="button" className="btn" onClick={() => setFormOpen(true)}>
-                  <Icon name="plus" size={16} />
-                  Добавить вручную
-                </button>
-              </div>
+              <button type="button" className="btn btn-primary" onClick={() => setFormOpen(true)}>
+                <Icon name="plus" size={16} />
+                Добавить тайтл
+              </button>
             }
           />
         </div>
@@ -396,7 +379,6 @@ export function SeriesListPage() {
         </div>
       )}
 
-      <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onImported={onImported} />
       <SeriesFormModal
         open={formOpen}
         initial={null}

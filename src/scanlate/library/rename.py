@@ -84,7 +84,7 @@ def rename_series_folder(
     if not series_root.is_dir():
         return {"renamed": False, "reason": "series_root_missing"}
     index = scan_library(root_path)
-    old_dir = _resolve_series_dir(root_path, index, series, create=False)
+    old_dir = _resolve_series_dir(root_path, index, series, create=False, session=session)
     existing = old_dir.is_dir()
     proposed = sanitize_name(new_name)
     if not proposed or proposed == "Без названия":

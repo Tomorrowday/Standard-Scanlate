@@ -47,6 +47,12 @@ def get_settings(session: Session, config: Config) -> dict[str, Any]:
     for row in session.query(AppSetting).all():
         if row.key in values:
             values[row.key] = _decode(row.key, row.value)
+    try:
+        from scanlate.library.core import resolve_library_root
+
+        values["library_root"] = str(resolve_library_root(session, config))
+    except Exception:
+        pass
     return values
 
 
@@ -62,6 +68,13 @@ def update_settings(session: Session, config: Config, patch: dict[str, Any]) -> 
             text = str(value).strip()
             if not text:
                 continue
+            if key == "library_root":
+                from pathlib import Path
+
+                path = Path(text).expanduser()
+                if not path.is_absolute():
+                    path = Path(config.base_dir) / path
+                text = str(path.resolve(strict=False))
             value = text
         row = session.get(AppSetting, key)
         encoded = ("true" if value else "false") if isinstance(value, bool) else str(value)

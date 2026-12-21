@@ -17,6 +17,7 @@ from scanlate.core.device import system_info as device_system_info
 from scanlate.models_catalog import (
     SPECS_BY_ID,
     custom_ocr_folders,
+    delete_model,
     download_model,
     list_models,
     models_root,
@@ -83,7 +84,13 @@ def system_info(request: Request):
     base = Path(config.base_dir)
     model_root = models_root(base)
     data_dir = Path(config.data_dir)
-    library_root = Path(config.library_root)
+    try:
+        from scanlate.library import resolve_library_root
+
+        with request.app.state.db.session() as session:
+            library_root = resolve_library_root(session, config)
+    except Exception:
+        library_root = Path(config.library_root)
     cpu_name = platform.processor() or platform.machine()
     try:
         cpu_name = cpu_name.strip()
@@ -147,6 +154,24 @@ def system_download_model(model_id: str, request: Request):
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Не удалось скачать модель: {exc}") from exc
     return {"ok": result.get("installed", False), "model": result}
+
+
+@router.delete("/models/{model_id}")
+def system_delete_model(model_id: str, request: Request):
+    _spec_or_404(model_id)
+    config = _config(request)
+    try:
+        result = delete_model(model_id, config.base_dir)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Не удалось удалить модель: {exc}") from exc
+    return {"ok": True, **result}
+
+
+@router.post("/models/{model_id}/delete")
+def system_delete_model_post(model_id: str, request: Request):
+    return system_delete_model(model_id, request)
 
 
 @router.post("/models/{model_id}/open-folder")

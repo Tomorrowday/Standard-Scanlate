@@ -124,7 +124,7 @@ def perform_ocr(req: OcrRequest):
 
         image = _get_cached_page_image(req.page_id, str(row["file_path"]))
         cfg = get_active_global_settings()
-        ocr_model = cfg.get("ocr_model") or "manga-ocr-base"
+        ocr_model = cfg.get("ocr_model") or "hayai-ocr-v2.7-supernova"
 
         # Кегль оригинала: для уже измеренного блока берём из БД, для нового
         # (нарисованного вручную) или ещё не измеренного — считаем по скану.

@@ -6,6 +6,7 @@
 
 import type { TextBlock } from "../types"
 import { layoutBubbleTextLines, resolveBubbleMasterFontSize } from "./layout"
+import { resolveEffectiveFontFamily } from "../font-registry"
 
 export interface CropRect {
   x: number
@@ -143,7 +144,7 @@ export async function bakePageBlob(
       box.height,
       autoFontScaleWithBase
     )
-    const fontName = box.fontFamily || "v_CCFaceFront"
+    const fontName = resolveEffectiveFontFamily(box.fontFamily || "v_CCFaceFront")
 
     const { lines, actualFontSize, lineHeight } = layoutBubbleTextLines(
       ctx,

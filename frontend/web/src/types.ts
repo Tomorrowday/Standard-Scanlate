@@ -158,6 +158,7 @@ export interface DashboardData {
 }
 
 export interface Settings {
+  library_root: string;
   raw_dir: string;
   browser_profile_dir: string;
   check_interval_minutes: number;

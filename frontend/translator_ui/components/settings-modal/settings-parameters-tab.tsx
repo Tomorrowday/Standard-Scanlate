@@ -113,7 +113,7 @@ export function SettingsParametersTab({
               Модель распознавания OCR (models/ocr)
             </label>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              Нейросеть для чтения текста в баблах (MangaOCR, Hayai Supernova, CPT, PaddleOCR-VL).
+              Нейросеть для чтения текста в баблах. Базовая — Hayai OCR v2.7 Supernova; также доступны MangaOCR, CPT и PaddleOCR-VL.
             </p>
           </div>
 

@@ -201,7 +201,7 @@ class GlobalSettings(Base):
     lama_downscale = Column(Integer, default=0)
     show_sfx = Column(Integer, default=0)
     dict_nlp_mode = Column(Text, default="auto")
-    ocr_model = Column(Text, default="manga-ocr-base")
+    ocr_model = Column(Text, default="hayai-ocr-v2.7-supernova")
     export_format = Column(Text, default="png")
     brush_model = Column(Text, default="opencv")
     brush_threshold = Column(Float, default=0.5)

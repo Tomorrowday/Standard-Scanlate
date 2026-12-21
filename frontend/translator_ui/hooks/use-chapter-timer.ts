@@ -13,9 +13,9 @@ export interface UseChapterTimerReturn {
 }
 
 // 1 минута бездействия — авто-пауза
-const IDLE_TIMEOUT_MS = 60_000
+const IDLE_TIMEOUT_MS = 10_000
 // Как часто подтверждаем активность на бэкенде
-const HEARTBEAT_INTERVAL_MS = 20_000
+const HEARTBEAT_INTERVAL_MS = 5_000
 // Троттлинг обработки событий мыши/клавиатуры
 const ACTIVITY_THROTTLE_MS = 2_000
 

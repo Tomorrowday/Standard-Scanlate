@@ -15,6 +15,7 @@
 
 import type { TextBlock } from "@/lib/types"
 import { registerLayoutCacheClearer } from "./fonts-epoch"
+import { resolveEffectiveFontFamily } from "../../font-registry"
 
 export const BASE_PAGE_HEIGHT = 1200
 export const DEFAULT_BASE_FONT_SIZE = 14
@@ -45,7 +46,7 @@ export function getFontCapHeightRatio(
   isBold?: boolean,
   isItalic?: boolean
 ): number {
-  const family = fontFamily || "v_CCFaceFront"
+  const family = resolveEffectiveFontFamily(fontFamily || "v_CCFaceFront")
   const key = `${family}\u0000${isBold ? 1 : 0}\u0000${isItalic ? 1 : 0}`
   const cached = capRatioCache.get(key)
   if (cached !== undefined) return cached

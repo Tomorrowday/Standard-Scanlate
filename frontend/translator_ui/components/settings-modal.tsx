@@ -41,7 +41,8 @@ export function SettingsModal({
     opencv: "OpenCV (эвристика, без нейросети)",
   })
   const [availableOcrModels, setAvailableOcrModels] = useState<Record<string, string>>({
-    "manga-ocr-base": "manga-ocr-base (Default)",
+    "hayai-ocr-v2.7-supernova": "hayai-ocr-v2.7-supernova (базовая)",
+    "manga-ocr-base": "manga-ocr-base (запасная)",
   })
 
   // Тогглы тайпсета
@@ -80,7 +81,7 @@ export function SettingsModal({
 
   // Параметры моделей и шрифтов
   const [detectorModel, setDetectorModel] = useState<string>("v3.3.pt")
-  const [ocrModel, setOcrModel] = useState<string>("manga-ocr-base")
+  const [ocrModel, setOcrModel] = useState<string>("hayai-ocr-v2.7-supernova")
   const [cleanModel, setCleanModel] = useState<string>("anime-manga-big-lama.pt")
   const [brushModel, setBrushModel] = useState<string>("opencv")
   const [brushThreshold, setBrushThreshold] = useState<number>(0.5)

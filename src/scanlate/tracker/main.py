@@ -372,14 +372,27 @@ def create_app(config: Config | None = None, *, start_worker: bool = True, migra
 
     @application.patch("/api/settings")
     def patch_settings(payload: SettingsUpdate, request: Request):
+        from scanlate.library import relocate_library_root
+
         with request.app.state.db.session() as session:
+            patch = payload.model_dump(exclude_unset=True)
+            if "library_root" in payload.model_fields_set and patch.get("library_root"):
+                relocated = relocate_library_root(
+                    session,
+                    request.app.state.config,
+                    patch["library_root"],
+                    move_contents=True,
+                )
+                patch["library_root"] = relocated["new_root"]
             values = update_settings(
                 session,
                 request.app.state.config,
-                payload.model_dump(exclude_unset=True),
+                patch,
             )
             if "library_root" in payload.model_fields_set:
-                request.app.state.cleanlist.set_library_root(resolve_library_root(session, request.app.state.config))
+                request.app.state.cleanlist.set_library_root(
+                    resolve_library_root(session, request.app.state.config)
+                )
             return values
 
     @application.post("/api/frontend/rebuild")

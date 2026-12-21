@@ -111,7 +111,7 @@ def test_preload_models_endpoint_calls_ml_preload(monkeypatch, client=None):
     data = res.json()
     assert data["success"] is True
     assert data["loaded"] == ["detector", "ocr", "cleaner", "dictionary"]
-    assert called and called[0]["ocr_model"] == "manga-ocr-base"
+    assert called and called[0]["ocr_model"] == "hayai-ocr-v2.7-supernova"
 
 
 def test_prompt_requires_sentence_ending_punctuation():

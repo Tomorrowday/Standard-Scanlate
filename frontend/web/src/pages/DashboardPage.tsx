@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, errorMessage } from "../api";
 import { Icon } from "../components/Icon";
-import { ImportModal } from "../components/ImportModal";
 import { ErrorBanner, LoadingBlock, PlatformBadge, ProgressBar, useToast } from "../components/ui";
 import {
   JOB_TYPE_NAMES,
@@ -13,7 +12,7 @@ import {
   nextReleaseSourceLabel,
   truncate,
 } from "../format";
-import type { ChapterTask, DashboardData, ImportResult, Job } from "../types";
+import type { ChapterTask, DashboardData, Job } from "../types";
 
 function taskHeading(task: ChapterTask) {
   return (
@@ -61,7 +60,6 @@ export function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [importOpen, setImportOpen] = useState(false);
   const [checkingAll, setCheckingAll] = useState(false);
   const [pendingChapters, setPendingChapters] = useState<Record<number, boolean>>({});
   const [retryingJobs, setRetryingJobs] = useState<Record<number, boolean>>({});
@@ -173,11 +171,6 @@ export function DashboardPage() {
     }
   };
 
-  const onImported = (result: ImportResult) => {
-    void result;
-    void load();
-  };
-
   if (loading && !data) {
     return (
       <div className="page">
@@ -208,10 +201,6 @@ export function DashboardPage() {
           <p>Что вышло на официальных сайтах, что ждёт перевода и что пора выкладывать.</p>
         </div>
         <div className="head-actions">
-          <button type="button" className="btn" onClick={() => setImportOpen(true)}>
-            <Icon name="import" size={16} />
-            Импорт «Онгоинги.txt»
-          </button>
           <button type="button" className="btn btn-primary" onClick={checkAll} disabled={checkingAll || !hasSeries}>
             <Icon name={checkingAll ? "clock" : "refresh"} size={16} />
             {checkingAll ? "Ставим в очередь…" : "Проверить все"}
@@ -227,26 +216,22 @@ export function DashboardPage() {
             漫
           </div>
           <span className="eyebrow">Первый запуск</span>
-          <h2>Начните с импорта «Онгоинги.txt»</h2>
+          <h2>Добавьте первый тайтл</h2>
           <p>
-            В корне проекта уже лежит список текущих тайтлов. Импорт создаст карточки, поставит проверки официальных
-            источников в очередь и подтянет главы с датами выхода. Файл при этом не изменится.
+            Укажите название и ссылку на официальный источник — трекер создаст карточку, поставит проверку в очередь
+            и подтянет главы с датами выхода.
           </p>
           <div className="onboarding-actions">
-            <button type="button" className="btn btn-primary btn-lg" onClick={() => setImportOpen(true)}>
-              <Icon name="import" size={18} />
-              Импортировать тайтлы
-            </button>
-            <Link to="/series?new=1" className="btn btn-lg">
+            <Link to="/series?new=1" className="btn btn-primary btn-lg">
               <Icon name="plus" size={17} />
-              Добавить вручную
+              Добавить тайтл
             </Link>
           </div>
           <div className="onboarding-steps">
             <div>
               <span>01</span>
-              <strong>Импорт или ручное добавление</strong>
-              <p>8 онгоингов с YanMaga, ComicWalker, NicoNico Manga и Magazine Pocket.</p>
+              <strong>Ручное добавление</strong>
+              <p>YanMaga, ComicWalker, NicoNico Manga, Magazine Pocket и другие площадки.</p>
             </div>
             <div>
               <span>02</span>
@@ -584,7 +569,6 @@ export function DashboardPage() {
         </>
       )}
 
-      <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onImported={onImported} />
     </div>
   );
 }

@@ -106,7 +106,7 @@ def init_db():
             "lama_downscale INTEGER DEFAULT 0",
             "show_sfx INTEGER DEFAULT 0",
             "dict_nlp_mode TEXT DEFAULT 'auto'",
-            "ocr_model TEXT DEFAULT 'manga-ocr-base'",
+            "ocr_model TEXT DEFAULT 'hayai-ocr-v2.7-supernova'",
             "export_format TEXT DEFAULT 'png'",
             "brush_model TEXT DEFAULT 'opencv'",
             "brush_threshold REAL DEFAULT 0.5",
@@ -142,12 +142,17 @@ def init_db():
                     auto_reshape_free_text, free_text_aspect_ratio,
                     auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx,
                     clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx
-                ) VALUES (1, 14, 'v3.3.pt', 'anime-manga-big-lama.pt', 'manga-ocr-base', 0.25, 1, 'safe', 1, 'v_CCFaceFront', 'v_CCFaceFront', 'v_Mighty Zeo 2.0', 0, 0, 'auto', 'png', 'opencv', 0.5, 0, 512, 0, 0, 1.5, 0, 0, 0, 0, 0, 0, 1, 1)
+                ) VALUES (1, 14, 'v3.3.pt', 'anime-manga-big-lama.pt', 'hayai-ocr-v2.7-supernova', 0.25, 1, 'safe', 1, 'v_CCFaceFront', 'v_CCFaceFront', 'v_Mighty Zeo 2.0', 0, 0, 'auto', 'png', 'opencv', 0.5, 0, 512, 0, 0, 1.5, 0, 0, 0, 0, 0, 0, 1, 1)
                 """
             )
 
         cursor.execute(
             "UPDATE global_settings SET clean_model = 'anime-manga-big-lama.pt' WHERE clean_model = 'simple_lama'"
+        )
+        # Старый дефолт manga-ocr-base заменяем рекомендуемой базовой Hayai OCR.
+        cursor.execute(
+            "UPDATE global_settings SET ocr_model = 'hayai-ocr-v2.7-supernova' "
+            "WHERE id = 1 AND (ocr_model IS NULL OR TRIM(ocr_model) = '' OR ocr_model = 'manga-ocr-base')"
         )
 
         # Смена версии алгоритма замера кегля оригинала: сбрасываем старые

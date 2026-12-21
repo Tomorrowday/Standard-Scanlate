@@ -21,9 +21,9 @@ HuggingFace автоматически при первом обращении; �
 
 | Модель | Куда положить | Размер | Источник |
 |---|---|---|---|
-| Детектор баблов v3.3 (YOLO) | `models/detect-bubble/v3.3.pt` | ~113 МБ | https://huggingface.co/TomorrowDay/Detect-bubble-on-manga |
+| Детектор баблов (YOLO) | `models/detect-bubble/<последняя версия>.pt` | ~113 МБ | https://huggingface.co/TomorrowDay/Detect-bubble-on-manga |
 | LaMa — клин баблов | `models/clean-lama/anime-manga-big-lama.pt` | ~206 МБ | https://huggingface.co/TomorrowDay/anime-manga-big-lama |
-| Manga OCR Base | `models/cache/huggingface/` (скачивается автоматически) | ~450 МБ | https://huggingface.co/kha-white/manga-ocr-base |
+| Hayai OCR v2.7 Supernova (базовая, рекомендуется) | `models/ocr/hayai-ocr-v2.7-supernova/` | ~650 МБ | https://huggingface.co/JustANormalTinkerer/hayai-ocr-v2.7-supernova |
 
 > `anime-manga-big-lama` — перезалив сообщества: оригинальный источник не
 > установлен. Проверьте условия использования перед публикацией/использованием.
@@ -32,8 +32,8 @@ HuggingFace автоматически при первом обращении; �
 
 | Модель | Куда положить | Размер | Источник |
 |---|---|---|---|
-| U-Net маски текста (brush 0.4-896) | `models/brush/0.4-896.pt` | ~98 МБ | https://huggingface.co/TomorrowDay/standard-scanlate-brush-unet |
-| Hayai OCR v2.7 Supernova | `models/ocr/hayai-ocr-v2.7-supernova/` | ~650 МБ | https://huggingface.co/JustANormalTinkerer/hayai-ocr-v2.7-supernova |
+| U-Net маски текста (brush) | `models/brush/<последняя версия>.pt` | ~98 МБ | https://huggingface.co/TomorrowDay/standard-scanlate-brush-unet |
+| Manga OCR Base (запасная) | `models/cache/huggingface/` (скачивается автоматически) | ~450 МБ | https://huggingface.co/kha-white/manga-ocr-base |
 | Manga OCR Base CPT | `models/ocr/manga-ocr-base-CPT/` | ~450 МБ | https://huggingface.co/muscgab/manga-ocr-base-CPT |
 | PaddleOCR-VL For Manga | `models/ocr/PaddleOCR-VL-For-Manga/` | ~1.9 ГБ | https://huggingface.co/jzhang533/PaddleOCR-VL-For-Manga |
 

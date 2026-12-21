@@ -6,6 +6,7 @@
 import type React from "react"
 import type { TextBlock } from "@/lib/types"
 import type { EditAction } from "@/hooks/use-box-transform"
+import { fontFamilyCssStack } from "@/lib/font-registry"
 
 export interface BubbleTypesetViewProps {
   box: TextBlock
@@ -76,7 +77,7 @@ export function BubbleTypesetView({
         height: `${currentH * 100}%`,
         transform: `rotate(${currentRot}deg)`,
         transformOrigin: "center center",
-        fontFamily: `'${currentFont}', sans-serif`,
+        fontFamily: fontFamilyCssStack(currentFont),
         fontSize: `${finalScreenFontSize}px`,
         lineHeight: `${finalScreenLineHeight}px`,
       }}

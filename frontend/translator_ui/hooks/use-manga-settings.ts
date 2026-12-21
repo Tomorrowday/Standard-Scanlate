@@ -6,7 +6,7 @@ import type { TitleSettings } from "@/lib/types"
 import { getGlobalSettings, updateTitleSettings } from "@/lib/api"
 
 const DEFAULT_GLOBAL_SETTINGS: TitleSettings = {
-  ocr_model: "manga-ocr-base",
+  ocr_model: "hayai-ocr-v2.7-supernova",
   auto_oval_bubble: true,
   default_padding: "safe",
   default_hyphenation: true,

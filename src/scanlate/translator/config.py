@@ -99,7 +99,19 @@ if not FONTS_DIR.is_absolute():
     FONTS_DIR = (PROJECT_ROOT / FONTS_DIR).resolve()
 FONTS_DIR.mkdir(parents=True, exist_ok=True)
 
-YOLO_WEIGHTS_PATH = DETECT_MODELS_DIR / "v3.3.pt"
+from scanlate.models_catalog import (  # noqa: E402
+    DEFAULT_BRUSH_FILENAME as _DEFAULT_BRUSH_FILENAME,
+    DEFAULT_DETECTOR_FILENAME as _DEFAULT_DETECTOR_FILENAME,
+    DEFAULT_OCR_MODEL_ID as _DEFAULT_OCR_MODEL_ID,
+    model_version_key,
+)
+
+DEFAULT_OCR_MODEL = _DEFAULT_OCR_MODEL_ID
+DEFAULT_DETECTOR_MODEL = _DEFAULT_DETECTOR_FILENAME
+DEFAULT_BRUSH_MODEL = _DEFAULT_BRUSH_FILENAME
+
+_detector_files = sorted(DETECT_MODELS_DIR.glob("*.pt"), key=lambda p: model_version_key(p.name), reverse=True)
+YOLO_WEIGHTS_PATH = _detector_files[0] if _detector_files else DETECT_MODELS_DIR / DEFAULT_DETECTOR_MODEL
 if not YOLO_WEIGHTS_PATH.exists() and (WEIGHTS_DIR / "yolo_manga.pt").exists():
     YOLO_WEIGHTS_PATH = WEIGHTS_DIR / "yolo_manga.pt"
 
@@ -130,20 +142,28 @@ def get_library_root() -> Path:
 
 
 def get_available_detectors() -> Dict[str, str]:
-    """Сканирует models/detect-bubble/*.pt и models/*.pt."""
+    """Сканирует models/detect-bubble/*.pt и models/*.pt (новые версии первыми)."""
     detectors: Dict[str, str] = {}
-    bubble_pt_files = sorted(list(DETECT_MODELS_DIR.glob("*.pt")), key=lambda p: p.name.lower())
+    bubble_pt_files = sorted(
+        list(DETECT_MODELS_DIR.glob("*.pt")),
+        key=lambda p: model_version_key(p.name),
+        reverse=True,
+    )
     for f in bubble_pt_files:
         detectors[f.name] = f.name
 
     if not detectors:
-        root_weights_pt = sorted(list(WEIGHTS_DIR.glob("*.pt")), key=lambda p: p.name.lower())
+        root_weights_pt = sorted(
+            list(WEIGHTS_DIR.glob("*.pt")),
+            key=lambda p: model_version_key(p.name),
+            reverse=True,
+        )
         for f in root_weights_pt:
             if "lama" not in f.name.lower() and "generator" not in f.name.lower():
                 detectors[f.name] = f.name
 
     if not detectors:
-        detectors["v3.3.pt"] = "v3.3.pt"
+        detectors[DEFAULT_DETECTOR_MODEL] = DEFAULT_DETECTOR_MODEL
 
     return detectors
 
@@ -152,11 +172,19 @@ def get_available_cleaners() -> Dict[str, str]:
     """Сканирует models/clean-lama/*.pt и models/*lama*.pt для моделей Inpainting."""
     cleaners: Dict[str, str] = {}
 
-    lama_files = sorted(list(CLEAN_MODELS_DIR.glob("*.pt")), key=lambda p: p.name.lower())
+    lama_files = sorted(
+        list(CLEAN_MODELS_DIR.glob("*.pt")),
+        key=lambda p: model_version_key(p.name),
+        reverse=True,
+    )
     for f in lama_files:
         cleaners[f.name] = f.name
 
-    root_lama = sorted(list(WEIGHTS_DIR.glob("*lama*.pt")), key=lambda p: p.name.lower())
+    root_lama = sorted(
+        list(WEIGHTS_DIR.glob("*lama*.pt")),
+        key=lambda p: model_version_key(p.name),
+        reverse=True,
+    )
     for f in root_lama:
         if f.name not in cleaners:
             cleaners[f.name] = f.name
@@ -171,9 +199,11 @@ def get_available_ocr_models() -> Dict[str, str]:
     """
     Сканирует models/ocr/ на подпапки с весами HuggingFace
     (обязательно: config.json и model.safetensors / pytorch_model.bin).
+    Базовая/рекомендуемая модель — Hayai OCR v2.7 Supernova; она показывается
+    первой. Дополнительно всегда доступна запасная manga-ocr-base из кэша HF.
     """
     ocr_models: Dict[str, str] = {
-        "manga-ocr-base": "manga-ocr-base (Default)"
+        DEFAULT_OCR_MODEL: f"{DEFAULT_OCR_MODEL} (базовая)"
     }
 
     if OCR_MODELS_DIR.exists():
@@ -188,16 +218,23 @@ def get_available_ocr_models() -> Dict[str, str]:
                 or (d / "pytorch_model.bin").exists()
                 or any(d.glob("model-*.safetensors"))
             )
-            if has_config and has_weights:
+            if has_config and has_weights and d.name not in ocr_models:
                 ocr_models[d.name] = d.name
+
+    if "manga-ocr-base" not in ocr_models:
+        ocr_models["manga-ocr-base"] = "manga-ocr-base (запасная)"
 
     return ocr_models
 
 
 def get_available_brush_models() -> Dict[str, str]:
-    """Сканирует models/brush/*.pt и добавляет псевдо-модель 'opencv' (эвристика без нейросети)."""
+    """Сканирует models/brush/*.pt (новые версии первыми) и добавляет 'opencv'."""
     models: Dict[str, str] = {"opencv": "OpenCV (эвристика, без нейросети)"}
-    brush_files = sorted(list(BRUSH_MODELS_DIR.glob("*.pt")), key=lambda p: p.name.lower())
+    brush_files = sorted(
+        list(BRUSH_MODELS_DIR.glob("*.pt")),
+        key=lambda p: model_version_key(p.name),
+        reverse=True,
+    )
     for f in brush_files:
         models[f.name] = f.name
     return models

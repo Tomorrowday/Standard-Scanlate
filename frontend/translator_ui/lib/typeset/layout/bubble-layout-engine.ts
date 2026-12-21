@@ -5,6 +5,7 @@ import { getEllipseWidthAtY } from "./ellipse-geometry"
 import { joinLinesRemovingSoftHyphens } from "./compound-words"
 import { layoutSegmentOptimal } from "./segment-breaker"
 import { FORCED_SINGLE_LINE_MARKER } from "./manual-reflow"
+import { resolveEffectiveFontFamily } from "../../font-registry"
 
 export function layoutBubbleTextLines(
   ctx: CanvasRenderingContext2D,
@@ -24,6 +25,7 @@ export function layoutBubbleTextLines(
   const widthRatio = padMode === "fit" ? 0.96 : 0.90
   const targetMaxW = boxW * widthRatio
 
+  const effectiveFontFamily = resolveEffectiveFontFamily(fontFamily)
   const hasForcedSingleLineMarker = text.includes(FORCED_SINGLE_LINE_MARKER)
   const displayText = text.split(FORCED_SINGLE_LINE_MARKER).join("")
 
@@ -44,7 +46,7 @@ export function layoutBubbleTextLines(
   let lastLineHeight = Math.round(curSize * 1.15)
 
   while (curSize >= 8) {
-    ctx.font = `${isItalic ? "italic " : ""}${isBold ? "bold " : ""}${curSize}px '${fontFamily}', sans-serif`
+    ctx.font = `${isItalic ? "italic " : ""}${isBold ? "bold " : ""}${curSize}px '${effectiveFontFamily}', sans-serif`
     const lineHeight = Math.round(curSize * 1.15)
 
     const rx = (boxW / 2) * widthRatio

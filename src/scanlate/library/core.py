@@ -657,6 +657,32 @@ def _series_proposed_name(series: Series) -> str:
     return (series.title_ru or "").strip() or (series.title_original or "").strip() or f"Серия {series.id}"
 
 
+_DIR_SUFFIX_RE = re.compile(r"\s*\(\d+\)$")
+
+
+def _prefer_series_candidate(candidates: list[Path], root: Path) -> Path | None:
+    """Выбирает основную папку тайтла, а не старый дубль «Имя (2)»."""
+    if not candidates:
+        return None
+    unique: dict[str, Path] = {}
+    for candidate in candidates:
+        unique.setdefault(_norm_key(candidate), candidate)
+    root_key = _norm_key(root)
+
+    def sort_key(path: Path) -> tuple[int, int, str]:
+        try:
+            rel = _norm_key(path)
+        except OSError:
+            rel = str(path)
+        return (
+            1 if _DIR_SUFFIX_RE.search(path.name) else 0,
+            len(path.name),
+            rel if rel.startswith(root_key) else path.name.casefold(),
+        )
+
+    return min(unique.values(), key=sort_key)
+
+
 def _resolve_series_dir(
     root: Path,
     index: LibraryIndex,
@@ -664,18 +690,110 @@ def _resolve_series_dir(
     *,
     create: bool = False,
     used_names: set[str] | None = None,
+    session: Session | None = None,
+    chapter: Chapter | None = None,
 ) -> Path:
-    uid = series.uid
-    if uid and uid in index.series_by_uid:
-        return index.series_by_uid[uid]
-    # Иногда есть папка с raw_path главы, но series.json отсутствует/потерян.
     sroot = root / "series"
-    if uid and not create:
-        # Ищем по sidecar глав, если series_uid совпал.
-        for cuid, sdir in index.chapters_by_uid.items():
-            if index.chapter_series_uid.get(cuid) == uid:
-                return sdir.parent.parent
-    name = _unique_dir_name(sroot, _series_proposed_name(series), used_names)
+    uid = str(series.uid) if series.uid else None
+    proposed = sanitize_name(_series_proposed_name(series))
+    proposed_key = proposed.casefold()
+
+    # 1. Папка, уже привязанная к переводческому тайтлу этой же серии.
+    if session is not None:
+        try:
+            from scanlate.translator.models import TranslatorTitle
+
+            title = session.scalar(
+                select(TranslatorTitle).where(TranslatorTitle.canonical_series_id == series.id)
+            )
+            if title is not None and title.folder_path:
+                folder = Path(title.folder_path).expanduser()
+                if not folder.is_absolute():
+                    folder = root / folder
+                folder = folder.resolve(strict=False)
+                if folder.is_dir() and folder.parent == sroot:
+                    side = read_json(folder / "series.json")
+                    side_tracker = side.get("tracker_series_id") if isinstance(side, dict) else None
+                    if side_tracker is None or str(side_tracker) == str(series.id):
+                        return folder
+        except Exception:
+            pass
+
+    # 2. Прямая папка главы из raw_path (самый надёжный признак).
+    if chapter is not None and chapter.raw_path:
+        try:
+            raw_path = ensure_within_root(chapter.raw_path, root)
+            rel = raw_path.resolve(strict=False).relative_to(sroot.resolve(strict=False))
+            if len(rel.parts) >= 3 and rel.parts[1].casefold() == "chapters":
+                candidate = sroot / rel.parts[0]
+                if candidate.is_dir():
+                    return candidate
+        except (LibraryError, ValueError, OSError):
+            pass
+
+    # 3. Поиск по sidecar серии/глав. UID — основной ключ, tracker_series_id —
+    #    страховка для старых/восстановленных папок без UID в series.json.
+    uid_matches: list[Path] = []
+    tracker_matches: list[Path] = []
+    name_matches: list[Path] = []
+    chapter_matches: list[Path] = []
+    live_other_uid: bool | None = None
+    for sdir in index.series_dirs:
+        if not sdir.is_dir():
+            continue
+        side = read_json(sdir / "series.json")
+        side_dict = side if isinstance(side, dict) else {}
+        side_uid = str(side_dict.get("uid")) if side_dict.get("uid") else None
+        side_tracker = side_dict.get("tracker_series_id")
+        if uid and side_uid == uid:
+            uid_matches.append(sdir)
+            continue
+        if side_tracker is not None and str(side_tracker) == str(series.id):
+            tracker_matches.append(sdir)
+            continue
+        side_name_keys = {
+            sdir.name.casefold(),
+            str(side_dict.get("slug") or "").strip().casefold(),
+            str(side_dict.get("name") or "").strip().casefold(),
+        }
+        side_name_keys.discard("")
+        if proposed_key in side_name_keys:
+            adoptable = False
+            if side_tracker is None:
+                if not side_uid or side_uid == uid:
+                    adoptable = True
+                elif session is not None:
+                    if live_other_uid is None:
+                        live_other_uid = (
+                            session.scalar(select(Series.id).where(Series.uid == side_uid))
+                            is not None
+                        )
+                    # UID из sidecar больше не принадлежит живой серии — это
+                    # осиротевшая/старая папка того же тайтла, её можно вылечить.
+                    adoptable = not live_other_uid
+            if adoptable:
+                name_matches.append(sdir)
+
+    if index.chapter_dirs:
+        for sdir, cdir in index.chapter_dirs:
+            side = read_json(cdir / "chapter.json")
+            if not isinstance(side, dict):
+                continue
+            side_series_uid = str(side.get("series_uid")) if side.get("series_uid") else None
+            side_tracker = side.get("tracker_series_id")
+            if (uid and side_series_uid == uid) or (
+                side_tracker is not None and str(side_tracker) == str(series.id)
+            ):
+                chapter_matches.append(sdir)
+
+    candidate = _prefer_series_candidate(
+        uid_matches + tracker_matches + chapter_matches + name_matches,
+        root,
+    )
+    if candidate is not None:
+        return candidate
+
+    name = _unique_dir_name(sroot, proposed, used_names)
     return sroot / name
 
 
@@ -945,8 +1063,6 @@ def _chapter_sidecar_payload(
 def ensure_series_sidecar(root: Path, series_dir: Path, series: Series) -> dict[str, Any]:
     path = series_dir / "series.json"
     existing = read_json(path)
-    if isinstance(existing, dict) and existing.get("uid") and existing.get("uid") != series.uid:
-        raise LibraryError(f"series.json принадлежит другой серии: {path}")
     payload = _series_sidecar_payload(series, series_dir.name, existing if isinstance(existing, dict) else None)
     if not isinstance(existing, dict) or any(existing.get(k) != payload.get(k) for k in ("uid", "tracker_series_id", "name", "title_original", "title_ru", "slug")):
         write_json_atomic(path, payload, tmp_dir=ensure_tmp_dir(root))
@@ -1163,7 +1279,7 @@ def ensure_series_dir(
     root_path = library_root_dir(root)
     ensure_uid(session, series)
     index = scan_library(root_path)
-    sdir = _resolve_series_dir(root_path, index, series, create=create)
+    sdir = _resolve_series_dir(root_path, index, series, create=create, session=session)
     if create:
         sdir.mkdir(parents=True, exist_ok=True)
         ensure_within_root(sdir, root_path)
@@ -1186,11 +1302,19 @@ def ensure_chapter_dir(
         raise NotFoundError("Тайтл главы не найден")
     ensure_uid(session, series)
     index = scan_library(root_path)
-    sdir = ensure_series_dir(session, root_path, series, create=create) if create else _resolve_series_dir(root_path, index, series, create=False)
+    sdir = (
+        ensure_series_dir(session, root_path, series, create=create)
+        if create
+        else _resolve_series_dir(
+            root_path, index, series, create=False, session=session, chapter=chapter
+        )
+    )
     # Пересчитываем индекс после возможного создания папки серии.
     if create:
         index = scan_library(root_path)
-        sdir = index.series_by_uid.get(series.uid or "", sdir)
+        sdir = _resolve_series_dir(
+            root_path, index, series, create=False, session=session, chapter=chapter
+        )
     # Если глава уже найдена в индексе — используем её.
     if chapter.uid and chapter.uid in index.chapters_by_uid:
         cdir = index.chapters_by_uid[chapter.uid]
@@ -1219,11 +1343,15 @@ def planned_chapter_dir(
         series = session.get(Series, chapter.series_id)
     if series is None:
         raise NotFoundError("Тайтл главы не найден")
+    ensure_uid(session, series)
+    ensure_uid(session, chapter)
     index = scan_library(root_path)
     existing = chapter_dir_existing(root_path, chapter, index, session=session)
     if existing is not None:
         return existing
-    sdir = _resolve_series_dir(root_path, index, series, create=False)
+    sdir = _resolve_series_dir(
+        root_path, index, series, create=False, session=session, chapter=chapter
+    )
     return _resolve_chapter_dir(
         root_path, index, series, chapter, sdir, create=False, session=session
     )
@@ -1253,7 +1381,9 @@ def chapter_dir_existing(
     if session is not None:
         series = session.get(Series, chapter.series_id)
         if series is not None:
-            sdir = _resolve_series_dir(root_path, index, series, create=False)
+            sdir = _resolve_series_dir(
+                root_path, index, series, create=False, session=session, chapter=chapter
+            )
             matched = _find_matching_chapter_dir(
                 root_path, index, series, chapter, sdir, session=session
             )
@@ -1819,7 +1949,7 @@ def list_library(
         chapters_by_series.setdefault(chapter.series_id, []).append(chapter)
     result: list[dict[str, Any]] = []
     for series in series_list:
-        sdir = _resolve_series_dir(root_path, index, series, create=False)
+        sdir = _resolve_series_dir(root_path, index, series, create=False, session=session)
         sdir_exists = sdir.is_dir()
         chapters = chapters_by_series.get(series.id, [])
         chapter_items = [
@@ -1905,7 +2035,11 @@ def get_chapter_library_info(
     series = session.get(Series, chapter.series_id)
     root_path = Path(root).expanduser().resolve(strict=False)
     index = scan_library(root_path)
-    sdir = _resolve_series_dir(root_path, index, series, create=False) if series else None
+    sdir = (
+        _resolve_series_dir(root_path, index, series, create=False, session=session, chapter=chapter)
+        if series
+        else None
+    )
     states = stage_states_for_chapters(session, [chapter.uid] if chapter.uid else []).get(chapter.uid or "", {})
     translator_link = _translator_chapter_links(session, [chapter.id]).get(chapter.id)
     info = _chapter_info(
@@ -2954,6 +3088,188 @@ def _rebase_path(value: str | None, old_root: Path, new_root: Path) -> tuple[str
         return value, False
 
 
+def _move_tree_conflicts(src: Path, dst: Path) -> list[Path]:
+    if not dst.exists():
+        return []
+    if src.is_dir() and dst.is_dir():
+        conflicts: list[Path] = []
+        try:
+            children = list(src.iterdir())
+        except OSError:
+            return [dst]
+        for child in children:
+            conflicts.extend(_move_tree_conflicts(child, dst / child.name))
+        return conflicts
+    return [dst]
+
+
+def _move_tree_merge(src: Path, dst: Path) -> None:
+    if not dst.exists():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(_fs(src), _fs(dst))
+        return
+    if src.is_dir() and dst.is_dir():
+        for child in list(src.iterdir()):
+            _move_tree_merge(child, dst / child.name)
+        try:
+            src.rmdir()
+        except OSError:
+            pass
+        return
+    raise LibraryError(f"Не удалось переместить {src}: путь назначения уже занят ({dst})")
+
+
+def relocate_library_root(
+    session: Session,
+    config: Config,
+    new_root: str | Path,
+    *,
+    move_contents: bool = True,
+) -> dict[str, Any]:
+    """Меняет корень библиотеки и переносит туда текущие проекты вместе с файлами.
+
+    После переноса переписывает абсолютные пути в БД (главы, тома,
+    переводческие тайтлы/главы/страницы) и обновляет путь в настройках.
+    """
+    old_root = resolve_library_root(session, config)
+    candidate = Path(str(new_root)).expanduser()
+    if not candidate.is_absolute():
+        candidate = Path(config.base_dir) / candidate
+    new_norm = candidate.resolve(strict=False)
+    if _norm_key(old_root) == _norm_key(new_norm):
+        row = session.get(AppSetting, "library_root")
+        if row is None:
+            session.add(AppSetting(key="library_root", value=str(new_norm)))
+        else:
+            row.value = str(new_norm)
+        session.flush()
+        return {
+            "moved": False,
+            "old_root": str(old_root),
+            "new_root": str(new_norm),
+            "moved_files": 0,
+            "moved_bytes": 0,
+            "tracker_chapters": 0,
+            "tracker_volumes": 0,
+            "translator_titles": 0,
+            "translator_chapters": 0,
+            "translator_pages": 0,
+        }
+    if is_within(new_norm, old_root) or is_within(old_root, new_norm):
+        raise LibraryError(
+            "Новая папка библиотеки не должна находиться внутри старой или содержать её."
+        )
+    new_norm.mkdir(parents=True, exist_ok=True)
+    moved_files = 0
+    moved_bytes = 0
+    if move_contents and old_root.is_dir():
+        stats = tree_stats(old_root)
+        moved_files = int(stats["files"])
+        moved_bytes = int(stats["bytes"])
+        existing_children = [p for p in old_root.iterdir()]
+        conflicts: list[Path] = []
+        for child in existing_children:
+            conflicts.extend(_move_tree_conflicts(child, new_norm / child.name))
+        if conflicts:
+            sample = ", ".join(str(p) for p in conflicts[:3])
+            raise LibraryError(
+                f"В новой папке библиотеки уже есть файлы с совпадающими именами: {sample}"
+            )
+        for child in existing_children:
+            _move_tree_merge(child, new_norm / child.name)
+        try:
+            if old_root.is_dir() and not any(old_root.iterdir()):
+                old_root.rmdir()
+        except OSError:
+            pass
+    library_root_dir(new_norm)
+
+    tracker_chapters = 0
+    for chapter in session.scalars(select(Chapter).where(Chapter.raw_path.is_not(None))).all():
+        new_value, changed = _rebase_path(chapter.raw_path, old_root, new_norm)
+        if changed:
+            chapter.raw_path = new_value
+            tracker_chapters += 1
+    tracker_volumes = 0
+    try:
+        from scanlate.tracker.models import Volume
+
+        for volume in session.scalars(select(Volume).where(Volume.folder_path.is_not(None))).all():
+            new_value, changed = _rebase_path(volume.folder_path, old_root, new_norm)
+            if changed:
+                volume.folder_path = new_value
+                tracker_volumes += 1
+    except Exception:
+        pass
+    translator_titles = 0
+    translator_chapters = 0
+    translator_pages = 0
+    try:
+        from scanlate.translator.models import Page as TranslatorPage
+        from scanlate.translator.models import TranslatorChapter, TranslatorTitle
+
+        for title in session.scalars(select(TranslatorTitle)).all():
+            new_value, changed = _rebase_path(title.folder_path, old_root, new_norm)
+            if changed:
+                title.folder_path = new_value
+                translator_titles += 1
+        for tch in session.scalars(select(TranslatorChapter)).all():
+            new_value, changed = _rebase_path(tch.folder_path, old_root, new_norm)
+            if changed:
+                tch.folder_path = new_value
+                translator_chapters += 1
+        for page in session.scalars(select(TranslatorPage)).all():
+            file_new, ch1 = _rebase_path(page.file_path, old_root, new_norm)
+            clean_new, ch2 = _rebase_path(page.clean_path, old_root, new_norm)
+            if ch1:
+                page.file_path = file_new
+            if ch2:
+                page.clean_path = clean_new
+            if ch1 or ch2:
+                translator_pages += 1
+    except Exception:
+        pass
+    row = session.get(AppSetting, "library_root")
+    if row is None:
+        session.add(AppSetting(key="library_root", value=str(new_norm)))
+    else:
+        row.value = str(new_norm)
+    session.flush()
+
+    # В sidecar-файлах есть абсолютные пути к clean/translated — обновляем их.
+    try:
+        moved_index = scan_library(new_norm)
+        for _sdir, cdir in moved_index.chapter_dirs:
+            if (cdir / "chapter.json").is_file():
+                refresh_chapter_sidecar_file(cdir, new_norm)
+        try:
+            from .volumes import refresh_volume_sidecar_file
+
+            for sdir in moved_index.series_dirs:
+                vroot = sdir / "volumes"
+                if not vroot.is_dir():
+                    continue
+                for vdir in vroot.iterdir():
+                    if vdir.is_dir() and (vdir / "volume.json").is_file():
+                        refresh_volume_sidecar_file(vdir, new_norm)
+        except Exception:
+            pass
+    except Exception:
+        pass
+    return {
+        "moved": True,
+        "old_root": str(old_root),
+        "new_root": str(new_norm),
+        "moved_files": moved_files,
+        "moved_bytes": moved_bytes,
+        "tracker_chapters": tracker_chapters,
+        "tracker_volumes": tracker_volumes,
+        "translator_titles": translator_titles,
+        "translator_chapters": translator_chapters,
+        "translator_pages": translator_pages,
+    }
+
+
 def rebind_library_root(
     db_path: str | Path,
     old_root: str | Path,
@@ -3024,6 +3340,16 @@ def rebind_library_root(
             new_value, changed = _rebase_path(row["folder_path"], old_norm, new_norm)
             if changed:
                 translator_chapters.append((str(new_value), int(row["id"])))
+        try:
+            tracker_volumes: list[tuple[str, int]] = []
+            for row in con.execute("SELECT id, folder_path FROM volumes WHERE folder_path IS NOT NULL").fetchall():
+                new_value, changed = _rebase_path(row["folder_path"], old_norm, new_norm)
+                if changed:
+                    tracker_volumes.append((str(new_value), int(row["id"])))
+            if apply and tracker_volumes:
+                con.executemany("UPDATE volumes SET folder_path=? WHERE id=?", tracker_volumes)
+        except sqlite3.OperationalError:
+            pass
         for row in con.execute("SELECT id, file_path, clean_path FROM pages").fetchall():
             file_new, ch1 = _rebase_path(row["file_path"], old_norm, new_norm)
             clean_new, ch2 = _rebase_path(row["clean_path"], old_norm, new_norm)

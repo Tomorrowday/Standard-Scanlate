@@ -35,7 +35,7 @@ def detect_page_bubbles_service(
 
     cfg = get_active_global_settings()
     detector_model = cfg.get("detector_model") or "v3.3.pt"
-    ocr_model = cfg.get("ocr_model") or "manga-ocr-base"
+    ocr_model = cfg.get("ocr_model") or "hayai-ocr-v2.7-supernova"
     detect_conf = conf_override if conf_override is not None else float(cfg.get("detect_conf", 0.25))
     detect_sfx = bool(cfg.get("show_sfx", 0))
 

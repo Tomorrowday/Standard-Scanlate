@@ -112,7 +112,7 @@ class PaddleOcrVlAdapter:
 
 def _create_ocr_engine(model_name: str, device: torch.device):
     """Создаёт OCR-движок нужной архитектуры по имени папки в models/ocr/."""
-    name = (model_name or "manga-ocr-base").strip()
+    name = (model_name or config.DEFAULT_OCR_MODEL).strip()
     model_dir = config.OCR_MODELS_DIR / name
 
     # Если папки нет в models/ocr/ — загружаем стандартный MangaOcr.

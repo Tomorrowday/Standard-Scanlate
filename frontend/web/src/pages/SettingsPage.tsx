@@ -62,6 +62,7 @@ interface CatalogModel {
   path: string;
   destination?: string | null;
   required: boolean;
+  recommended?: boolean;
   auto_download: boolean;
   download_mode: string;
   installed: boolean;
@@ -130,6 +131,7 @@ export function SettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const [libraryRoot, setLibraryRoot] = useState("");
   const [profileDir, setProfileDir] = useState("");
   const [interval, setIntervalValue] = useState("60");
   const [headless, setHeadless] = useState(true);
@@ -147,6 +149,7 @@ export function SettingsPage() {
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [downloadingModel, setDownloadingModel] = useState<string | null>(null);
+  const [deletingModel, setDeletingModel] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -154,6 +157,7 @@ export function SettingsPage() {
 
   const applySettings = (data: Settings) => {
     setSettings(data);
+    setLibraryRoot(data.library_root || "");
     setProfileDir(data.browser_profile_dir);
     setIntervalValue(String(data.check_interval_minutes));
     setHeadless(data.browser_headless);
@@ -239,12 +243,17 @@ export function SettingsPage() {
     setSaving(true);
     try {
       const updated = await api.patch<Settings>("/settings", {
+        library_root: libraryRoot.trim(),
         browser_profile_dir: profileDir.trim(),
         check_interval_minutes: minutes,
         browser_headless: headless,
         delete_to_trash: deleteToTrash,
       });
       applySettings(updated);
+      void api
+        .get<SystemInfo>("/system/info")
+        .then((data) => setSystemInfo(data))
+        .catch(() => undefined);
       toast.push("Настройки сохранены");
     } catch (err) {
       toast.push(errorMessage(err), "error");
@@ -335,6 +344,26 @@ export function SettingsPage() {
     await loadModels(true);
   };
 
+  const deleteModel = async (model: CatalogModel) => {
+    if (model.required) return;
+    if (typeof window !== "undefined" && !window.confirm(`Удалить модель «${model.title}» из папки models?`)) {
+      return;
+    }
+    setDeletingModel(model.id);
+    try {
+      const result = await api.delete<{ ok: boolean; removed: boolean }>(`/system/models/${model.id}`);
+      toast.push(
+        result.removed ? `Модель «${model.title}» удалена` : `Модель «${model.title}» уже не скачана`,
+        "info",
+      );
+      await loadModels(true);
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setDeletingModel(null);
+    }
+  };
+
   const openModelFolder = async (model: CatalogModel) => {
     try {
       await api.post(`/system/models/${model.id}/open-folder`);
@@ -403,6 +432,18 @@ export function SettingsPage() {
             </div>
           </div>
           <div className="form-grid">
+            <label className="field span-2">
+              <span>Папка проектов и библиотеки</span>
+              <input
+                value={libraryRoot}
+                onChange={(event) => setLibraryRoot(event.target.value)}
+                placeholder="library"
+              />
+              <small>
+                Сюда складываются тайтлы, главы и рабочие файлы. При изменении пути существующие проекты будут
+                автоматически перемещены вместе с содержимым в новую папку, а пути в базе обновятся.
+              </small>
+            </label>
             <label className="field span-2">
               <span>Папка профиля браузера</span>
               <input
@@ -597,16 +638,33 @@ export function SettingsPage() {
                       <div>
                         <strong>{model.title}</strong>
                         <span className="model-meta">
-                          {KIND_LABELS[model.kind] || model.kind} · {model.required ? "обязательно" : "опционально"}
+                          {KIND_LABELS[model.kind] || model.kind} ·{" "}
+                          {model.recommended
+                            ? "базовая, рекомендуется"
+                            : model.required
+                              ? "обязательно"
+                              : "опционально"}
                           {model.size_hint ? ` · ${model.size_hint}` : ""}
                         </span>
                       </div>
                       <span
                         className={`status-chip ${
-                          model.status === "ready" ? "chip-green" : model.status === "partial" ? "chip-amber" : "chip-red"
+                          model.status === "ready"
+                            ? "chip-green"
+                            : model.status === "partial"
+                              ? "chip-amber"
+                              : model.required
+                                ? "chip-red"
+                                : "chip-muted"
                         }`}
                       >
-                        {model.status === "ready" ? "Готово" : model.status === "partial" ? "Неполная" : "Не найдено"}
+                        {model.status === "ready"
+                          ? "Готово"
+                          : model.status === "partial"
+                            ? "Неполная"
+                            : model.required
+                              ? "Не найдено"
+                              : "Не скачана"}
                       </span>
                     </div>
                     <p className="model-description">{model.description}</p>
@@ -652,6 +710,18 @@ export function SettingsPage() {
                           onClick={() => void copyText(model.command, model.title)}
                         >
                           <Icon name="copy" size={14} /> Команда hf
+                        </button>
+                      ) : null}
+                      {!model.required ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => void deleteModel(model)}
+                          disabled={downloadingModel !== null || deletingModel !== null || model.status === "missing"}
+                          title="Удалить скачанные файлы опциональной модели"
+                        >
+                          <Icon name="trash" size={14} />
+                          {deletingModel === model.id ? "Удаляем…" : "Удалить"}
                         </button>
                       ) : null}
                     </div>

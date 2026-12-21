@@ -42,11 +42,11 @@ class MLManager:
     @property
     def mocr(self):
         """Обратная совместимость: возвращает дефолтную модель OCR."""
-        return self.get_ocr("manga-ocr-base")
+        return self.get_ocr(config.DEFAULT_OCR_MODEL)
 
     def get_ocr(self, model_name: Optional[str] = None):
-        """Возвращает инстанс OCR-движка по имени папки в models/ocr или 'manga-ocr-base'."""
-        name = (model_name or "manga-ocr-base").strip()
+        """Возвращает инстанс OCR-движка по имени папки в models/ocr."""
+        name = (model_name or config.DEFAULT_OCR_MODEL).strip()
         with self._lock:
             if name in self._ocr_models:
                 return self._ocr_models[name]
@@ -72,8 +72,8 @@ class MLManager:
             self._ocr_models[name] = engine
             return engine
 
-    def load_manga_ocr(self, model_name: str = "manga-ocr-base"):
-        return self.get_ocr(model_name)
+    def load_manga_ocr(self, model_name: str | None = None):
+        return self.get_ocr(model_name or config.DEFAULT_OCR_MODEL)
 
     def _resolve_yolo_path(self, name: str) -> Optional[str]:
         """Ищет файл детектора; если сохранённое имя отсутствует — берёт доступную модель."""
@@ -102,8 +102,12 @@ class MLManager:
         return None
 
     def get_yolo(self, model_name: Optional[str] = None):
-        """Возвращает YOLO модель по имени файла или пути."""
-        name = (model_name or "v3.3.pt").strip()
+        """Возвращает YOLO модель по имени файла или пути (по умолчанию — свежая версия)."""
+        if model_name:
+            name = model_name.strip()
+        else:
+            available = config.get_available_detectors()
+            name = next(iter(available)) if available else config.DEFAULT_DETECTOR_MODEL
         with self._lock:
             if name in self._yolo_models:
                 return self._yolo_models[name]
@@ -119,7 +123,7 @@ class MLManager:
             if not target_path:
                 raise FileNotFoundError(
                     f"Модель детектора баблов '{name}' не найдена. "
-                    "Скачайте v3.3.pt в Настройках → Модели или положите файл в models/detect-bubble/."
+                    "Скачайте детектор в Настройках → Модели или положите .pt-файл в models/detect-bubble/."
                 )
 
             logger.info(f"Загрузка YOLO: {target_path}")
@@ -245,11 +249,11 @@ class MLManager:
         tasks = [
             (
                 "detector",
-                lambda: self.get_yolo(cfg.get("detector_model") or "v3.3.pt"),
+                lambda: self.get_yolo(cfg.get("detector_model") or None),
             ),
             (
                 "ocr",
-                lambda: self.get_ocr(cfg.get("ocr_model") or "manga-ocr-base"),
+                lambda: self.get_ocr(cfg.get("ocr_model") or config.DEFAULT_OCR_MODEL),
             ),
             (
                 "cleaner",

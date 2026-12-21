@@ -14,6 +14,7 @@ import {
   usePageImageMetrics,
 } from "@/lib/typeset"
 import type { ReflowOptions } from "@/lib/typeset"
+import { resolveEffectiveFontFamily } from "@/lib/font-registry"
 
 export interface BubbleReflowedState {
   storageText: string
@@ -59,7 +60,7 @@ export function useBubbleScreenLayout({
   // а useMemo ниже пересчитывает переносы по реальным метрикам.
   const fontsEpoch = useFontsEpoch()
 
-  const currentFont = box.fontFamily || "v_CCFaceFront"
+  const currentFont = resolveEffectiveFontFamily(box.fontFamily || "v_CCFaceFront")
 
   const display = useMemo(
     () =>

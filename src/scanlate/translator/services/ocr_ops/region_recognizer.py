@@ -35,7 +35,7 @@ def _int_crop_box(
     return x1, y1, x2, y2
 
 
-def _recognize(crop_img: Image.Image, ocr_model_name: str = "manga-ocr-base") -> str:
+def _recognize(crop_img: Image.Image, ocr_model_name: str = "hayai-ocr-v2.7-supernova") -> str:
     """Отправляет подготовленный кроп в выбранную OCR-модель под блокировкой MLManager."""
     ocr_instance = ml.get_ocr(ocr_model_name)
     with ml.lock, torch.inference_mode():
@@ -52,7 +52,7 @@ def ocr_image_region(
     rotation: float = 0.0,
     class_id: int = 0,
     other_boxes: Optional[List[Dict[str, Any]]] = None,
-    ocr_model_name: str = "manga-ocr-base",
+    ocr_model_name: str = "hayai-ocr-v2.7-supernova",
 ) -> str:
     """
     Вырезает область бабла и распознает через MangaOCR.

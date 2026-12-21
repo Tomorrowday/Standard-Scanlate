@@ -72,3 +72,4 @@ from .lifecycle import (  # noqa: F401
 )
 from .migration import migrate_structure  # noqa: F401
 from .rename import rename_series_folder  # noqa: F401
+from .core import relocate_library_root  # noqa: F401

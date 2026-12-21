@@ -11,6 +11,16 @@ import { useSyncExternalStore } from "react"
 import { API_BASE_URL } from "@/lib/api/client"
 import { fetchFonts, type ApiFont } from "@/lib/api/fonts"
 import { notifyFontsChanged } from "@/lib/typeset/layout/fonts-epoch"
+import { SYSTEM_FONT_ID, setAvailableFontIds } from "@/lib/font-registry"
+
+export {
+  SYSTEM_FONT_FAMILY,
+  SYSTEM_FONT_ID,
+  fontFamilyCssStack,
+  isFontAvailable,
+  resolveEffectiveFontFamily,
+  resolveFontFamily,
+} from "@/lib/font-registry"
 
 export interface MangaFontOption {
   id: string
@@ -34,7 +44,7 @@ export const MANGA_FONTS: MangaFontOption[] = [...DEFAULT_MANGA_FONTS]
 // Шрифты не входят в релиз: если пользователь не положил свои файлы в fonts/,
 // предлагаем системный шрифт (canvas/CSS использует fallback sans-serif).
 export const SYSTEM_FONT_OPTION: MangaFontOption = {
-  id: "__system__",
+  id: SYSTEM_FONT_ID,
   label: "Системный шрифт (sans-serif)",
   index: 1,
 }
@@ -70,17 +80,23 @@ function toOption(font: ApiFont, idx: number): MangaFontOption {
   return { id: font.id, label: font.label || font.id, index: idx + 1 }
 }
 
-async function registerFontFace(font: ApiFont): Promise<void> {
+async function registerFontFace(font: ApiFont): Promise<boolean> {
   if (typeof document === "undefined" || typeof FontFace === "undefined" || !document.fonts) {
-    return
+    return true
   }
   const key = `${font.id}\u0000${font.filename}`
-  if (registeredFaces.has(key)) return
-  const url = `${API_BASE_URL}/api/fonts/${encodeURIComponent(font.filename)}`
-  const face = new FontFace(font.id, `url("${url}")`, { display: "swap" })
-  await face.load()
-  document.fonts.add(face)
-  registeredFaces.add(key)
+  if (registeredFaces.has(key)) return true
+  try {
+    const url = `${API_BASE_URL}/api/fonts/${encodeURIComponent(font.filename)}`
+    const face = new FontFace(font.id, `url("${url}")`, { display: "swap" })
+    await face.load()
+    document.fonts.add(face)
+    registeredFaces.add(key)
+    return true
+  } catch (err) {
+    console.warn(`Не удалось загрузить шрифт ${font.filename}; используется системный:`, err)
+    return false
+  }
 }
 
 export function ensureMangaFontsLoaded(force = false): Promise<void> {
@@ -91,13 +107,26 @@ export function ensureMangaFontsLoaded(force = false): Promise<void> {
     try {
       const fonts = await fetchFonts()
       if (fonts.length > 0) {
-        await Promise.allSettled(fonts.map(registerFontFace))
-        MANGA_FONTS.splice(
-          0,
-          MANGA_FONTS.length,
-          ...fonts.map((font, idx) => toOption(font, idx))
-        )
+        const results = await Promise.allSettled(fonts.map(registerFontFace))
+        const loadedFonts = fonts.filter((_font, idx) => {
+          const result = results[idx]
+          return result.status === "fulfilled" && result.value
+        })
+        setAvailableFontIds(loadedFonts.map((font) => font.id))
+        if (loadedFonts.length > 0) {
+          MANGA_FONTS.splice(
+            0,
+            MANGA_FONTS.length,
+            ...loadedFonts.map((font, idx) => toOption(font, idx))
+          )
+        } else {
+          MANGA_FONTS.splice(0, MANGA_FONTS.length, {
+            ...SYSTEM_FONT_OPTION,
+            index: 1,
+          })
+        }
       } else {
+        setAvailableFontIds([])
         MANGA_FONTS.splice(0, MANGA_FONTS.length, {
           ...SYSTEM_FONT_OPTION,
           index: 1,
@@ -106,6 +135,7 @@ export function ensureMangaFontsLoaded(force = false): Promise<void> {
       notifyFontsChanged()
     } catch (err) {
       console.warn("Не удалось загрузить список шрифтов из папки fonts:", err)
+      setAvailableFontIds([])
       MANGA_FONTS.splice(0, MANGA_FONTS.length, {
         ...SYSTEM_FONT_OPTION,
         index: 1,

@@ -12,6 +12,7 @@ import { layoutBubbleTextLines } from "./bubble-layout-engine"
 import { resolveBubbleMasterFontSize } from "./auto-font-size"
 import { FORCED_SINGLE_LINE_MARKER, projectLinesToOriginalCase } from "./manual-reflow"
 import { registerLayoutCacheClearer } from "./fonts-epoch"
+import { resolveEffectiveFontFamily } from "../../font-registry"
 
 export interface BubbleDisplayMetrics {
   naturalW: number
@@ -58,7 +59,7 @@ function buildCacheKey(
     block.fontSize ?? "",
     block.originalFontSize ?? "",
     scaleWithBase ? 1 : 0,
-    block.fontFamily ?? "",
+    resolveEffectiveFontFamily(block.fontFamily),
     block.shape ?? "",
     block.paddingMode ?? "",
     block.isBold ? 1 : 0,
@@ -103,7 +104,7 @@ export function computeBubbleDisplayLines(
   )
   const masterBoxPixelW = boxW * metrics.naturalW
   const masterBoxPixelH = boxH * metrics.naturalH
-  const currentFont = block.fontFamily || "v_CCFaceFront"
+  const currentFont = resolveEffectiveFontFamily(block.fontFamily || "v_CCFaceFront")
   const padMode = block.paddingMode || "safe"
   const isMinHyphens = block.minHyphens !== false
 

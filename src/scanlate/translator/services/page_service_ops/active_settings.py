@@ -12,7 +12,7 @@ _cached_settings: Optional[Dict[str, Any]] = None
 
 _DEFAULT_SETTINGS: Dict[str, Any] = {
     "detector_model": "v3.3.pt",
-    "ocr_model": "manga-ocr-base",
+    "ocr_model": "hayai-ocr-v2.7-supernova",
     "clean_model": "anime-manga-big-lama.pt",
     "detect_conf": 0.25,
     "auto_oval_bubble": 1,
