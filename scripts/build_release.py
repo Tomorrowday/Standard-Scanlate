@@ -166,7 +166,17 @@ def build_release(output_dir: Path, version: str, *, allow_missing_frontends: bo
     return archive_path, checksum_path
 
 
+def _configure_output_encoding() -> None:
+    # На Windows-раннерах GitHub Actions stdout/stderr может быть cp1252,
+    # и печать русских сообщений падает с UnicodeEncodeError.
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _configure_output_encoding()
     parser = argparse.ArgumentParser(description="Сборка release-архива Standard Scanlate")
     parser.add_argument("--output-dir", default="release", help="Папка для архива (по умолчанию release/)")
     parser.add_argument("--version", default=None, help="Версия/тег релиза (например v0.1.0)")
