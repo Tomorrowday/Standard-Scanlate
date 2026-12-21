@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import sys
 import zipfile
 from pathlib import Path
@@ -102,34 +103,33 @@ def _is_excluded_dir(relative: str, name: str) -> bool:
 
 def collect_files(root: Path) -> list[Path]:
     files: list[Path] = []
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-        relative = path.relative_to(root).as_posix()
-        parts = relative.split("/")
-        excluded = False
-        # Проверяем все родительские папки, но разрешаем INCLUDED_BUILD_DIRS.
-        for index in range(len(parts) - 1):
-            parent_rel = "/".join(parts[: index + 1])
-            if parent_rel in INCLUDED_BUILD_DIRS:
+    # Обходим дерево с отсечением исключённых папок, чтобы не сканировать
+    # .venv, node_modules и прочие большие каталоги (иначе сборка на CI
+    # может висеть на обходе десятков тысяч лишних файлов).
+    for current, dirnames, filenames in os.walk(root, topdown=True):
+        current_path = Path(current)
+        relative_dir = current_path.relative_to(root).as_posix()
+        kept_dirs: list[str] = []
+        for name in sorted(dirnames):
+            relative = name if relative_dir == "." else f"{relative_dir}/{name}"
+            if relative in INCLUDED_BUILD_DIRS or not _is_excluded_dir(relative, name):
+                kept_dirs.append(name)
+        dirnames[:] = kept_dirs
+        for name in sorted(filenames):
+            path = current_path / name
+            relative = path.relative_to(root).as_posix()
+            if path.name in EXCLUDED_FILES or path.name.startswith(".env.") and path.name != ".env.example":
                 continue
-            if _is_excluded_dir(parent_rel, parts[index]):
-                excluded = True
-                break
-        if excluded:
-            continue
-        if path.name in EXCLUDED_FILES or path.name.startswith(".env.") and path.name != ".env.example":
-            continue
-        if relative in EXCLUDED_RELATIVE_FILES:
-            continue
-        if relative.startswith("scripts/") and relative not in RELEASE_SCRIPTS:
-            continue
-        if path.suffix.lower() in EXCLUDED_SUFFIXES:
-            continue
-        if path.name == ".update_tmp" or path.name.endswith(".update_tmp"):
-            continue
-        files.append(path)
-    return files
+            if relative in EXCLUDED_RELATIVE_FILES:
+                continue
+            if relative.startswith("scripts/") and relative not in RELEASE_SCRIPTS:
+                continue
+            if path.suffix.lower() in EXCLUDED_SUFFIXES:
+                continue
+            if path.name == ".update_tmp" or path.name.endswith(".update_tmp"):
+                continue
+            files.append(path)
+    return sorted(files)
 
 
 def build_release(output_dir: Path, version: str, *, allow_missing_frontends: bool = False) -> tuple[Path, Path]:
