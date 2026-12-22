@@ -38,7 +38,8 @@ HuggingFace автоматически при первом обращении; �
 | PaddleOCR-VL For Manga | `models/ocr/PaddleOCR-VL-For-Manga/` | ~1.9 ГБ | https://huggingface.co/jzhang533/PaddleOCR-VL-For-Manga |
 
 Без brush-модели клин работает через эвристику OpenCV (`brush_model=opencv`).
-Дополнительные OCR-модели требуют много VRAM (рекомендуется 8–12+ ГБ) и
+По практике все перечисленные модели вместе занимают не больше ~3,5 ГБ
+видеопамяти (комфортно хватает GPU с 4 ГБ VRAM). Дополнительные OCR-модели
 содержат собственный Python-код (`trust_remote_code`), который выполняется
 локально при загрузке модели.
 
