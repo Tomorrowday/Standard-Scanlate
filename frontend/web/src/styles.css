@@ -102,6 +102,7 @@ img {
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   gap: 26px;
@@ -129,6 +130,7 @@ img {
 
 .brand {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 12px;
   padding: 0 6px;
@@ -171,14 +173,37 @@ img {
 
 .side-nav {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 5px;
   position: relative;
   z-index: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(238, 242, 248, 0.22) transparent;
+  padding-right: 2px;
+  margin-right: -2px;
+}
+
+.side-nav::-webkit-scrollbar {
+  width: 6px;
+}
+
+.side-nav::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(238, 242, 248, 0.22);
+}
+
+.side-nav::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .side-link {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 11px;
   padding: 11px 13px;
@@ -225,6 +250,7 @@ img {
 }
 
 .side-section-label {
+  flex: none;
   margin: 12px 8px 2px;
   color: rgba(238, 242, 248, 0.34);
   font-size: 10.5px;
@@ -234,6 +260,7 @@ img {
 }
 
 .side-nav-spacer {
+  flex: none;
   height: 10px;
 }
 
@@ -257,6 +284,7 @@ img {
 }
 
 .sidebar-foot {
+  flex: none;
   margin-top: auto;
   position: relative;
   z-index: 1;
@@ -3162,11 +3190,15 @@ img {
 
   .side-nav {
     order: 3;
+    flex: none;
     flex-direction: row;
     width: 100%;
     gap: 2px;
     overflow-x: auto;
+    overflow-y: hidden;
+    padding-right: 0;
     padding-bottom: 2px;
+    margin-right: 0;
   }
 
   .side-link {
@@ -3197,6 +3229,41 @@ img {
 
   .main-content {
     padding: 24px 20px 52px;
+  }
+}
+
+/* Низкие окна (ТВ, ноутбуки с масштабированием): сайдбар компактнее и прокручивается */
+@media (max-height: 940px) and (min-width: 921px) {
+  .sidebar {
+    gap: 16px;
+    padding: 18px 14px 14px;
+  }
+
+  .side-nav {
+    gap: 3px;
+  }
+
+  .side-link {
+    padding: 8px 12px;
+  }
+
+  .side-section-label {
+    margin: 8px 8px 1px;
+  }
+
+  .side-nav-spacer {
+    height: 4px;
+  }
+
+  .sidebar-note {
+    padding: 10px 11px;
+  }
+}
+
+@media (max-height: 720px) and (min-width: 921px) {
+  .brand-text small,
+  .sidebar-note {
+    display: none;
   }
 }
 
