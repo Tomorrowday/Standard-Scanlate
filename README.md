@@ -197,12 +197,13 @@
 в интернет и антивирус не блокирует `start.bat`. При ошибке окно консоли покажет текст
 проблемы — его можно приложить к issue.
 
-**При запуске ошибка `OSError: [WinError 126]` с `torch\lib\c10.dll` или сообщение
-«Microsoft Visual C++ Redistributable is not installed».**
-В системе не хватает Microsoft Visual C++ Redistributable 2015–2022 (x64). `start.bat`
-ставит его автоматически при первом запуске — подтвердите запрос прав администратора (UAC).
-Если установка не удалась (нет прав администратора, отменён UAC или закрыт доступ в интернет),
-установите его вручную с
+**При запуске ошибка `OSError: [WinError 126]` или `[WinError 1114]` с `torch\lib\c10.dll`
+либо сообщение «Microsoft Visual C++ Redistributable is not installed».**
+В системе не хватает Microsoft Visual C++ Redistributable 2015–2022 (x64) или установлена
+слишком старая версия (PyTorch 2.9 требует `msvcp140.dll` 14.40 и новее). `start.bat`
+проверяет версию и ставит/обновляет его автоматически — подтвердите запрос прав
+администратора (UAC). Если установка не удалась (нет прав администратора, отменён UAC или
+закрыт доступ в интернет), установите его вручную с
 [https://aka.ms/vs/17/release/vc_redist.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe)
 и снова запустите `start.bat`.
 
