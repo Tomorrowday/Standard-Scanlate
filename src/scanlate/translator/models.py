@@ -194,6 +194,8 @@ class GlobalSettings(Base):
     default_padding = Column(Text, default="safe")
     default_hyphenation = Column(Integer, default=1)
     default_stroke = Column(Integer, default=0)
+    # Толщина обводки текста в px базовой страницы 1200px.
+    stroke_width = Column(Float, default=2.0)
     font_bubble = Column(Text, default="v_CCFaceFront")
     font_thought = Column(Text, default="v_CCFaceFront")
     font_sfx = Column(Text, default="v_Mighty Zeo 2.0")

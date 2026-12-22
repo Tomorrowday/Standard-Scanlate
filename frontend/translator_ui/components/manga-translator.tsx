@@ -39,6 +39,7 @@ import { usePageActions } from "@/hooks/use-page-actions"
 import { useBatchChapterActions } from "@/hooks/use-batch-chapter-actions"
 import { useUiLayerOpen } from "@/lib/ui-layer-store"
 import { useUnsavedGuard } from "@/hooks/use-unsaved-guard"
+import { DEFAULT_STROKE_WIDTH } from "@/lib/typeset/stroke"
 
 export interface MangaTranslatorProps {}
 
@@ -257,6 +258,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     currentPageId: currentPage?.id ?? null,
     titleDefaultFontSize: settings.titleFontSize,
     titleAutoFontScaleWithBase: settings.autoFontScaleWithBase,
+    titleStrokeWidth: settings.globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH,
     onSaveCurrentPage: () => blocks.saveBlocks(true),
     onPageStatusUpdate: pageState.handlePageStatusUpdate,
     onCompleteBatch: () => setSidebarRefreshTrigger((prev) => prev + 1),
@@ -386,6 +388,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
           autoOvalBubble={settings.globalSettings.auto_oval_bubble ?? true}
           autoReshapeFreeText={settings.globalSettings.auto_reshape_free_text ?? false}
           freeTextAspectRatio={settings.globalSettings.free_text_aspect_ratio ?? 1.5}
+          strokeWidth={settings.globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH}
           brushSize={brushSize}
           onBrushResize={actions.handleBrushResize}
           activeTool={activeTool}

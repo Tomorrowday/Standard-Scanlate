@@ -19,6 +19,7 @@ import { BubbleJapTooltip } from "./bubble-jap-tooltip"
 import { BubbleResizeHandles } from "./bubble-resize-handles"
 import { BubbleTypesetView } from "./bubble-typeset-view"
 import { BubbleColorFrameView } from "./bubble-color-frame-view"
+import { DEFAULT_STROKE_WIDTH } from "@/lib/typeset/stroke"
 
 export interface BubbleOverlayItemProps {
   box: TextBlock
@@ -42,6 +43,8 @@ export interface BubbleOverlayItemProps {
   /** Авто-переориентация Free-Text (класс 2) после первого перевода. */
   autoReshapeFreeText?: boolean
   freeTextAspectRatio?: number
+  /** Толщина обводки в px базовой страницы 1200px. */
+  strokeWidth?: number
   hasCleanScan?: boolean
   onStartTransform: (e: React.MouseEvent, box: TextBlock, action: EditAction) => void
   onSelect: (id: string) => void
@@ -69,6 +72,7 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
   autoOvalBubble = true,
   autoReshapeFreeText = false,
   freeTextAspectRatio = 1.5,
+  strokeWidth = DEFAULT_STROKE_WIDTH,
   hasCleanScan = false,
   onStartTransform,
   onSelect,
@@ -95,6 +99,7 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
     editableLines,
     finalScreenFontSize,
     finalScreenLineHeight,
+    finalScreenStrokeWidth,
     currentFont,
     masterBoxPixelH,
     screenScale,
@@ -106,6 +111,7 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
     currentH,
     defaultFontSize,
     autoFontScaleWithBase,
+    strokeWidth,
   })
 
   const handleMouseDown = (e: React.MouseEvent, action: EditAction) => {
@@ -208,6 +214,7 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
           currentFont={currentFont}
           finalScreenFontSize={finalScreenFontSize}
           finalScreenLineHeight={finalScreenLineHeight}
+          finalScreenStrokeWidth={finalScreenStrokeWidth}
           {...positionProps}
         />
         {/* Плашка JP рендерится рядом, а не внутри повёрнутого контейнера бабла:

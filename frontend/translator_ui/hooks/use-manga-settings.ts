@@ -4,6 +4,7 @@
 import { useState, useEffect, useCallback, useRef } from "react"
 import type { TitleSettings } from "@/lib/types"
 import { getGlobalSettings, updateTitleSettings } from "@/lib/api"
+import { DEFAULT_STROKE_WIDTH } from "@/lib/typeset/stroke"
 
 const DEFAULT_GLOBAL_SETTINGS: TitleSettings = {
   ocr_model: "hayai-ocr-v2.7-supernova",
@@ -11,6 +12,7 @@ const DEFAULT_GLOBAL_SETTINGS: TitleSettings = {
   default_padding: "safe",
   default_hyphenation: true,
   default_stroke: false,
+  stroke_width: DEFAULT_STROKE_WIDTH,
   font_bubble: "v_CCFaceFront",
   font_thought: "v_CCFaceFront",
   font_sfx: "v_Mighty Zeo 2.0",

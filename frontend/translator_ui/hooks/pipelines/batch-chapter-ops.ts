@@ -14,7 +14,7 @@ import {
   pickAndImportChapterScript,
   runCleanPage,
 } from "@/lib/api"
-import { loadImage, bakePageBlob, mapDbBlockToTextBlock } from "@/lib/typeset"
+import { DEFAULT_STROKE_WIDTH, loadImage, bakePageBlob, mapDbBlockToTextBlock } from "@/lib/typeset"
 import { notifyError, notifySuccess } from "@/lib/ui-feedback"
 import type {
   BatchChapterActionsProps,
@@ -27,6 +27,7 @@ export interface BatchChapterOpsContext {
   chapterId?: number
   titleDefaultFontSize: number
   titleAutoFontScaleWithBase?: boolean
+  titleStrokeWidth?: number
   ensureCurrentPageSaved: () => Promise<void>
   setProgress: (progress: BatchProgress | null) => void
   setJustFinished: (action: BatchAction | null) => void
@@ -66,7 +67,8 @@ export async function exportBakePageOp(ctx: BatchChapterOpsContext, page: PageIt
     baseImg,
     blocks,
     ctx.titleDefaultFontSize,
-    ctx.titleAutoFontScaleWithBase ?? true
+    ctx.titleAutoFontScaleWithBase ?? true,
+    ctx.titleStrokeWidth ?? DEFAULT_STROKE_WIDTH
   )
 
   if (!blob) {

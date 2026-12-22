@@ -85,6 +85,7 @@ def test_safe_migration_adds_missing_columns(tmp_path, monkeypatch):
         "clean_lama_thought",
         "clean_lama_free_text",
         "clean_lama_sfx",
+        "stroke_width",
     } <= columns
 
 
@@ -198,6 +199,30 @@ def test_smart_clean_class_method_defaults_and_partial_update():
     assert bool(final["clean_lama_thought"]) is False
     assert bool(final["clean_lama_free_text"]) is True
     assert bool(final["clean_lama_sfx"]) is False
+
+
+def test_stroke_width_default_clamp_and_partial_update():
+    from scanlate.translator.routers.projects_handlers.global_settings import (
+        get_global_settings_endpoint,
+        update_global_settings_endpoint,
+    )
+
+    invalidate_global_settings_cache()
+    defaults = get_global_settings_endpoint()["settings"]
+    assert defaults["stroke_width"] == pytest.approx(2.0)
+
+    res = update_global_settings_endpoint(UpdateTitleSettingsRequest(stroke_width=99))
+    assert res["settings"]["stroke_width"] == pytest.approx(10.0)
+
+    res = update_global_settings_endpoint(UpdateTitleSettingsRequest(stroke_width=-5))
+    assert res["settings"]["stroke_width"] == pytest.approx(0.5)
+
+    res = update_global_settings_endpoint(UpdateTitleSettingsRequest(stroke_width=3.25))
+    assert res["settings"]["stroke_width"] == pytest.approx(3.25)
+
+    # Частичное обновление другого поля сохраняет толщину обводки.
+    update_global_settings_endpoint(UpdateTitleSettingsRequest(font_bubble="Betina Script"))
+    assert get_active_global_settings()["stroke_width"] == pytest.approx(3.25)
 
 
 def test_get_active_global_settings_reads_database_and_caches():

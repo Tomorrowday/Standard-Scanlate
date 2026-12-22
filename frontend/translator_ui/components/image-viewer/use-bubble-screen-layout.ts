@@ -10,6 +10,7 @@ import { useMemo } from "react"
 import {
   computeBubbleDisplayLines,
   reflowFromManualLines,
+  resolveStrokeWidthPx,
   useFontsEpoch,
   usePageImageMetrics,
 } from "@/lib/typeset"
@@ -29,6 +30,8 @@ export interface UseBubbleScreenLayoutParams {
   defaultFontSize: number
   /** Умножать Auto-кегль на базовый кегль тайтла. */
   autoFontScaleWithBase?: boolean
+  /** Толщина обводки в px базовой страницы 1200px. */
+  strokeWidth?: number
 }
 
 export interface BubbleScreenLayout {
@@ -36,6 +39,7 @@ export interface BubbleScreenLayout {
   editableLines: string[]
   finalScreenFontSize: number
   finalScreenLineHeight: number
+  finalScreenStrokeWidth: number
   currentFont: string
   masterBoxPixelH: number
   screenScale: number
@@ -52,6 +56,7 @@ export function useBubbleScreenLayout({
   currentH,
   defaultFontSize,
   autoFontScaleWithBase = true,
+  strokeWidth,
 }: UseBubbleScreenLayoutParams): BubbleScreenLayout {
   // Единый стор метрик скана: один ResizeObserver живёт в ImageViewer,
   // а 25+ баблов лишь подписываются на готовые значения.
@@ -87,6 +92,7 @@ export function useBubbleScreenLayout({
   const scale = naturalH > 0 ? displayH / naturalH : 1
   const finalScreenFontSize = Math.max(6, Number((masterActualFontSize * scale).toFixed(2)))
   const finalScreenLineHeight = Math.max(7, Number((masterLineHeight * scale).toFixed(2)))
+  const finalScreenStrokeWidth = Number(resolveStrokeWidthPx(strokeWidth, displayH).toFixed(2))
 
   const computeReflowedState = (
     snapshotLines: string[],
@@ -103,6 +109,7 @@ export function useBubbleScreenLayout({
     editableLines,
     finalScreenFontSize,
     finalScreenLineHeight,
+    finalScreenStrokeWidth,
     currentFont,
     masterBoxPixelH,
     screenScale: scale,

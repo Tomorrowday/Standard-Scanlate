@@ -25,6 +25,7 @@ class UpdateTitleSettingsRequest(BaseModel):
     default_padding: Optional[str] = None
     default_hyphenation: Optional[bool] = None
     default_stroke: Optional[bool] = None
+    stroke_width: Optional[float] = None
     font_bubble: Optional[str] = None
     font_thought: Optional[str] = None
     font_sfx: Optional[str] = None

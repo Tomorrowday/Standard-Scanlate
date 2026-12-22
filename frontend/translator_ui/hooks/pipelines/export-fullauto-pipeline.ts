@@ -1,7 +1,7 @@
 // manga_ui/hooks/pipelines/export-fullauto-pipeline.ts
 // Экспорт запечённой страницы и полный авто-проход (детекция -> OCR -> клин -> экспорт)
 
-import { bakePageBlob, loadImage } from "@/lib/typeset"
+import { DEFAULT_STROKE_WIDTH, bakePageBlob, loadImage } from "@/lib/typeset"
 import {
   getPageCleanImageUrl,
   getPageImageUrl,
@@ -56,7 +56,8 @@ export async function executeExportPage(ctx: PagePipelineContext): Promise<void>
       baseImg,
       blocksSnapshot,
       globalSettings.default_font_size || 14,
-      Boolean(globalSettings.auto_font_scale_with_base ?? true)
+      Boolean(globalSettings.auto_font_scale_with_base ?? true),
+      globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH
     )
 
     if (!blob) throw new Error("Не удалось создать Blob изображения в Canvas")
@@ -180,7 +181,8 @@ export async function executeFullAuto(
       cleanImg,
       currentBlocks,
       globalSettings.default_font_size || 14,
-      Boolean(globalSettings.auto_font_scale_with_base ?? true)
+      Boolean(globalSettings.auto_font_scale_with_base ?? true),
+      globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH
     )
 
     if (blob) {

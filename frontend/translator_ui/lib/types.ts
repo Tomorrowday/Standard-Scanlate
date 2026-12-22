@@ -75,6 +75,8 @@ export interface TitleSettings {
   default_padding?: PaddingMode
   default_hyphenation?: boolean
   default_stroke?: boolean
+  /** Толщина обводки в px базовой страницы 1200px. */
+  stroke_width?: number
   font_bubble?: string
   font_thought?: string
   font_sfx?: string

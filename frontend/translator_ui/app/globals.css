@@ -12,31 +12,8 @@
   font-family: 'Comfortaa', cursive, sans-serif;
 }
 
-/* Стиль белой обводки текста для читаемости на темном фоне */
-.manga-text-stroke {
-  text-shadow:
-    -1.5px -1.5px 0 #fff,
-     1.5px -1.5px 0 #fff,
-    -1.5px  1.5px 0 #fff,
-     1.5px  1.5px 0 #fff,
-     0px -1.5px 0 #fff,
-     0px  1.5px 0 #fff,
-    -1.5px  0px 0 #fff,
-     1.5px  0px 0 #fff;
-}
-
-/* Стиль черной обводки текста для читаемости белого шрифта на светлом фоне */
-.manga-text-stroke-black {
-  text-shadow:
-    -1.5px -1.5px 0 #000,
-     1.5px -1.5px 0 #000,
-    -1.5px  1.5px 0 #000,
-     1.5px  1.5px 0 #000,
-     0px -1.5px 0 #000,
-     0px  1.5px 0 #000,
-    -1.5px  0px 0 #000,
-     1.5px  0px 0 #000;
-}
+/* Обводка текста теперь задаётся динамически в BubbleTypesetView
+   по глобальной настройке stroke_width (lib/typeset/stroke.ts). */
 
 @custom-variant dark (&:is(.dark *));
 

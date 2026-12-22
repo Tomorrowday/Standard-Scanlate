@@ -15,6 +15,7 @@ import { SettingsTogglesTab } from "@/components/settings-modal/settings-toggles
 import { SettingsParametersTab } from "@/components/settings-modal/settings-parameters-tab"
 import { openUiLayer } from "@/lib/ui-layer-store"
 import { notifyError } from "@/lib/ui-feedback"
+import { DEFAULT_STROKE_WIDTH, clampStrokeWidth } from "@/lib/typeset/stroke"
 
 export interface SettingsModalProps {
   onClose: () => void
@@ -50,6 +51,7 @@ export function SettingsModal({
   const [defaultPadding, setDefaultPadding] = useState<"safe" | "fit">("safe")
   const [defaultHyphenation, setDefaultHyphenation] = useState<boolean>(true)
   const [defaultStroke, setDefaultStroke] = useState<boolean>(false)
+  const [strokeWidth, setStrokeWidth] = useState<number>(DEFAULT_STROKE_WIDTH)
 
   // Тогглы клинера (LaMa)
   const [lamaDownscale, setLamaDownscale] = useState<boolean>(false)
@@ -133,6 +135,7 @@ export function SettingsModal({
           if (s.default_padding) setDefaultPadding(s.default_padding)
           if (s.default_hyphenation !== undefined) setDefaultHyphenation(Boolean(s.default_hyphenation))
           if (s.default_stroke !== undefined) setDefaultStroke(Boolean(s.default_stroke))
+          if (s.stroke_width !== undefined) setStrokeWidth(clampStrokeWidth(s.stroke_width))
 
           if (s.lama_downscale !== undefined) setLamaDownscale(Boolean(s.lama_downscale))
           if (s.show_sfx !== undefined) setShowSfx(Boolean(s.show_sfx))
@@ -184,6 +187,7 @@ export function SettingsModal({
         default_padding: defaultPadding,
         default_hyphenation: defaultHyphenation,
         default_stroke: defaultStroke,
+        stroke_width: clampStrokeWidth(strokeWidth),
         lama_downscale: lamaDownscale,
         show_sfx: showSfx,
         dict_nlp_mode: dictNlpMode,
@@ -302,6 +306,8 @@ export function SettingsModal({
               onDefaultHyphenationChange={setDefaultHyphenation}
               defaultStroke={defaultStroke}
               onDefaultStrokeChange={setDefaultStroke}
+              strokeWidth={strokeWidth}
+              onStrokeWidthChange={setStrokeWidth}
               exportFormat={exportFormat}
               onExportFormatChange={setExportFormat}
               autoReshapeFreeText={autoReshapeFreeText}

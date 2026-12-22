@@ -106,6 +106,8 @@ export interface SettingsTogglesTabProps {
   onDefaultHyphenationChange: (value: boolean) => void
   defaultStroke: boolean
   onDefaultStrokeChange: (value: boolean) => void
+  strokeWidth: number
+  onStrokeWidthChange: (value: number) => void
   exportFormat: ExportFormat
   onExportFormatChange: (value: ExportFormat) => void
   autoReshapeFreeText: boolean
@@ -143,6 +145,8 @@ export function SettingsTogglesTab({
   onDefaultHyphenationChange,
   defaultStroke,
   onDefaultStrokeChange,
+  strokeWidth,
+  onStrokeWidthChange,
   exportFormat,
   onExportFormatChange,
   autoReshapeFreeText,
@@ -379,36 +383,87 @@ export function SettingsTogglesTab({
         </button>
       </div>
 
-      {/* Тоггл: Обводка текста по умолчанию */}
-      <div className="flex items-start justify-between rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
-        <div className="space-y-1 pr-4">
-          <div className="flex items-center gap-2">
-            <Paintbrush className="h-4 w-4 text-amber-400" />
-            <label className="text-xs font-semibold text-slate-200">
-              Обводка текста по умолчанию (Stroke)
-            </label>
+      {/* Тоггл и толщина обводки текста */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="flex items-start justify-between">
+          <div className="space-y-1 pr-4">
+            <div className="flex items-center gap-2">
+              <Paintbrush className="h-4 w-4 text-amber-400" />
+              <label className="text-xs font-semibold text-slate-200">
+                Обводка текста по умолчанию (Stroke)
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              <strong>Выключено (по умолчанию):</strong> новый текст создаётся без контурной обводки.<br />
+              <strong>Включено:</strong> все новые баблы (автодетект и ручное рисование) сразу получают обводку вокруг букв.
+            </p>
           </div>
-          <p className="text-[11px] text-slate-400 leading-relaxed">
-            <strong>Выключено (по умолчанию):</strong> новый текст создаётся без контурной обводки.<br />
-            <strong>Включено:</strong> все новые баблы (автодетект и ручное рисование) сразу получают обводку вокруг букв.
-          </p>
+
+          <button
+            type="button"
+            onClick={() => onDefaultStrokeChange(!defaultStroke)}
+            className={[
+              "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+              defaultStroke ? "bg-amber-600" : "bg-slate-800",
+            ].join(" ")}
+          >
+            <span
+              className={[
+                "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+                defaultStroke ? "translate-x-5" : "translate-x-0",
+              ].join(" ")}
+            />
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onDefaultStrokeChange(!defaultStroke)}
-          className={[
-            "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
-            defaultStroke ? "bg-amber-600" : "bg-slate-800",
-          ].join(" ")}
-        >
-          <span
-            className={[
-              "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
-              defaultStroke ? "translate-x-5" : "translate-x-0",
-            ].join(" ")}
+        <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium text-slate-300">
+              Толщина обводки (при высоте страницы 1200 px)
+            </span>
+            <span className="rounded bg-slate-950 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-300">
+              {strokeWidth.toFixed(2)} px
+            </span>
+          </div>
+
+          <input
+            type="range"
+            min={0.5}
+            max={10}
+            step={0.25}
+            value={strokeWidth}
+            onChange={(e) => onStrokeWidthChange(Number(e.target.value))}
+            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-700 accent-amber-500"
           />
-        </button>
+
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { label: "Тонкая", value: 1 },
+              { label: "Стандарт", value: 2 },
+              { label: "Средняя", value: 3.5 },
+              { label: "Жирная", value: 5 },
+              { label: "Очень жирная", value: 8 },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => onStrokeWidthChange(preset.value)}
+                className={[
+                  "rounded px-2 py-0.5 text-[10px] font-semibold transition-colors",
+                  Math.abs(strokeWidth - preset.value) < 0.005
+                    ? "bg-amber-600 text-white"
+                    : "bg-slate-800 text-slate-400 hover:text-slate-200",
+                ].join(" ")}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <p className="text-[10px] leading-relaxed text-slate-500">
+            Применяется к превью и запеканию для всех блоков с включённой обводкой, масштабируется вместе со страницей.
+          </p>
+        </div>
       </div>
 
       {/* Тоггл: Авто-переориентация Free-Text после перевода */}

@@ -44,6 +44,7 @@ export interface BatchChapterActionsProps {
   currentPageId: number | null
   titleDefaultFontSize?: number
   titleAutoFontScaleWithBase?: boolean
+  titleStrokeWidth?: number
   onSaveCurrentPage?: () => Promise<void>
   onPageStatusUpdate?: (pageId: number, status: PageStatus, cleanPath?: string) => void
   onRefreshCurrent: (action?: BatchAction) => void

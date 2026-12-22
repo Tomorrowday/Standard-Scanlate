@@ -9,7 +9,7 @@ import type React from "react"
 import { useRef, useState, useCallback, useEffect, useMemo } from "react"
 import { FolderOpen, Loader2 } from "lucide-react"
 import type { TextBlock } from "@/lib/types"
-import { setPageImageMetrics, usePageImageMetrics } from "@/lib/typeset"
+import { DEFAULT_STROKE_WIDTH, setPageImageMetrics, usePageImageMetrics } from "@/lib/typeset"
 import { releaseVram, type BrushMaskRect } from "@/lib/api/pages"
 import { useHotkeysConfig } from "@/hooks/use-manga-hotkeys"
 import { useBoxTransform, type DrawRect } from "@/hooks/use-box-transform"
@@ -37,6 +37,8 @@ export interface ImageViewerProps {
   /** Авто-переориентация Free-Text (класс 2) после первого перевода. */
   autoReshapeFreeText?: boolean
   freeTextAspectRatio?: number
+  /** Толщина обводки текста в px базовой страницы 1200px. */
+  strokeWidth?: number
   brushSize: number
   onBrushResize: (delta: number) => void
   activeTool: "box" | "brush"
@@ -74,6 +76,7 @@ export function ImageViewer({
   autoOvalBubble = true,
   autoReshapeFreeText = false,
   freeTextAspectRatio = 1.5,
+  strokeWidth = DEFAULT_STROKE_WIDTH,
   brushSize,
   onBrushResize,
   activeTool,
@@ -380,6 +383,7 @@ export function ImageViewer({
                   autoOvalBubble={autoOvalBubble}
                   autoReshapeFreeText={autoReshapeFreeText}
                   freeTextAspectRatio={freeTextAspectRatio}
+                  strokeWidth={strokeWidth}
                   hasCleanScan={hasCleanScan}
                   onStartTransform={startTransform}
                   onSelect={onSelect}

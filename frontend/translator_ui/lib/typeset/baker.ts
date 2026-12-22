@@ -7,6 +7,7 @@
 import type { TextBlock } from "../types"
 import { layoutBubbleTextLines, resolveBubbleMasterFontSize } from "./layout"
 import { resolveEffectiveFontFamily } from "../font-registry"
+import { DEFAULT_STROKE_WIDTH, resolveCanvasStrokeLineWidth } from "./stroke"
 
 export interface CropRect {
   x: number
@@ -107,7 +108,8 @@ export async function bakePageBlob(
   img: HTMLImageElement,
   blocks: TextBlock[],
   defaultFontSize: number = 14,
-  autoFontScaleWithBase: boolean = true
+  autoFontScaleWithBase: boolean = true,
+  strokeWidth: number = DEFAULT_STROKE_WIDTH
 ): Promise<Blob | null> {
   if (typeof document !== "undefined" && document.fonts) {
     await document.fonts.ready
@@ -183,7 +185,9 @@ export async function bakePageBlob(
 
       if (box.hasStroke) {
         ctx.strokeStyle = isWhiteText ? "#000000" : "#FFFFFF"
-        ctx.lineWidth = Math.max(3, actualFontSize * 0.18)
+        // Толщина задаётся в настройках относительно базовой страницы 1200px
+        // и не зависит от кегля — превью и запекание используют одну формулу.
+        ctx.lineWidth = resolveCanvasStrokeLineWidth(strokeWidth, canvas.height)
         ctx.lineJoin = "round"
         ctx.strokeText(line, centerX, ly)
       }

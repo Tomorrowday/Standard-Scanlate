@@ -7,6 +7,7 @@ import type React from "react"
 import type { TextBlock } from "@/lib/types"
 import type { EditAction } from "@/hooks/use-box-transform"
 import { fontFamilyCssStack } from "@/lib/font-registry"
+import { buildTextStrokeShadow } from "@/lib/typeset/stroke"
 
 export interface BubbleTypesetViewProps {
   box: TextBlock
@@ -23,6 +24,8 @@ export interface BubbleTypesetViewProps {
   currentFont: string
   finalScreenFontSize: number
   finalScreenLineHeight: number
+  /** Видимая толщина обводки на экране, px. */
+  finalScreenStrokeWidth: number
   onMouseDown: (e: React.MouseEvent, action: EditAction) => void
   onDoubleClick: (e: React.MouseEvent) => void
   handles: React.ReactNode
@@ -43,6 +46,7 @@ export function BubbleTypesetView({
   currentFont,
   finalScreenFontSize,
   finalScreenLineHeight,
+  finalScreenStrokeWidth,
   onMouseDown,
   onDoubleClick,
   handles,
@@ -57,11 +61,6 @@ export function BubbleTypesetView({
         isWhiteText ? "text-white" : "text-black",
         box.isBold ? "font-bold" : "font-normal",
         box.isItalic ? "italic" : "not-italic",
-        box.hasStroke
-          ? isWhiteText
-            ? "manga-text-stroke-black"
-            : "manga-text-stroke"
-          : "",
         isSelected ? "z-30" : showJapOverlay ? "hover:z-30 z-10" : "z-10",
         !isEllipse &&
           (isSelected
@@ -80,6 +79,14 @@ export function BubbleTypesetView({
         fontFamily: fontFamilyCssStack(currentFont),
         fontSize: `${finalScreenFontSize}px`,
         lineHeight: `${finalScreenLineHeight}px`,
+        ...(box.hasStroke
+          ? {
+              textShadow: buildTextStrokeShadow(
+                finalScreenStrokeWidth,
+                isWhiteText ? "#000" : "#fff"
+              ),
+            }
+          : {}),
       }}
       title="Двойной клик — редактировать текст прямо на скане"
     >
