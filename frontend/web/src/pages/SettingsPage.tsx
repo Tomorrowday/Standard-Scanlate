@@ -679,8 +679,17 @@ export function SettingsPage() {
                         <Icon name="folder" size={13} /> Открыть
                       </button>
                     </div>
-                    {model.status !== "ready" && model.missing_files.length > 0 ? (
-                      <p className="model-missing">Не хватает: {model.missing_files.join(", ")}</p>
+                    {model.status !== "ready" &&
+                    model.missing_files.length > 0 &&
+                    (model.required || model.status === "partial") ? (
+                      <p
+                        className={`model-missing ${
+                          model.status === "partial" && !model.required ? "model-missing-partial" : ""
+                        }`}
+                      >
+                        {model.status === "partial" ? "Загрузка неполная, не хватает: " : "Не хватает: "}
+                        {model.missing_files.join(", ")}
+                      </p>
                     ) : null}
                     {model.status !== "ready" && model.manual_hint ? (
                       <p className="model-hint">{model.manual_hint}</p>
@@ -934,7 +943,7 @@ export function SettingsPage() {
           <div className="card-head">
             <div>
               <h2>О приложении</h2>
-              <p>Локальная версия {systemInfo?.app_version || "0.1.2"} · FastAPI, SQLite, React, Playwright.</p>
+              <p>Локальная версия {systemInfo?.app_version || "0.1.3"} · FastAPI, SQLite, React, Playwright.</p>
             </div>
           </div>
           <div className="about-links">

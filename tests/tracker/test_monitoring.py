@@ -8,8 +8,9 @@ from sqlalchemy import select
 from scanlate.tracker.models import Chapter, CheckRun, Series
 from scanlate.tracker.schemas import ChapterCreate, SeriesCreate
 from scanlate.tracker.services.monitoring import apply_check_result
-from scanlate.tracker.services.tracker import create_chapter, create_series
+from scanlate.tracker.services.tracker import create_chapter, create_series, next_release_info
 from scanlate.tracker.sources import CheckResult, ReleaseInfo, SourceMetadata
+from scanlate.tracker.sources.pocket import PocketAdapter
 
 pytestmark = pytest.mark.unit
 
@@ -150,3 +151,59 @@ def test_apply_check_splits_pocket_parts_and_restores_special_numbers(db):
         assert chapters["ep-2-1"].number == 2.01
         assert chapters["ep-2-2"].number == 2.02
         assert chapters["ep-final"].number is None
+
+
+def test_apply_check_completes_series_on_final_chapter_and_drops_stale_announcement(db):
+    series = make_series(db, with_chapter=False)
+    result = CheckResult(
+        releases=[
+            release(14, "【14話】ヌルヌルしててがんばれない", external_id="ep-14", published=date(2026, 11, 30)),
+            release(
+                None,
+                "【最終話】翼がいないとがんばれない",
+                external_id="ep-final",
+                published=date(2026, 12, 14),
+                kind="special",
+            ),
+        ],
+        metadata=SourceMetadata(
+            next_release_date=date(2026, 12, 28),
+            next_release_announcement="次回更新は12/28(月曜)予定です。",
+            update_schedule="隔週月曜",
+        ),
+    )
+    with db.session() as session:
+        stored = session.scalar(select(Series).where(Series.id == series.id))
+        apply_check_result(session, stored, result)
+        session.flush()
+
+    with db.session() as session:
+        stored = session.scalar(select(Series).where(Series.id == series.id))
+        assert stored.status == "completed"
+        assert stored.next_release_announced_date is None
+        assert stored.next_release_announcement is None
+        assert next_release_info(stored) is None
+
+
+def test_pocket_collect_items_ignores_episodes_from_another_title():
+    class FakeResponse:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    responses = [
+        FakeResponse(
+            {
+                "episode_list": [
+                    {"episode_id": 435007, "title_id": 3202, "index": 1, "episode_name": "【1話】"},
+                    # Эпизод 21-й главы другого тайтла, который Pocket иногда
+                    # подмешивает в ответ /episode/list.
+                    {"episode_id": 447995, "title_id": 3294, "index": 22, "episode_name": "【第21話】すれ違いの話"},
+                ]
+            }
+        )
+    ]
+    items = PocketAdapter._collect_items(responses, "03202")
+    assert [item["episode_id"] for item in items] == [435007]

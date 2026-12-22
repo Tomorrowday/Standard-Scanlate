@@ -1,7 +1,7 @@
 {
   "name": "standard-scanlate",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Единая сборка фронтендов Standard Scanlate (оболочка и редактор перевода)",
   "scripts": {
     "install:frontend": "npm --prefix frontend/web install --no-audit --no-fund && npm --prefix frontend/translator_ui install --no-audit --no-fund",

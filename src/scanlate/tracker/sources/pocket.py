@@ -70,6 +70,8 @@ class PocketAdapter:
     """Magazine Pocket: список глав подгружается через API ридера, читаем его из Playwright."""
 
     def check(self, source_url: str, context: AdapterContext) -> CheckResult:
+        match = re.search(r"/title/(\d+)", source_url)
+        title_id = match.group(1) if match else ""
         list_responses: list[Any] = []
         with context.browser() as browser:
             page = browser.pages[0] if browser.pages else browser.new_page()
@@ -91,7 +93,7 @@ class PocketAdapter:
             # Раскрываем «もっと見る», пока кнопка видна и список растёт.
             previous_count = -1
             for _ in range(15):
-                items_now = self._collect_items(list_responses)
+                items_now = self._collect_items(list_responses, title_id)
                 if len(items_now) == previous_count:
                     break
                 previous_count = len(items_now)
@@ -105,7 +107,7 @@ class PocketAdapter:
 
             page.wait_for_timeout(800)
             # Тела ответов доступны только пока браузер открыт.
-            items = self._collect_items(list_responses)
+            items = self._collect_items(list_responses, title_id)
             nuxt_raw = page.evaluate(
                 "() => { const el = document.getElementById('__NUXT_DATA__'); return el ? el.textContent : null; }"
             )
@@ -130,16 +132,18 @@ class PocketAdapter:
         today = jst_today()
         releases: list[ReleaseInfo] = []
         future_dates: list[date] = []
-        match = re.search(r"/title/(\d+)", source_url)
-        title_id = match.group(1) if match else ""
 
         for item in sorted(items, key=lambda x: (x.get("index") or 0, x.get("episode_id") or 0)):
             episode_id = item.get("episode_id")
             if episode_id is None:
                 continue
             published = _parse_start_time(item.get("start_time"))
+            if published is None:
+                # Глава без даты выхода считается ещё не опубликованной:
+                # не создаём «призрачные» записи из анонсов.
+                continue
             label = normalize_chapter_label(str(item.get("episode_name") or "")) or f"Эпизод {episode_id}"
-            if published and published > today:
+            if published > today:
                 future_dates.append(published)
                 continue
 
@@ -185,14 +189,27 @@ class PocketAdapter:
         )
 
     @staticmethod
-    def _collect_items(responses: list[Any]) -> list[dict[str, Any]]:
+    def _collect_items(responses: list[Any], title_id: str = "") -> list[dict[str, Any]]:
         collected: dict[int, dict[str, Any]] = {}
+        expected_title_id: int | None = None
+        if title_id.isdigit():
+            expected_title_id = int(title_id)
         for response in responses:
             try:
                 payload = response.json()
             except Exception:
                 continue
             for item in payload.get("episode_list") or []:
-                if isinstance(item, dict) and item.get("episode_id") is not None:
-                    collected[int(item["episode_id"])] = item
+                if not isinstance(item, dict) or item.get("episode_id") is None:
+                    continue
+                # Pocket иногда подмешивает в ответ эпизоды другого тайтла
+                # (например, только что вышедшую главу соседней серии).
+                item_title_id = item.get("title_id")
+                if expected_title_id is not None and item_title_id is not None:
+                    try:
+                        if int(item_title_id) != expected_title_id:
+                            continue
+                    except (TypeError, ValueError):
+                        continue
+                collected[int(item["episode_id"])] = item
         return list(collected.values())

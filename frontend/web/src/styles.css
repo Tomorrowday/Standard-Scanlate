@@ -6469,6 +6469,10 @@ code.upscale-kv-value {
   font-size: 12px;
 }
 
+.model-missing-partial {
+  color: var(--amber);
+}
+
 .model-hint {
   margin: 6px 0 0;
   color: var(--muted);

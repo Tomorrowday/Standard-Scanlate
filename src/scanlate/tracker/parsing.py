@@ -102,6 +102,20 @@ def normalize_chapter_label(label: str) -> str:
     return clean_space(label)
 
 
+_FINAL_CHAPTER_RE = re.compile(
+    r"(最終話|最終回|最終エピソード|final\s+(?:chapter|episode))",
+    re.IGNORECASE,
+)
+
+
+def is_final_chapter_label(label: str | None) -> bool:
+    """Является ли подпись главы финальной (最終話, 最終回, final chapter и т.п.)."""
+    if not label:
+        return False
+    normalized = unicodedata.normalize("NFKC", label)
+    return bool(_FINAL_CHAPTER_RE.search(normalized))
+
+
 def make_manual_label(number: float | None, title: str | None = None) -> str:
     if number is None:
         return clean_space(title) or "Спецвыпуск"

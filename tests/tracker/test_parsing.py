@@ -8,6 +8,7 @@ from scanlate.tracker.importer import parse_ongoing_text
 from scanlate.tracker.parsing import (
     detect_platform,
     infer_upcoming_month_day,
+    is_final_chapter_label,
     make_manual_label,
     normalize_source_url,
     parse_chapter_number,
@@ -34,6 +35,16 @@ def test_parse_chapter_number_variants():
     assert parse_chapter_number("【#1】") == 1.0
     assert parse_chapter_number("【#2-1】") == 2.01
     assert parse_chapter_number("【#2-2】") == 2.02
+
+
+def test_final_chapter_label_detection():
+    assert is_final_chapter_label("【最終話】翼がいないとがんばれない")
+    assert is_final_chapter_label("#最終話 若葉さんちの青い恋")
+    assert is_final_chapter_label("第100話 最終回")
+    assert is_final_chapter_label("Final Chapter")
+    assert not is_final_chapter_label("【単行本宣伝話】「コミックスが出るからがんばる」")
+    assert not is_final_chapter_label("第14話")
+    assert not is_final_chapter_label(None)
 
 
 def test_manual_label():

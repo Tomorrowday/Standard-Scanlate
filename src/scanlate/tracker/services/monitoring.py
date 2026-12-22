@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Chapter, CheckRun, Series, utcnow
-from ..parsing import clean_space, jst_today
+from ..parsing import clean_space, is_final_chapter_label, jst_today
 from ..sources import AdapterContext, ReleaseInfo, get_adapter
 from ..sources.base import CheckResult
 from .tracker import get_series
@@ -169,6 +169,15 @@ def apply_check_result(
     for release in result.releases:
         if _upsert_release(session, series, release, today, now):
             added += 1
+
+    if any(chapter.released and is_final_chapter_label(chapter.label) for chapter in series.chapters):
+        # Финальная глава уже вышла: не доверяем оставшемуся на сайте анонсу
+        # «следующая глава» (Pocket и другие площадки могут показывать его
+        # ещё неделями) и переводим тайтл в завершённые.
+        series.status = "completed"
+        series.next_release_announced_date = None
+        series.next_release_announcement = None
+        series.next_release_announced_at = None
 
     series.last_checked_at = now
     series.last_check_status = "ok"
