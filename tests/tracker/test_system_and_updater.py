@@ -157,23 +157,23 @@ def test_check_for_update_falls_back_to_web_when_api_rate_limited(tmp_path: Path
         updater_core.urllib.request,
         "urlopen",
         lambda request, timeout=0: _FakeRedirectResponse(
-            "https://github.com/Tomorrowday/Standard-Scanlate/releases/tag/v0.9.0"
+            "https://github.com/Tomorrowday/Standard-Scanlate/releases/tag/v9.9.9"
         ),
     )
 
     info = check_for_update(root, force=True)
 
     assert info["error"] is None
-    assert info["latest_version"] == "0.9.0"
-    assert info["tag"] == "v0.9.0"
+    assert info["latest_version"] == "9.9.9"
+    assert info["tag"] == "v9.9.9"
     assert info["update_available"] is True
     assert (
         info["asset"]["browser_download_url"]
-        == "https://github.com/Tomorrowday/Standard-Scanlate/releases/download/v0.9.0/Standard-Scanlate-v0.9.0.zip"
+        == "https://github.com/Tomorrowday/Standard-Scanlate/releases/download/v9.9.9/Standard-Scanlate-v9.9.9.zip"
     )
     assert (
         info["checksum_asset"]["browser_download_url"]
-        == "https://github.com/Tomorrowday/Standard-Scanlate/releases/download/v0.9.0/Standard-Scanlate-v0.9.0.zip.sha256"
+        == "https://github.com/Tomorrowday/Standard-Scanlate/releases/download/v9.9.9/Standard-Scanlate-v9.9.9.zip.sha256"
     )
     assert (root / "data" / "updates" / "check_cache.json").is_file()
 
