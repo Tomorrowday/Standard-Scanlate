@@ -78,9 +78,21 @@
 5. **Установите апскейлер (опционально).**
    Апскейл работает через отдельный бесплатный инструмент
    [MangaJaNaiConverterGui](https://github.com/the-database/MangaJaNaiConverterGui).
-   Установите его рядом с папкой программы так, чтобы файл
-   `MangaJaNaiConverterGui\inference\mangajanai_upscale.exe` находился внутри папки
-   программы или рядом с ней. Модели для апскейла загружаются через сам MangaJaNaiConverterGui.
+   Положите папку `MangaJaNaiConverterGui` **рядом с папкой `Standard Scanlate`** —
+   на одном уровне, в той же родительской папке:
+
+   ```text
+   F:\
+   ├─ Standard Scanlate\
+   └─ MangaJaNaiConverterGui\
+      └─ inference\
+         └─ mangajanai_upscale.exe
+   ```
+
+   То есть файл `mangajanai_upscale.exe` должен оказаться по пути
+   `MangaJaNaiConverterGui\inference\mangajanai_upscale.exe` рядом с папкой программы.
+   Можно положить `MangaJaNaiConverterGui` и внутрь `Standard Scanlate` — программа
+   найдёт его и так. Модели для апскейла загружаются через сам MangaJaNaiConverterGui.
    Если апскейлер не установлен, все остальные разделы всё равно работают.
    Путь к exe при необходимости можно задать вручную в `.env` (см. ниже).
 

@@ -90,7 +90,9 @@ tokenizer/processor и `*.py`, если модель требует `trust_remot
 
 Апскейл использует отдельный headless-бэкенд `mangajanai_upscale.exe` из
 MangaJaNaiConverterGui. Он необязателен: без него остальные разделы работают.
-Путь задаётся переменной `MANGA_UPSCALER_EXE` в `.env`; также бэкенд ищется
-рядом с проектом в `MangaJaNaiConverterGui/inference/` и в `PATH`. ONNX-модели
+Проще всего положить папку `MangaJaNaiConverterGui` рядом с папкой `Standard Scanlate`
+(на одном уровне), чтобы exe был в `..\MangaJaNaiConverterGui\inference\mangajanai_upscale.exe`.
+Также можно положить её внутрь папки проекта. Путь задаётся переменной
+`MANGA_UPSCALER_EXE` в `.env`; кроме того, бэкенд ищется в `PATH`. ONNX-модели
 берутся из `aji-runtime.json` рядом с exe / стандартного pack store, либо из
 `MANGA_UPSCALER_MODELS_DIR` (через `;`), либо из `models/upscaler/`.
