@@ -81,6 +81,7 @@ EXCLUDED_RELATIVE_PREFIXES = (
 )
 # В release-архиве из scripts/ нужны только файлы, которые запускает start.bat.
 RELEASE_SCRIPTS = {
+    "scripts/check_vc_redist.ps1",
     "scripts/ensure_uv.bat",
     "scripts/run_scanlate.bat",
 }

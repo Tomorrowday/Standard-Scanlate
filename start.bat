@@ -32,6 +32,12 @@ if not defined UV_EXE (
 rem Add local uv to PATH so the updater can also run uv sync.
 if exist "tools\uv\uv.exe" set "PATH=%CD%\tools\uv;%PATH%"
 
+rem PyTorch needs the VC++ runtime; install it before the long dependency sync.
+if exist "scripts\check_vc_redist.ps1" (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\check_vc_redist.ps1"
+  if errorlevel 1 goto :fail
+)
+
 echo [1/5] Syncing Python 3.11 environment...
 if exist ".venv\Scripts\python.exe" (
   "%UV_EXE%" sync --locked --quiet

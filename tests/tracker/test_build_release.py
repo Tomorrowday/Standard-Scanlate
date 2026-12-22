@@ -25,6 +25,7 @@ def test_collect_files_keeps_src_packages_with_runtime_names(tmp_path):
         "frontend/translator_ui/out/index.html",
         ".env.example",
         "docs/CLEANING.md",
+        "scripts/check_vc_redist.ps1",
         "scripts/ensure_uv.bat",
         "scripts/run_scanlate.bat",
     ]

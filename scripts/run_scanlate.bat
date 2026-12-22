@@ -45,6 +45,11 @@ if errorlevel 1 (
 popd
 
 :frontend_ready
+if exist "scripts\check_vc_redist.ps1" (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\check_vc_redist.ps1"
+  if errorlevel 1 exit /b 1
+)
+
 echo [4/5] Checking Chromium for Playwright...
 ".venv\Scripts\python.exe" -m playwright install chromium
 if errorlevel 1 exit /b 1
