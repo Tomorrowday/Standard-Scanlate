@@ -14,29 +14,14 @@ if not defined UV_EXE (
 if not defined UV_EXE (
   echo [0/5] uv not found. Installing portable uv into tools\uv ...
   call "scripts\ensure_uv.bat"
-  if errorlevel 1 (
-    echo [Error] Could not download uv automatically.
-    echo Check your internet connection or install uv manually: https://docs.astral.sh/uv/
-    pause
-    exit /b 1
-  )
+  if errorlevel 1 goto :fail_uv
   if exist "tools\uv\uv.exe" set "UV_EXE=%CD%\tools\uv\uv.exe"
 )
 
-if not defined UV_EXE (
-  echo [Error] uv is not available. Install it: https://docs.astral.sh/uv/
-  pause
-  exit /b 1
-)
+if not defined UV_EXE goto :fail_uv
 
 rem Add local uv to PATH so the updater can also run uv sync.
 if exist "tools\uv\uv.exe" set "PATH=%CD%\tools\uv;%PATH%"
-
-rem PyTorch needs the VC++ runtime; install it before the long dependency sync.
-if exist "scripts\check_vc_redist.ps1" (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\check_vc_redist.ps1"
-  if errorlevel 1 goto :fail
-)
 
 echo [1/5] Syncing Python 3.11 environment...
 if exist ".venv\Scripts\python.exe" (
@@ -44,7 +29,7 @@ if exist ".venv\Scripts\python.exe" (
 ) else (
   "%UV_EXE%" sync --locked
 )
-if errorlevel 1 goto :fail
+if errorlevel 1 goto :fail_deps
 
 if exist ".venv\Scripts\python.exe" (
   echo [2/5] Checking for updates...
@@ -53,11 +38,14 @@ if exist ".venv\Scripts\python.exe" (
 )
 
 call "scripts\run_scanlate.bat" %*
-if errorlevel 1 goto :fail
-exit /b 0
+exit /b %errorlevel%
 
-:fail
-echo.
-echo Failed to start Standard Scanlate. See details above.
+:fail_uv
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\startup_help.ps1" -Kind uv
+pause
+exit /b 1
+
+:fail_deps
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\startup_help.ps1" -Kind python_deps
 pause
 exit /b 1

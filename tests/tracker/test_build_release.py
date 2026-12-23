@@ -28,6 +28,7 @@ def test_collect_files_keeps_src_packages_with_runtime_names(tmp_path):
         "scripts/check_vc_redist.ps1",
         "scripts/ensure_uv.bat",
         "scripts/run_scanlate.bat",
+        "scripts/startup_help.ps1",
     ]
     excluded = [
         "library/series/page.jpg",

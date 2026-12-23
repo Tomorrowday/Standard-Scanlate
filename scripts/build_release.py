@@ -84,6 +84,7 @@ RELEASE_SCRIPTS = {
     "scripts/check_vc_redist.ps1",
     "scripts/ensure_uv.bat",
     "scripts/run_scanlate.bat",
+    "scripts/startup_help.ps1",
 }
 EXCLUDED_SUFFIXES = {
     ".pyc",

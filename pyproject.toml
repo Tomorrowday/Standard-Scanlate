@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "standard-scanlate"
-version = "1.0.2"
+version = "1.0.3"
 description = "Standard Scanlate — единый локальный проект для трекинга, скачивания, ретуши, перевода и апскейла манги"
 requires-python = ">=3.11,<3.12"
 dependencies = [
