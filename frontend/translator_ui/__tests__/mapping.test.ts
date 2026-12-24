@@ -29,7 +29,7 @@ function block(id: string, x: number, y: number, w = 0.2, h = 0.1): TextBlock {
     hasStroke: false,
     textColor: "black",
     shape: "rect",
-    paddingMode: "safe",
+    paddingMode: "auto",
     minHyphens: true,
   }
 }
@@ -68,7 +68,8 @@ describe("mapDbBlockToTextBlock", () => {
     expect(mapped.isBold).toBe(true)
     expect(mapped.textColor).toBe("white")
     expect(mapped.shape).toBe("ellipse")
-    expect(mapped.paddingMode).toBe("fit")
+    // Старое значение БД fit нормализуется в новый режим tight.
+    expect(mapped.paddingMode).toBe("tight")
     expect(mapped.minHyphens).toBe(false)
   })
 
@@ -89,6 +90,28 @@ describe("mapDbBlockToTextBlock", () => {
     expect(mapped.y).toBe(0)
     expect(mapped.fontFamily).toBe("v_CCFaceFront")
     expect(mapped.minHyphens).toBe(true)
+  })
+
+  it("читает персональные отступы бабла (padding_x/padding_y) и оставляет null как глобальные", () => {
+    const mapped = mapDbBlockToTextBlock({ id: "pad", padding_x: 5, padding_y: null })
+    expect(mapped.paddingX).toBe(5)
+    expect(mapped.paddingY).toBeUndefined()
+    expect(mapDbBlockToTextBlock({ id: "bigpad", padding_x: 35 }).paddingX).toBe(35)
+    expect(mapDbBlockToTextBlock({ id: "hugepad", padding_x: 100 }).paddingX).toBe(45)
+    expect(mapDbBlockToTextBlock({ id: "badpad", padding_x: "oops", padding_y: -3 }).paddingX).toBeUndefined()
+    expect(mapDbBlockToTextBlock({ id: "badpad2", padding_x: "oops", padding_y: -3 }).paddingY).toBeUndefined()
+  })
+
+  it("разбирает original_ink_box из JSON и нормализует старые значения", () => {
+    const mapped = mapDbBlockToTextBlock({
+      id: "ink",
+      original_ink_box: "[0.2,0.1,0.5,0.3]",
+    })
+    expect(mapped.originalInkBox).toEqual({ x: 0.2, y: 0.1, width: 0.5, height: 0.3 })
+
+    expect(mapDbBlockToTextBlock({ id: "bad", original_ink_box: "not-json" }).originalInkBox)
+      .toBeUndefined()
+    expect(mapDbBlockToTextBlock({ id: "empty" }).originalInkBox).toBeUndefined()
   })
 })
 

@@ -11,8 +11,6 @@ import {
   Italic,
   Square,
   CircleDot,
-  Maximize2,
-  Shield,
   WrapText,
   Palette,
 } from "lucide-react"
@@ -23,11 +21,27 @@ import {
   MIN_BUBBLE_FONT_SIZE,
   resolveBubbleBaseFontSize,
 } from "@/lib/typeset/layout/auto-font-size"
+import {
+  MAX_AUTO_FONT_GROWTH,
+  MAX_AUTO_TEXT_ASPECT,
+} from "@/lib/typeset/layout/bubble-layout-engine"
+import { useBubblePaddingSettings } from "@/lib/typeset/bubble-padding-settings"
+import {
+  clampBubblePaddingBase,
+  isBubbleClass,
+  MAX_BUBBLE_PADDING_BASE,
+  MIN_BUBBLE_PADDING_BASE,
+  resolveBubblePaddingValues,
+} from "@/lib/typeset/layout/bubble-padding"
 
 export interface BubbleStyleControlsProps {
   block: TextBlock
   defaultFontSize?: number
   autoFontScaleWithBase?: boolean
+  /** Фактически отрисованный кегль (единицы 1200px), а не стартовый потолок Auto. */
+  actualFontSize?: number
+  /** true, если текст упёрся в границы бабла и увеличивать его уже некуда. */
+  fitLimited?: boolean
   onChange: (patch: Partial<TextBlock>) => void
 }
 
@@ -35,24 +49,47 @@ export function BubbleStyleControls({
   block,
   defaultFontSize = 14,
   autoFontScaleWithBase = true,
+  actualFontSize,
+  fitLimited = false,
   onChange,
 }: BubbleStyleControlsProps) {
   const { hotkeys } = useHotkeysConfig()
   const mangaFonts = useMangaFonts()
+  const globalPadding = useBubblePaddingSettings()
   const fontOptions = withCurrentFontOption(mangaFonts, block.fontFamily || "v_CCFaceFront")
 
+  const isBubble = isBubbleClass(block.class_id)
+  const resolvedPadding = resolveBubblePaddingValues(
+    block,
+    globalPadding.x,
+    globalPadding.y
+  )
+  const effectivePaddingX = resolvedPadding.x
+  const effectivePaddingY = resolvedPadding.y
+  const hasCustomPadding =
+    (block.paddingX !== undefined && block.paddingX !== null) ||
+    (block.paddingY !== undefined && block.paddingY !== null)
+  const paddingOriginLabel = (origin: "custom" | "original" | "global") =>
+    origin === "custom"
+      ? "индивидуальный"
+      : origin === "original"
+        ? "авто по тексту оригинала"
+        : "глобальный"
   const isEllipse = block.shape === "ellipse"
-  const isFit = block.paddingMode === "fit"
   const isMinHyphens = block.minHyphens !== false
   const isWhiteText = block.textColor === "white"
   const isManual = block.fontSize !== undefined
-  // В Auto шаг +/- и фиксация идут от реального авто-размера, а не от
-  // базового кегля тайтла.
-  const currentEffectiveSize = resolveBubbleBaseFontSize(
-    block,
-    defaultFontSize,
-    autoFontScaleWithBase
+  // Шаг +/- и фиксация идут от реально отрисованного кегля, поэтому каждое
+  // нажатие «−» сразу меняет картинку, а не ждёт, пока ручной потолок
+  // опустится ниже предела влезания.
+  const currentEffectiveSize = Math.max(
+    MIN_BUBBLE_FONT_SIZE,
+    Math.round(
+      actualFontSize ??
+        resolveBubbleBaseFontSize(block, defaultFontSize, autoFontScaleWithBase)
+    )
   )
+  const isAtFitLimit = Boolean(fitLimited)
 
   return (
     <div
@@ -79,6 +116,74 @@ export function BubbleStyleControls({
         </select>
       </div>
 
+      {isBubble && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-slate-800/80 bg-slate-900/40 px-1.5 py-1 text-[10px] text-slate-400">
+          <span className="font-semibold uppercase tracking-wider text-slate-500">Отступ</span>
+          {!hasCustomPadding && (
+            <span
+              className="rounded bg-slate-800/70 px-1 py-0.5 text-[9px] text-slate-400"
+              title={
+                resolvedPadding.originX === "original"
+                  ? "Автоматически подобран по границам текста оригинала в бабле. Потяните синюю рамку на скане или ползунки, чтобы переопределить."
+                  : "Глобальный отступ из настроек (оригинальный текст ещё не замерен)."
+              }
+            >
+              {resolvedPadding.originX === "original" ? "по оригиналу" : "глобальный"}
+            </span>
+          )}
+          <label
+            className="flex items-center gap-1"
+            title="Горизонтальный отступ от краёв бабла. У выделенного бабла на скане синюю рамку можно тянуть мышкой за края/углы"
+          >
+            <span>Гор</span>
+            <input
+              type="range"
+              min={MIN_BUBBLE_PADDING_BASE}
+              max={MAX_BUBBLE_PADDING_BASE}
+              step={0.5}
+              value={effectivePaddingX}
+              onChange={(e) =>
+                onChange({ paddingX: clampBubblePaddingBase(e.target.value) })
+              }
+              className="w-16 accent-emerald-500 cursor-pointer"
+            />
+            <span className="w-9 tabular-nums text-slate-300">
+              {effectivePaddingX.toFixed(1)}%
+            </span>
+          </label>
+          <label
+            className="flex items-center gap-1"
+            title="Вертикальный отступ от краёв бабла. У выделенного бабла на скане синюю рамку можно тянуть мышкой за края/углы"
+          >
+            <span>Верт</span>
+            <input
+              type="range"
+              min={MIN_BUBBLE_PADDING_BASE}
+              max={MAX_BUBBLE_PADDING_BASE}
+              step={0.5}
+              value={effectivePaddingY}
+              onChange={(e) =>
+                onChange({ paddingY: clampBubblePaddingBase(e.target.value) })
+              }
+              className="w-16 accent-emerald-500 cursor-pointer"
+            />
+            <span className="w-9 tabular-nums text-slate-300">
+              {effectivePaddingY.toFixed(1)}%
+            </span>
+          </label>
+          {hasCustomPadding && (
+            <button
+              type="button"
+              onClick={() => onChange({ paddingX: undefined, paddingY: undefined })}
+              className="rounded px-1 h-4 text-[10px] text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+              title="Сбросить отступы бабла к авто: по тексту оригинала, иначе к глобальным настройкам"
+            >
+              ↺
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-1">
         {/* Управление размером шрифта с отображением текущего реального кегля */}
         <div className="flex items-center gap-1 text-slate-400">
@@ -104,22 +209,43 @@ export function BubbleStyleControls({
             ].join(" ")}
             title={
               !isManual
-                ? `Авто-кегль по оригиналу: ${currentEffectiveSize}px` +
+                ? `Авто: фактический кегль ${currentEffectiveSize}px` +
                   (block.originalFontSize
-                    ? ` (измерено ~${Math.round(block.originalFontSize)}px).`
-                    : ` (замер оригинала ещё не выполнен).`) +
+                    ? ` (оригинал ~${Math.round(block.originalFontSize)}px)`
+                    : " (замер оригинала ещё не выполнен)") +
+                  `. Текущий отступ бабла: Гор ${effectivePaddingX}% (${paddingOriginLabel(resolvedPadding.originX)}) / Верт ${effectivePaddingY}% (${paddingOriginLabel(resolvedPadding.originY)})` +
+                  ". " +
+                  `Максимум — самый крупный кегль, который влезает в бабл с этим отступом, не вытягивает блок сильнее ${MAX_AUTO_TEXT_ASPECT}:1 по высоте и не больше ${MAX_AUTO_FONT_GROWTH}× исходного ориентира.` +
+                  (isAtFitLimit
+                    ? " Сейчас упёрся в границы бабла/ограничение вытягивания/переносы."
+                    : " Сейчас сработал верхний предел роста; дальше можно увеличить вручную.") +
                   " Нажмите, чтобы зафиксировать."
-                : `Кегль зафиксирован: ${block.fontSize}px. Нажмите, чтобы сбросить в Auto.`
+                : `Кегль зафиксирован: ${currentEffectiveSize}px` +
+                  (block.fontSize !== undefined && block.fontSize !== currentEffectiveSize
+                    ? ` (задано ${block.fontSize}px)`
+                    : "") +
+                  (isAtFitLimit ? ", уменьшен под бабл." : ".") +
+                  " Нажмите, чтобы вернуть Auto."
             }
           >
-            {!isManual ? `Auto ${currentEffectiveSize}px` : `${block.fontSize}px (Фикс)`}
+            {!isManual ? `Auto · ${currentEffectiveSize}px` : `${currentEffectiveSize}px (Фикс)`}
           </button>
 
           <button
             type="button"
+            disabled={isAtFitLimit}
             onClick={() => onChange({ fontSize: currentEffectiveSize + 1 })}
-            className="h-6 w-6 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white transition-colors font-mono font-bold"
-            title={`Увеличить шрифт [${hotkeys.fontSizeUp.label}]`}
+            className={[
+              "h-6 w-6 rounded font-mono font-bold transition-colors",
+              isAtFitLimit
+                ? "bg-slate-900 text-slate-600 cursor-not-allowed"
+                : "bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white",
+            ].join(" ")}
+            title={
+              isAtFitLimit
+                ? "Максимум для текущего бабла — увеличить без выхода за границы нельзя"
+                : `Увеличить шрифт [${hotkeys.fontSizeUp.label}]`
+            }
           >
             +
           </button>
@@ -160,21 +286,6 @@ export function BubbleStyleControls({
           >
             {isEllipse ? <CircleDot className="h-3 w-3 text-indigo-400" /> : <Square className="h-3 w-3" />}
             {isEllipse ? `Oval [${hotkeys.toggleShape.label}]` : `Rect [${hotkeys.toggleShape.label}]`}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onChange({ paddingMode: isFit ? "safe" : "fit" })}
-            className={[
-              "flex items-center gap-1 px-1.5 h-6 rounded text-[10px] font-medium border transition-colors",
-              isFit
-                ? "border-emerald-500 bg-emerald-600/30 text-emerald-200"
-                : "border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200",
-            ].join(" ")}
-            title={`Режим отступа [${hotkeys.togglePadding.label}]: Fit / Safe`}
-          >
-            {isFit ? <Maximize2 className="h-3 w-3 text-emerald-400" /> : <Shield className="h-3 w-3" />}
-            {isFit ? `Fit [${hotkeys.togglePadding.label}]` : `Safe [${hotkeys.togglePadding.label}]`}
           </button>
 
           <button

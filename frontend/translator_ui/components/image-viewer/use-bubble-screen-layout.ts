@@ -11,6 +11,7 @@ import {
   computeBubbleDisplayLines,
   reflowFromManualLines,
   resolveStrokeWidthPx,
+  useBubblePaddingSettings,
   useFontsEpoch,
   usePageImageMetrics,
 } from "@/lib/typeset"
@@ -64,6 +65,7 @@ export function useBubbleScreenLayout({
   // Эпоха общая для всех кэшей вёрстки: при догрузке шрифта кэши чистятся,
   // а useMemo ниже пересчитывает переносы по реальным метрикам.
   const fontsEpoch = useFontsEpoch()
+  const bubblePadding = useBubblePaddingSettings()
 
   const currentFont = resolveEffectiveFontFamily(box.fontFamily || "v_CCFaceFront")
 
@@ -76,11 +78,24 @@ export function useBubbleScreenLayout({
         currentW,
         currentH,
         undefined,
-        autoFontScaleWithBase
+        autoFontScaleWithBase,
+        bubblePadding.x,
+        bubblePadding.y
       ),
     // fontsEpoch: шрифт мог догрузиться — пересчитываем метрики.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [box, defaultFontSize, currentW, currentH, naturalW, naturalH, fontsEpoch, autoFontScaleWithBase]
+    [
+      box,
+      defaultFontSize,
+      currentW,
+      currentH,
+      naturalW,
+      naturalH,
+      fontsEpoch,
+      autoFontScaleWithBase,
+      bubblePadding.x,
+      bubblePadding.y,
+    ]
   )
 
   const screenLines = display.screenLines

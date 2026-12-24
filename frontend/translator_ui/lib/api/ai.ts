@@ -10,10 +10,13 @@
  */
 
 import { API_BASE_URL, handleApiResponse } from "./client"
+import type { OriginalInkBox } from "../types"
+import { parseOriginalInkBox } from "../typeset/mapping"
 
 export interface OcrResult {
   text: string
   originalFontSize?: number
+  originalInkBox?: OriginalInkBox
 }
 
 export async function runOcr(
@@ -46,6 +49,7 @@ export async function runOcr(
     success: boolean
     text?: string
     original_font_size?: number | null
+    original_ink_box?: string | number[] | null
     error?: string
   }>(response, "Ошибка сервера OCR")
   if (!data.success || data.text === undefined) {
@@ -56,5 +60,6 @@ export async function runOcr(
     text: data.text,
     originalFontSize:
       Number.isFinite(rawOriginal) && rawOriginal > 0 ? rawOriginal : undefined,
+    originalInkBox: parseOriginalInkBox(data.original_ink_box),
   }
 }

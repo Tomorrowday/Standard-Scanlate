@@ -9,10 +9,10 @@ import {
 } from "@/lib/hotkeys"
 import { getMangaFonts } from "@/lib/manga-fonts"
 import type { TextBlock } from "@/lib/types"
-import {
-  MIN_BUBBLE_FONT_SIZE,
-  resolveBubbleBaseFontSize,
-} from "@/lib/typeset/layout/auto-font-size"
+import { MIN_BUBBLE_FONT_SIZE } from "@/lib/typeset/layout/auto-font-size"
+import { resolveBubbleRenderSize } from "@/lib/typeset/layout/bubble-display-lines"
+import { getBubblePaddingSettings } from "@/lib/typeset/bubble-padding-settings"
+import { getPageImageMetrics } from "@/lib/typeset/page-image-metrics"
 
 export interface HotkeyDispatchContext {
   hotkeys: HotkeyConfig
@@ -288,12 +288,22 @@ export function dispatchMangaHotkey(e: KeyboardEvent, ctx: HotkeyDispatchContext
     return true
   }
 
-  // 15. Размер шрифта (в Auto шагаем от реального авто-размера, а не от базы)
-  const currentEffectiveFont = resolveBubbleBaseFontSize(
+  // 15. Размер шрифта: шагаем от реально отрисованного кегля, а не от
+  // стартового потолка Auto. Если текст уже упёрся в бабл, «+» не делает
+  // мёртвых нажатий.
+  const bubblePadding = getBubblePaddingSettings()
+  const renderSize = resolveBubbleRenderSize(
     activeBlock,
+    getPageImageMetrics(),
     defaultFontSize,
-    ctx.autoFontScaleWithBase ?? true
+    ctx.autoFontScaleWithBase ?? true,
+    undefined,
+    undefined,
+    undefined,
+    bubblePadding.x,
+    bubblePadding.y
   )
+  const currentEffectiveFont = renderSize.actualBaseFontSize
   if (matchHotkey(e, hotkeys.fontSizeDown)) {
     e.preventDefault()
     ctx.onUpdateBlock(selectedId, {
@@ -303,9 +313,11 @@ export function dispatchMangaHotkey(e: KeyboardEvent, ctx: HotkeyDispatchContext
   }
   if (matchHotkey(e, hotkeys.fontSizeUp)) {
     e.preventDefault()
-    ctx.onUpdateBlock(selectedId, {
-      fontSize: currentEffectiveFont + 1,
-    })
+    if (!renderSize.fitLimited) {
+      ctx.onUpdateBlock(selectedId, {
+        fontSize: currentEffectiveFont + 1,
+      })
+    }
     return true
   }
 
@@ -318,11 +330,6 @@ export function dispatchMangaHotkey(e: KeyboardEvent, ctx: HotkeyDispatchContext
   if (matchHotkey(e, hotkeys.toggleStroke)) {
     e.preventDefault()
     ctx.onUpdateBlock(selectedId, { hasStroke: !activeBlock.hasStroke })
-    return true
-  }
-  if (matchHotkey(e, hotkeys.togglePadding)) {
-    e.preventDefault()
-    ctx.onUpdateBlock(selectedId, { paddingMode: activeBlock.paddingMode === "fit" ? "safe" : "fit" })
     return true
   }
   if (matchHotkey(e, hotkeys.toggleHyphenation)) {

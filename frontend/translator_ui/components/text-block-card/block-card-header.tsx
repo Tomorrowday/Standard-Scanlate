@@ -98,6 +98,7 @@ export function BlockCardHeader({
       onChange({
         japText: ocr.text,
         originalFontSize: ocr.originalFontSize ?? block.originalFontSize,
+        originalInkBox: ocr.originalInkBox ?? block.originalInkBox,
         status: block.status === "translated" ? "translated" : "ocr-done",
       })
     } catch (e) {
@@ -107,7 +108,7 @@ export function BlockCardHeader({
     } finally {
       setOcrLoading(false)
     }
-  }, [pageId, ocrLoading, block.id, block.x, block.y, block.width, block.height, block.rotation, block.class_id, block.status, block.originalFontSize, onChange])
+  }, [pageId, ocrLoading, block.id, block.x, block.y, block.width, block.height, block.rotation, block.class_id, block.status, block.originalFontSize, block.originalInkBox, onChange])
 
   const currentClassId = block.class_id ?? 0
   const classCfg = CLASS_CONFIG[currentClassId] || CLASS_CONFIG[0]

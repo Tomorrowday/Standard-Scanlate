@@ -25,7 +25,7 @@ function textBlock(overrides: Partial<TextBlock> = {}): TextBlock {
     hasStroke: false,
     textColor: "black",
     shape: "rect",
-    paddingMode: "safe",
+    paddingMode: "auto",
     minHyphens: true,
     ...overrides,
   }
@@ -69,7 +69,7 @@ describe("toPageBlocksPayload", () => {
         isBold: undefined as unknown as boolean,
         textColor: undefined as unknown as "black",
         shape: undefined as unknown as "rect",
-        paddingMode: undefined as unknown as "safe",
+        paddingMode: undefined as unknown as "auto",
         minHyphens: undefined as unknown as boolean,
       }),
     ])
@@ -81,7 +81,17 @@ describe("toPageBlocksPayload", () => {
     expect(payload.is_bold).toBe(false)
     expect(payload.text_color).toBe("black")
     expect(payload.shape).toBe("rect")
-    expect(payload.padding_mode).toBe("safe")
+    expect(payload.padding_mode).toBe("auto")
+    expect(payload.padding_x).toBeNull()
+    expect(payload.padding_y).toBeNull()
     expect(payload.min_hyphens).toBe(true)
+  })
+
+  it("передаёт персональные отступы бабла", () => {
+    const [payload] = toPageBlocksPayload([
+      textBlock({ paddingX: 6, paddingY: undefined }),
+    ])
+    expect(payload.padding_x).toBe(6)
+    expect(payload.padding_y).toBeNull()
   })
 })

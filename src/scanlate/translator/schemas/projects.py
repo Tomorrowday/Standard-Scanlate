@@ -23,6 +23,8 @@ class UpdateTitleSettingsRequest(BaseModel):
     detect_conf: Optional[float] = None
     auto_oval_bubble: Optional[bool] = None
     default_padding: Optional[str] = None
+    bubble_padding_x: Optional[float] = None
+    bubble_padding_y: Optional[float] = None
     default_hyphenation: Optional[bool] = None
     default_stroke: Optional[bool] = None
     stroke_width: Optional[float] = None

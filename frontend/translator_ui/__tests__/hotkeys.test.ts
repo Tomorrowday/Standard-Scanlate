@@ -247,7 +247,7 @@ describe("dispatchMangaHotkey", () => {
     hasStroke: false,
     textColor: "black",
     shape: "rect",
-    paddingMode: "safe",
+    paddingMode: "auto",
     minHyphens: true,
   }
 
@@ -351,6 +351,18 @@ describe("dispatchMangaHotkey", () => {
     const event = keyEvent({ code: "KeyK", ctrlKey: true })
     expect(dispatchMangaHotkey(event, makeCtx({ hotkeys, onUpdateBlock }))).toBe(true)
     expect(onUpdateBlock).toHaveBeenCalledWith("b1", { fontFamily: "v_CCFaceFront" })
+  })
+
+  it("шагает размером шрифта от фактического кегля", () => {
+    const onUpdateBlock = vi.fn()
+    const minusEvent = keyEvent({ code: "Minus" })
+    expect(dispatchMangaHotkey(minusEvent, makeCtx({ onUpdateBlock }))).toBe(true)
+    expect(onUpdateBlock).toHaveBeenCalledWith("b1", { fontSize: 13 })
+
+    onUpdateBlock.mockClear()
+    const plusEvent = keyEvent({ code: "Equal" })
+    expect(dispatchMangaHotkey(plusEvent, makeCtx({ onUpdateBlock }))).toBe(true)
+    expect(onUpdateBlock).toHaveBeenCalledWith("b1", { fontSize: 15 })
   })
 
   it("переключает страницы по Q/E", () => {

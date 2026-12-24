@@ -1,20 +1,22 @@
 # services/page_service_ops/font_size_measure.py
 # Ленивый дозамер кегля оригинала для старых/ручных блоков страницы.
 
+import json
 import os
 
 from scanlate.translator.database import db_session, get_db
 from scanlate.translator.logger import logger
 from scanlate.translator.services.cleaner_ops.image_io import load_image_cv2
-from scanlate.translator.services.original_font_size import estimate_original_font_size_base
+from scanlate.translator.services.original_font_size import estimate_original_text_metrics_base
 from scanlate.translator.services.page_service_ops.active_settings import get_active_global_settings
 
 
 def backfill_page_original_font_sizes(page_id: int) -> int:
     """
-    Считает `original_font_size` для блоков страницы, у которых он ещё NULL,
-    по оригинальному скану и сохраняет значения. Возвращает число обновлённых.
-    Страницы без пропусков обрабатываются без загрузки изображения.
+    Считает `original_font_size` и bbox исходного текста (`original_ink_box`)
+    для блоков страницы, у которых замер ещё NULL, по оригинальному скану.
+    Возвращает число обновлённых. Страницы без пропусков обрабатываются без
+    загрузки изображения.
     """
     with get_db() as conn:
         cursor = conn.cursor()
@@ -49,7 +51,7 @@ def backfill_page_original_font_sizes(page_id: int) -> int:
 
     updates = []
     for block in blocks:
-        value = estimate_original_font_size_base(
+        metrics = estimate_original_text_metrics_base(
             image_bgr,
             block,
             class_id=int(block.get("class_id") or 0),
@@ -59,14 +61,21 @@ def backfill_page_original_font_sizes(page_id: int) -> int:
         )
         # 0 — «попытка замера была, штрихи не найдены»: не повторяем замер
         # на каждой загрузке страницы (NULL оставлен только для новых строк).
-        updates.append((float(value) if value is not None else 0.0, str(block["id"])))
+        value = float(metrics["font_size"]) if metrics is not None else 0.0
+        ink_box_json = (
+            json.dumps(metrics["ink_box"])
+            if metrics is not None and metrics.get("ink_box")
+            else None
+        )
+        updates.append((value, ink_box_json, str(block["id"])))
 
     if updates:
         with db_session() as cur:
-            for value, block_id in updates:
+            for value, ink_box_json, block_id in updates:
                 cur.execute(
-                    "UPDATE text_blocks SET original_font_size = ? WHERE id = ? AND page_id = ?",
-                    (value, block_id, page_id),
+                    "UPDATE text_blocks SET original_font_size = ?, original_ink_box = ? "
+                    "WHERE id = ? AND page_id = ?",
+                    (value, ink_box_json, block_id, page_id),
                 )
         logger.debug(f"Дозамер кегля оригинала: страница {page_id}, обновлено блоков {len(updates)}")
 

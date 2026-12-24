@@ -1,10 +1,15 @@
 // manga_ui/components/settings-modal/settings-toggles-tab.tsx
-// Вкладка «Тогглы» глобальных настроек: SFX, Downscale, авто-овал, Safe/Fit, переносы
+// Вкладка «Тогглы» глобальных настроек: SFX, Downscale, авто-овал, отступ баблов, переносы
 
 "use client"
 
 import { Volume2, Layers, CircleDot, Maximize2, WrapText, FileImage, Paintbrush, ArrowLeftRight, RotateCw, Sparkles } from "lucide-react"
 import type { ExportFormat } from "@/lib/types"
+import {
+  clampBubblePaddingBase,
+  MAX_BUBBLE_PADDING_BASE,
+  MIN_BUBBLE_PADDING_BASE,
+} from "@/lib/typeset/layout/bubble-padding"
 
 const FREE_TEXT_ASPECT_PRESETS: Array<{ label: string; value: number }> = [
   { label: "4:3", value: 1.33 },
@@ -100,8 +105,10 @@ export interface SettingsTogglesTabProps {
   onLamaDownscaleChange: (value: boolean) => void
   autoOvalBubble: boolean
   onAutoOvalBubbleChange: (value: boolean) => void
-  defaultPadding: "safe" | "fit"
-  onDefaultPaddingChange: (value: "safe" | "fit") => void
+  bubblePaddingX: number
+  onBubblePaddingXChange: (value: number) => void
+  bubblePaddingY: number
+  onBubblePaddingYChange: (value: number) => void
   defaultHyphenation: boolean
   onDefaultHyphenationChange: (value: boolean) => void
   defaultStroke: boolean
@@ -139,8 +146,10 @@ export function SettingsTogglesTab({
   onLamaDownscaleChange,
   autoOvalBubble,
   onAutoOvalBubbleChange,
-  defaultPadding,
-  onDefaultPaddingChange,
+  bubblePaddingX,
+  onBubblePaddingXChange,
+  bubblePaddingY,
+  onBubblePaddingYChange,
   defaultHyphenation,
   onDefaultHyphenationChange,
   defaultStroke,
@@ -308,46 +317,55 @@ export function SettingsTogglesTab({
         </button>
       </div>
 
-      {/* Тоггл: Режим отступа Safe / Fit */}
-      <div className="flex items-start justify-between rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
-        <div className="space-y-1 pr-4">
+      {/* Слайдеры: внутренний отступ баблов по горизонтали и вертикали (типы 0/1) */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="space-y-2">
           <div className="flex items-center gap-2">
             <Maximize2 className="h-4 w-4 text-emerald-400" />
             <label className="text-xs font-semibold text-slate-200">
-              Режим отступа по умолчанию (Padding Mode)
+              Запасной внутренний отступ баблов (только типы 0/1)
             </label>
           </div>
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            <strong>Safe:</strong> безопасный внутренний зазор, исключающий касание контура.<br />
-            <strong>Fit:</strong> максимальное заполнение площади для длинных фраз.
+            В норме для каждого бабла синяя зона текста подбирается автоматически по границам текста оригинала (0–45%, с каждой стороны).
+            Это значение используется как запасное — если оригинал ещё не замерен или у блока нет bbox текста.
+            Отступ можно переопределить у каждого бабла в его карточке или потянуть синюю рамку текста прямо на скане.
+            Для овала текст плавно сужается по форме эллипса, для прямоугольника — по рамке.
+            Межстрочный интервал не меняется; Free Text и SFX (типы 2/3) не затрагиваются.
           </p>
-        </div>
-
-        <div className="flex items-center rounded-lg border border-slate-800 bg-slate-900 p-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => onDefaultPaddingChange("safe")}
-            className={[
-              "rounded px-2.5 py-1 text-xs font-semibold transition-colors",
-              defaultPadding === "safe"
-                ? "bg-emerald-600 text-white"
-                : "text-slate-400 hover:text-slate-200",
-            ].join(" ")}
-          >
-            Safe
-          </button>
-          <button
-            type="button"
-            onClick={() => onDefaultPaddingChange("fit")}
-            className={[
-              "rounded px-2.5 py-1 text-xs font-semibold transition-colors",
-              defaultPadding === "fit"
-                ? "bg-emerald-600 text-white"
-                : "text-slate-400 hover:text-slate-200",
-            ].join(" ")}
-          >
-            Fit
-          </button>
+          {(
+            [
+              {
+                key: "x",
+                label: "По горизонтали",
+                value: bubblePaddingX,
+                onChange: onBubblePaddingXChange,
+              },
+              {
+                key: "y",
+                label: "По вертикали",
+                value: bubblePaddingY,
+                onChange: onBubblePaddingYChange,
+              },
+            ] as const
+          ).map((row) => (
+            <div key={row.key} className="flex items-center justify-between gap-3">
+              <span className="w-28 text-[11px] text-slate-400">{row.label}</span>
+              <input
+                type="range"
+                min={MIN_BUBBLE_PADDING_BASE}
+                max={MAX_BUBBLE_PADDING_BASE}
+                step={0.5}
+                value={clampBubblePaddingBase(row.value)}
+                onChange={(e) => row.onChange(clampBubblePaddingBase(e.target.value))}
+                className="flex-1 accent-emerald-500 cursor-pointer"
+                aria-label={`Внутренний отступ баблов: ${row.label}`}
+              />
+              <span className="w-12 text-right text-xs font-semibold text-emerald-300 tabular-nums">
+                {clampBubblePaddingBase(row.value).toFixed(1)}%
+              </span>
+            </div>
+          ))}
         </div>
       </div>
 

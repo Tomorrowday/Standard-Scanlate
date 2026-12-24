@@ -24,15 +24,15 @@ describe("auto font size by original text", () => {
     expect(resolveBubbleBaseFontSize(block, 14, false)).not.toBe(MIN_BUBBLE_FONT_SIZE)
   })
 
-  it("переключатель базового кегля масштабирует Auto только когда включён", () => {
+  it("базовый кегль тайтла больше не масштабирует Auto при замере оригинала", () => {
     const block = { fontSize: undefined, originalFontSize: 24, fontFamily: "v_CCFaceFront" }
     const strict14 = resolveBubbleBaseFontSize(block, 14, false)
     const strict28 = resolveBubbleBaseFontSize(block, 28, false)
-    expect(strict28).toBe(strict14)
-
     const scaled14 = resolveBubbleBaseFontSize(block, 14, true)
     const scaled28 = resolveBubbleBaseFontSize(block, 28, true)
-    expect(scaled28).toBeGreaterThan(scaled14)
+    expect(strict28).toBe(strict14)
+    expect(scaled14).toBe(strict14)
+    expect(scaled28).toBe(strict14)
   })
 
   it("сохраняет ручной кегль и прежнюю формулу от высоты страницы", () => {

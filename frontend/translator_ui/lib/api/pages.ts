@@ -22,6 +22,7 @@ export interface PageBlockPayload {
   order_index?: number
   font_size?: number
   original_font_size?: number
+  original_ink_box?: string
   font_family?: string
   is_bold?: boolean
   is_italic?: boolean
@@ -30,6 +31,8 @@ export interface PageBlockPayload {
   text_color?: string
   shape?: string
   padding_mode?: string
+  padding_x?: number | null
+  padding_y?: number | null
   min_hyphens?: boolean
   status: string
 }
@@ -53,6 +56,14 @@ export function toPageBlocksPayload(blocks: TextBlock[]): PageBlockPayload[] {
       b.originalFontSize !== undefined && b.originalFontSize !== null && Number.isFinite(Number(b.originalFontSize))
         ? Number(b.originalFontSize)
         : undefined,
+    original_ink_box: b.originalInkBox
+      ? JSON.stringify([
+          b.originalInkBox.x,
+          b.originalInkBox.y,
+          b.originalInkBox.width,
+          b.originalInkBox.height,
+        ])
+      : undefined,
     font_family: b.fontFamily || "v_CCFaceFront",
     is_bold: Boolean(b.isBold),
     is_italic: Boolean(b.isItalic),
@@ -60,7 +71,15 @@ export function toPageBlocksPayload(blocks: TextBlock[]): PageBlockPayload[] {
     has_stroke: Boolean(b.hasStroke),
     text_color: b.textColor || "black",
     shape: b.shape || "rect",
-    padding_mode: b.paddingMode || "safe",
+    padding_mode: b.paddingMode || "auto",
+    padding_x:
+      b.paddingX !== undefined && b.paddingX !== null && Number.isFinite(Number(b.paddingX))
+        ? Number(b.paddingX)
+        : null,
+    padding_y:
+      b.paddingY !== undefined && b.paddingY !== null && Number.isFinite(Number(b.paddingY))
+        ? Number(b.paddingY)
+        : null,
     min_hyphens: b.minHyphens !== undefined ? Boolean(b.minHyphens) : true,
     status: b.status,
   }))

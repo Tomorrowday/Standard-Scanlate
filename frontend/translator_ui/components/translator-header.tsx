@@ -16,7 +16,6 @@ import {
   ChevronRight,
   Keyboard,
   Sliders,
-  Type,
   CheckCheck,
   BarChart3,
   Zap,
@@ -30,10 +29,6 @@ export interface TranslatorHeaderProps {
   currentIndex?: number
   totalPages?: number
   currentChapterId?: number | null
-  titleFontSize: number
-  onTitleFontSizeChange: (newSize: number) => void
-  autoFontScaleWithBase: boolean
-  onAutoFontScaleWithBaseChange: (enabled: boolean) => void
   onApplyFontSizeToChapter: () => void
   isApplyingChapterFont: boolean
   isSaving: boolean
@@ -59,10 +54,6 @@ export function TranslatorHeader({
   currentIndex = -1,
   totalPages = 0,
   currentChapterId,
-  titleFontSize,
-  onTitleFontSizeChange,
-  autoFontScaleWithBase,
-  onAutoFontScaleWithBaseChange,
   onApplyFontSizeToChapter,
   isApplyingChapterFont,
   isSaving,
@@ -194,64 +185,21 @@ export function TranslatorHeader({
           Статистика
         </button>
 
-        {/* Контроллер базового размера шрифта тайтла + Кнопка применения к главе */}
-        <div className="flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-900 p-1 text-xs">
-          <div className="flex items-center gap-1 px-1">
-            <Type className="h-3.5 w-3.5 text-indigo-400" />
-            <span className="text-[11px] font-medium text-slate-300">Кегль:</span>
-            <button
-              type="button"
-              onClick={() => onTitleFontSizeChange(Math.max(8, titleFontSize - 1))}
-              className="h-5 w-5 rounded bg-slate-800 font-mono font-bold text-slate-300 hover:bg-slate-700 hover:text-white transition-colors"
-            >
-              -
-            </button>
-            <span className="min-w-[30px] text-center font-mono font-bold text-indigo-300">
-              {titleFontSize}px
-            </span>
-            <button
-              type="button"
-              onClick={() => onTitleFontSizeChange(Math.min(48, titleFontSize + 1))}
-              className="h-5 w-5 rounded bg-slate-800 font-mono font-bold text-slate-300 hover:bg-slate-700 hover:text-white transition-colors"
-            >
-              +
-            </button>
-          </div>
-
-          <button
-            type="button"
-            aria-pressed={autoFontScaleWithBase}
-            onClick={() => onAutoFontScaleWithBaseChange(!autoFontScaleWithBase)}
-            className={[
-              "rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors",
-              autoFontScaleWithBase
-                ? "border-indigo-500/60 bg-indigo-600/30 text-indigo-200"
-                : "border-slate-700 bg-slate-800 text-slate-400 hover:text-slate-200",
-            ].join(" ")}
-            title={
-              autoFontScaleWithBase
-                ? `Авто-кегль умножается на базовый кегль тайтла (${titleFontSize}px; 14px = 1:1 с оригиналом). Нажмите, чтобы Auto был строго по оригиналу.`
-                : "Авто-кегль всегда соответствует оригиналу. Нажмите, чтобы масштабировать его базовым кеглем тайтла (14px = 1:1)."
-            }
-          >
-            {autoFontScaleWithBase ? "× базовый" : "= оригинал"}
-          </button>
-
-          <button
-            type="button"
-            disabled={!currentPage || isApplyingChapterFont}
-            onClick={onApplyFontSizeToChapter}
-            className="flex items-center gap-1 rounded bg-indigo-600/40 hover:bg-indigo-600 px-2 py-0.5 text-[11px] font-medium text-indigo-200 hover:text-white transition-all disabled:opacity-40"
-            title="Сбросить все баблы текущей главы в режим Auto (размер по оригиналу с учётом переключателя базового кегля)"
-          >
-            {isApplyingChapterFont ? (
-              <Loader2 className="h-3 w-3 animate-spin text-white" />
-            ) : (
-              <CheckCheck className="h-3 w-3 text-indigo-300" />
-            )}
-            Применить к главе
-          </button>
-        </div>
+        {/* Сброс всех баблов главы в режим Auto */}
+        <button
+          type="button"
+          disabled={!currentPage || isApplyingChapterFont}
+          onClick={onApplyFontSizeToChapter}
+          className="flex items-center gap-1 rounded-md border border-slate-800 bg-indigo-600/30 hover:bg-indigo-600 px-2.5 py-1.5 text-xs font-medium text-indigo-200 hover:text-white transition-all disabled:opacity-40"
+          title="Сбросить все баблы текущей главы в режим Auto (подгонка по баблу и оригиналу)"
+        >
+          {isApplyingChapterFont ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
+          ) : (
+            <CheckCheck className="h-3.5 w-3.5 text-indigo-300" />
+          )}
+          Применить к главе
+        </button>
 
         <button
           onClick={onOpenSettings}

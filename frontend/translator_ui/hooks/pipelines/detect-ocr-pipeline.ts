@@ -2,7 +2,7 @@
 // Авто-детекция баблов и массовое OCR всех рамок страницы
 
 import type { PageStatus, TextBlock } from "@/lib/types"
-import { mapDbBlockToTextBlock } from "@/lib/typeset"
+import { mapDbBlockToTextBlock, normalizePaddingMode } from "@/lib/typeset"
 import { releaseVram, runOcr, runPageAutoDetect } from "@/lib/api"
 import { confirmAction, notifyError, notifyInfo, notifyWarning } from "@/lib/ui-feedback"
 import { runConcurrent } from "./concurrent-pool"
@@ -62,10 +62,9 @@ export async function executeAutoDetect(ctx: PagePipelineContext): Promise<void>
         ...mapped,
         id: box.id !== undefined && box.id !== null ? mapped.id : crypto.randomUUID(),
         fontFamily: box.font_family || ctx.globalSettings.font_bubble || mapped.fontFamily,
-        paddingMode:
-          (box.padding_mode as TextBlock["paddingMode"]) ||
-          ctx.globalSettings.default_padding ||
-          mapped.paddingMode,
+        paddingMode: normalizePaddingMode(
+          box.padding_mode ?? ctx.globalSettings.default_padding ?? mapped.paddingMode
+        ),
         minHyphens:
           box.min_hyphens !== undefined
             ? Boolean(box.min_hyphens)
@@ -124,6 +123,7 @@ export async function executeOcrAllBlocks(ctx: PagePipelineContext): Promise<voi
           ...b,
           japText: ocr.text,
           originalFontSize: ocr.originalFontSize ?? b.originalFontSize,
+          originalInkBox: ocr.originalInkBox ?? b.originalInkBox,
           status: b.status === "translated" ? ("translated" as const) : ("ocr-done" as const),
         }
       } catch (e) {

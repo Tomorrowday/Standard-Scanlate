@@ -116,6 +116,7 @@ export function usePageActions({
         updateBlock(block.id, {
           japText: ocr.text,
           originalFontSize: ocr.originalFontSize ?? block.originalFontSize,
+          originalInkBox: ocr.originalInkBox ?? block.originalInkBox,
           status: block.status === "translated" ? "translated" : "ocr-done",
         })
       } catch (e) {
@@ -148,13 +149,9 @@ export function usePageActions({
     if (!chId) return
     const targetPageId = currentPage?.id
 
-    const scaleNote =
-      globalSettings.auto_font_scale_with_base ?? true
-        ? `размер по оригиналу, базовый кегль ${titleFontSize}px`
-        : "размер строго по оригиналу"
     const ok = await confirmAction({
       title: "Сбросить размер шрифта?",
-      message: `Сбросить все баблы текущей главы в режим Auto (${scaleNote})?`,
+      message: "Сбросить все баблы текущей главы в режим Auto (подгонка по баблу и оригиналу)?",
       confirmLabel: "Сбросить",
       tone: "danger",
     })
@@ -181,7 +178,7 @@ export function usePageActions({
     } finally {
       setIsApplyingChapterFont(false)
     }
-  }, [currentPage?.chapter_id, currentPage?.id, chapterPages, titleFontSize, globalSettings.auto_font_scale_with_base, saveBlocks, isCurrentPage, textBlocksRef, setTextBlocks, setIsApplyingChapterFont])
+  }, [currentPage?.chapter_id, currentPage?.id, chapterPages, globalSettings.auto_font_scale_with_base, saveBlocks, isCurrentPage, textBlocksRef, setTextBlocks, setIsApplyingChapterFont])
 
   const handleBrushResize = useCallback((delta: number) => {
     setBrushSize((prev) => Math.max(6, Math.min(160, prev + delta)))

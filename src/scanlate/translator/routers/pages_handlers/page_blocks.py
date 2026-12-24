@@ -7,8 +7,8 @@ from scanlate.translator.services.page_service_ops import backfill_page_original
 
 _BLOCKS_SQL = """
     SELECT id, page_id, class_id, x, y, width, height, rotation, jap_text, rus_text, speaker, order_index,
-           font_size, original_font_size, font_family, is_bold, is_italic, is_uppercase, has_stroke, text_color,
-           shape, padding_mode, min_hyphens, status
+           font_size, original_font_size, original_ink_box, font_family, is_bold, is_italic, is_uppercase, has_stroke, text_color,
+           shape, padding_mode, padding_x, padding_y, min_hyphens, status
     FROM text_blocks
     WHERE page_id = ?
     ORDER BY order_index ASC

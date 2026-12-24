@@ -16,6 +16,25 @@ STROKE_WIDTH_MIN = 0.5
 STROKE_WIDTH_MAX = 10.0
 
 
+def _normalize_padding_mode(value) -> str:
+    return {
+        "tight": "tight",
+        "fit": "tight",
+        "loose": "loose",
+        "auto": "auto",
+        "safe": "auto",
+    }.get(str(value or ""), "auto")
+
+
+def _normalize_bubble_padding(value) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 4.0
+    number = max(0.0, min(45.0, number))
+    return round(number * 2.0) / 2.0
+
+
 def _normalize_stroke_width(value) -> float:
     try:
         number = float(value)
@@ -37,7 +56,9 @@ def get_global_settings_endpoint():
         "clean_model": "anime-manga-big-lama.pt",
         "detect_conf": 0.25,
         "auto_oval_bubble": 1,
-        "default_padding": "safe",
+        "default_padding": "auto",
+        "bubble_padding_x": 4.0,
+        "bubble_padding_y": 4.0,
         "default_hyphenation": 1,
         "default_stroke": 0,
         "stroke_width": STROKE_WIDTH_DEFAULT,
@@ -65,6 +86,9 @@ def get_global_settings_endpoint():
     }
 
     settings["auto_oval_bubble"] = bool(settings.get("auto_oval_bubble", 1))
+    settings["default_padding"] = _normalize_padding_mode(settings.get("default_padding"))
+    settings["bubble_padding_x"] = _normalize_bubble_padding(settings.get("bubble_padding_x"))
+    settings["bubble_padding_y"] = _normalize_bubble_padding(settings.get("bubble_padding_y"))
     settings["default_hyphenation"] = bool(settings.get("default_hyphenation", 1))
     settings["default_stroke"] = bool(settings.get("default_stroke", 0))
     settings["stroke_width"] = _normalize_stroke_width(
@@ -153,12 +177,19 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
     else:
         auto_oval = int(current.get("auto_oval_bubble") or 0)
 
-    if req.default_padding in ["safe", "fit"]:
-        padding = req.default_padding
-    elif current.get("default_padding") in ["safe", "fit"]:
-        padding = current["default_padding"]
-    else:
-        padding = "safe"
+    padding = _normalize_padding_mode(
+        req.default_padding if req.default_padding is not None else current.get("default_padding")
+    )
+    bubble_padding_x_val = _normalize_bubble_padding(
+        req.bubble_padding_x
+        if req.bubble_padding_x is not None
+        else current.get("bubble_padding_x", 4.0)
+    )
+    bubble_padding_y_val = _normalize_bubble_padding(
+        req.bubble_padding_y
+        if req.bubble_padding_y is not None
+        else current.get("bubble_padding_y", 4.0)
+    )
 
     if req.default_hyphenation is not None:
         hyph = 1 if req.default_hyphenation else 0
@@ -294,13 +325,13 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
             """
             INSERT INTO global_settings (
                 id, detector_model, ocr_model, clean_model, detect_conf,
-                auto_oval_bubble, default_padding, default_hyphenation,
+                auto_oval_bubble, default_padding, bubble_padding_x, bubble_padding_y, default_hyphenation,
                 font_bubble, font_thought, font_sfx, lama_downscale, show_sfx, dict_nlp_mode,
                 export_format, brush_model, brush_threshold, brush_extra_dilate, brush_max_side, default_stroke,
                 stroke_width, auto_reshape_free_text, free_text_aspect_ratio,
                 auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx,
                 clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx
-            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 detector_model = excluded.detector_model,
                 ocr_model = excluded.ocr_model,
@@ -308,6 +339,8 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 detect_conf = excluded.detect_conf,
                 auto_oval_bubble = excluded.auto_oval_bubble,
                 default_padding = excluded.default_padding,
+                bubble_padding_x = excluded.bubble_padding_x,
+                bubble_padding_y = excluded.bubble_padding_y,
                 default_hyphenation = excluded.default_hyphenation,
                 font_bubble = excluded.font_bubble,
                 font_thought = excluded.font_thought,
@@ -333,7 +366,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 clean_lama_free_text = excluded.clean_lama_free_text,
                 clean_lama_sfx = excluded.clean_lama_sfx
             """,
-            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, hyph, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val)
+            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val)
         )
 
         cur.execute("SELECT show_sfx FROM global_settings WHERE id = 1")
@@ -353,6 +386,8 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
             "detect_conf": conf,
             "auto_oval_bubble": bool(auto_oval),
             "default_padding": padding,
+            "bubble_padding_x": bubble_padding_x_val,
+            "bubble_padding_y": bubble_padding_y_val,
             "default_hyphenation": bool(hyph),
             "default_stroke": bool(default_stroke_val),
             "stroke_width": stroke_width_val,

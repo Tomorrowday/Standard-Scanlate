@@ -5,9 +5,14 @@
  */
 
 import type { TextBlock } from "../types"
-import { layoutBubbleTextLines, resolveBubbleMasterFontSize } from "./layout"
+import {
+  BASE_PAGE_HEIGHT,
+  layoutBubbleTextLines,
+  resolveBubbleMasterFontSize,
+} from "./layout"
 import { resolveEffectiveFontFamily } from "../font-registry"
 import { DEFAULT_STROKE_WIDTH, resolveCanvasStrokeLineWidth } from "./stroke"
+import { resolveEffectiveBubblePadding } from "./bubble-padding-settings"
 
 export interface CropRect {
   x: number
@@ -148,6 +153,7 @@ export async function bakePageBlob(
     )
     const fontName = resolveEffectiveFontFamily(box.fontFamily || "v_CCFaceFront")
 
+    const padding = resolveEffectiveBubblePadding(box)
     const { lines, actualFontSize, lineHeight } = layoutBubbleTextLines(
       ctx,
       displayText,
@@ -156,10 +162,16 @@ export async function bakePageBlob(
       currentFontSize,
       fontName,
       box.shape || "rect",
-      box.paddingMode || "safe",
+      padding.x,
+      padding.y,
       box.isBold,
       box.isItalic,
-      minHyphens
+      minHyphens,
+      {
+        classId: box.class_id ?? 0,
+        pageScale: canvas.height / BASE_PAGE_HEIGHT,
+        autoSize: box.fontSize === undefined,
+      }
     )
 
     const totalHeight = lines.length * lineHeight

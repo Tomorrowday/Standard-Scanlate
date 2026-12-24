@@ -27,24 +27,41 @@ function measureCached(ctx: CanvasRenderingContext2D, text: string): number {
   return width
 }
 
+// Штраф за слоговой перенос: перенос разрешён и нужен для плотной упаковки,
+// но не должен выбираться, если ту же строку можно собрать без дефиса.
+const HYPHEN_STEP_PENALTY = 14
+const HYPHEN_SCORE_PENALTY = 38
+
+export interface SegmentLayoutOptions {
+  /** Максимум строк, который физически влезает по высоте рамки. */
+  maxLines?: number
+  /**
+   * Дополнительная проверка варианта раскладки (форма эллипса, аспект блока,
+   * запрет переносов). Позволяет движку выбрать другую разбивку на строки,
+   * если лучший по оценке вариант не проходит ограничение.
+   */
+  validate?: (candidate: { lines: string[]; hadHyphenation: boolean }) => boolean
+}
+
 export function layoutSegmentOptimal(
   ctx: CanvasRenderingContext2D,
   segmentText: string,
   targetMaxW: number,
   minHyphens: boolean,
-  getAllowedW: (lineIdx: number, totalLines: number) => number
+  getAllowedW: (lineIdx: number, totalLines: number) => number,
+  options?: SegmentLayoutOptions
 ): { lines: string[]; hadHyphenation: boolean; hadForcedCharSplit: boolean } {
   const { tokens: initialTokens, joinWithoutSpaceAfter: initialJoins } = tokenizeMangaPhrase(segmentText)
   if (initialTokens.length === 0) {
     return { lines: [], hadHyphenation: false, hadForcedCharSplit: false }
   }
 
-  const { units, isSoftHyphen, joinWithoutSpaceAfter, hadHyphenation, hadForcedCharSplit } =
+  const { units, softBreakAfter, joinWithoutSpaceAfter, hadForcedCharSplit } =
     expandOversizedTokens(ctx, initialTokens, targetMaxW, minHyphens, initialJoins)
 
   const m = units.length
   if (m === 1) {
-    return { lines: [units[0]], hadHyphenation, hadForcedCharSplit }
+    return { lines: [units[0]], hadHyphenation: false, hadForcedCharSplit }
   }
 
   const lineStr: string[][] = Array.from({ length: m }, () => Array(m).fill(""))
@@ -56,29 +73,32 @@ export function layoutSegmentOptimal(
       if (j === i) {
         cur = units[j]
       } else {
-        // Склеиваем без пробела только там, где токенизатор явно пометил
-        // продолжение слова (родной дефис), а не любой пользовательский «-».
+        // Склеиваем без пробела только внутри одного слова (слоговые куски
+        // и родной дефис); между словами ставим пробел.
         const prevJoinsWithoutSpace = joinWithoutSpaceAfter[j - 1]
         cur = prevJoinsWithoutSpace ? `${cur}${units[j]}` : `${cur} ${units[j]}`
       }
-      lineStr[i][j] = cur
-      lineW[i][j] = measureCached(ctx, cur)
+      // Если строка заканчивается на слоговой границе — показываем дефис.
+      const shown = softBreakAfter[j] ? appendHyphenSafe(cur) : cur
+      lineStr[i][j] = shown
+      lineW[i][j] = measureCached(ctx, shown)
     }
-  }
-
-  // Префиксные суммы мягких переносов: вместо внутреннего цикла по t
-  // проверяем «есть ли мягкий перенос в (i, j-1)» за O(1).
-  const softPrefix = new Array<number>(m + 1).fill(0)
-  for (let t = 0; t < m; t++) {
-    softPrefix[t + 1] = softPrefix[t] + (isSoftHyphen[t] ? 1 : 0)
   }
 
   const totalTextW = lineW[0][m - 1]
   const minLines = Math.max(1, Math.ceil(totalTextW / targetMaxW))
-  const maxLines = Math.min(m, Math.max(minLines + 3, Math.ceil(totalTextW / (targetMaxW * 0.52)) + 1))
+  const widthMaxLines = Math.min(m, Math.max(minLines + 3, Math.ceil(totalTextW / (targetMaxW * 0.52)) + 1))
+  const maxLines =
+    options?.maxLines !== undefined
+      ? Math.min(widthMaxLines, Math.max(1, Math.floor(options.maxLines)))
+      : widthMaxLines
 
   let bestLines: string[] | null = null
   let bestScore = Infinity
+  let bestHadHyphenation = false
+  let rejectedLines: string[] | null = null
+  let rejectedScore = Infinity
+  let rejectedHadHyphenation = false
 
   for (let k = minLines; k <= maxLines; k++) {
     const dp: number[][] = Array.from({ length: k + 1 }, () => Array(m + 1).fill(Infinity))
@@ -89,11 +109,10 @@ export function layoutSegmentOptimal(
       const allowedForThisLine = getAllowedW(lineIdx - 1, k)
 
       for (let j = lineIdx; j <= m - (k - lineIdx); j++) {
+        const softBreakAtLineEnd = softBreakAfter[j - 1] === true
+
         for (let i = lineIdx - 1; i < j; i++) {
           if (dp[lineIdx - 1][i] === Infinity) continue
-
-          // Запрещаем внутри одной строки только искусственные мягкие слоговые переносы
-          if (softPrefix[j - 1] - softPrefix[i] > 0) continue
 
           const w = lineW[i][j - 1]
           if (w > allowedForThisLine * 1.01 && j - i > 1) continue
@@ -101,6 +120,9 @@ export function layoutSegmentOptimal(
           let stepCost = 0
           if (w > allowedForThisLine) {
             stepCost += (w - allowedForThisLine) * 5000
+          }
+          if (softBreakAtLineEnd) {
+            stepCost += HYPHEN_STEP_PENALTY
           }
 
           const mid = (k - 1) / 2
@@ -120,25 +142,51 @@ export function layoutSegmentOptimal(
 
     if (dp[k][m] < Infinity) {
       const candidateLines: string[] = []
+      let hyphenBreaks = 0
       let curToken = m
       for (let lineIdx = k; lineIdx >= 1; lineIdx--) {
         const prevToken = parent[lineIdx][curToken]
         if (prevToken === -1) break
         candidateLines.unshift(lineStr[prevToken][curToken - 1])
+        if (softBreakAfter[curToken - 1]) hyphenBreaks++
         curToken = prevToken
       }
 
       if (candidateLines.length === k) {
-        const fullScore = scoreMangaLinesConfiguration(ctx, candidateLines, getAllowedW, targetMaxW)
-        if (fullScore < bestScore) {
+        const cleanedLines = cleanAndTrimLines(candidateLines)
+        const hadHyphenation = hyphenBreaks > 0
+        const fullScore =
+          scoreMangaLinesConfiguration(ctx, cleanedLines, getAllowedW, targetMaxW) +
+          hyphenBreaks * HYPHEN_SCORE_PENALTY
+
+        if (fullScore < rejectedScore) {
+          rejectedScore = fullScore
+          rejectedLines = cleanedLines
+          rejectedHadHyphenation = hadHyphenation
+        }
+
+        const accepted =
+          !options?.validate || options.validate({ lines: cleanedLines, hadHyphenation })
+        if (accepted && fullScore < bestScore) {
           bestScore = fullScore
-          bestLines = candidateLines
+          bestLines = cleanedLines
+          bestHadHyphenation = hadHyphenation
         }
       }
     }
   }
 
   if (!bestLines || bestScore >= 1e9) {
+    // Если варианты были, но ни один не прошёл ограничения движка, возвращаем
+    // лучший из них: движок увидит, что кегль не влезает, и уменьшит его.
+    if (rejectedLines && rejectedScore < 1e9) {
+      return {
+        lines: rejectedLines,
+        hadHyphenation: rejectedHadHyphenation,
+        hadForcedCharSplit,
+      }
+    }
+
     const greedyLines = greedyFallbackWithHyphens(
       ctx,
       initialTokens,
@@ -148,14 +196,14 @@ export function layoutSegmentOptimal(
     )
     return {
       lines: cleanAndTrimLines(greedyLines.lines),
-      hadHyphenation: hadHyphenation || greedyLines.hadHyphenation,
+      hadHyphenation: greedyLines.hadHyphenation,
       hadForcedCharSplit: hadForcedCharSplit || greedyLines.hadForcedCharSplit,
     }
   }
 
   return {
-    lines: cleanAndTrimLines(bestLines),
-    hadHyphenation,
+    lines: bestLines,
+    hadHyphenation: bestHadHyphenation,
     hadForcedCharSplit,
   }
 }

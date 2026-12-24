@@ -92,6 +92,12 @@ def init_db():
             tb_cols = _table_columns(cursor, "text_blocks")
             if "original_font_size" not in tb_cols:
                 cursor.execute("ALTER TABLE text_blocks ADD COLUMN original_font_size REAL")
+            if "original_ink_box" not in tb_cols:
+                cursor.execute("ALTER TABLE text_blocks ADD COLUMN original_ink_box TEXT")
+            if "padding_x" not in tb_cols:
+                cursor.execute("ALTER TABLE text_blocks ADD COLUMN padding_x REAL")
+            if "padding_y" not in tb_cols:
+                cursor.execute("ALTER TABLE text_blocks ADD COLUMN padding_y REAL")
 
         # Переключатель «масштабировать авто-кегль от базового кегля тайтла».
         if _table_exists(cursor, "translator_titles"):
@@ -125,6 +131,8 @@ def init_db():
             "clean_lama_free_text INTEGER DEFAULT 1",
             "clean_lama_sfx INTEGER DEFAULT 1",
             "font_size_metric_version INTEGER DEFAULT 0",
+            "bubble_padding_x REAL DEFAULT 4.0",
+            "bubble_padding_y REAL DEFAULT 4.0",
         ]:
             col_name = col_def.split()[0]
             if col_name in existing_cols:
@@ -143,13 +151,27 @@ def init_db():
                     stroke_width, auto_reshape_free_text, free_text_aspect_ratio,
                     auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx,
                     clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx
-                ) VALUES (1, 14, 'v3.3.pt', 'anime-manga-big-lama.pt', 'hayai-ocr-v2.7-supernova', 0.25, 1, 'safe', 1, 'v_CCFaceFront', 'v_CCFaceFront', 'v_Mighty Zeo 2.0', 0, 0, 'auto', 'png', 'opencv', 0.5, 0, 512, 0, 2.0, 0, 1.5, 0, 0, 0, 0, 0, 0, 1, 1)
+                ) VALUES (1, 14, 'v3.3.pt', 'anime-manga-big-lama.pt', 'hayai-ocr-v2.7-supernova', 0.25, 1, 'auto', 1, 'v_CCFaceFront', 'v_CCFaceFront', 'v_Mighty Zeo 2.0', 0, 0, 'auto', 'png', 'opencv', 0.5, 0, 512, 0, 2.0, 0, 1.5, 0, 0, 0, 0, 0, 0, 1, 1)
                 """
             )
 
         cursor.execute(
             "UPDATE global_settings SET clean_model = 'anime-manga-big-lama.pt' WHERE clean_model = 'simple_lama'"
         )
+        # Старые два режима отступа заменены тремя: safe → auto, fit → tight.
+        cursor.execute(
+            "UPDATE global_settings SET default_padding = 'auto' WHERE default_padding = 'safe'"
+        )
+        cursor.execute(
+            "UPDATE global_settings SET default_padding = 'tight' WHERE default_padding = 'fit'"
+        )
+        if _table_exists(cursor, "text_blocks"):
+            cursor.execute(
+                "UPDATE text_blocks SET padding_mode = 'auto' WHERE padding_mode = 'safe'"
+            )
+            cursor.execute(
+                "UPDATE text_blocks SET padding_mode = 'tight' WHERE padding_mode = 'fit'"
+            )
         # Старый дефолт manga-ocr-base заменяем рекомендуемой базовой Hayai OCR.
         cursor.execute(
             "UPDATE global_settings SET ocr_model = 'hayai-ocr-v2.7-supernova' "
@@ -165,7 +187,9 @@ def init_db():
         metric_version = int(version_row[0]) if version_row and version_row[0] is not None else 0
         if metric_version < ORIGINAL_FONT_SIZE_METRIC_VERSION:
             if _table_exists(cursor, "text_blocks"):
-                cursor.execute("UPDATE text_blocks SET original_font_size = NULL")
+                cursor.execute(
+                    "UPDATE text_blocks SET original_font_size = NULL, original_ink_box = NULL"
+                )
             cursor.execute(
                 "UPDATE global_settings SET font_size_metric_version = ? WHERE id = 1",
                 (ORIGINAL_FONT_SIZE_METRIC_VERSION,),

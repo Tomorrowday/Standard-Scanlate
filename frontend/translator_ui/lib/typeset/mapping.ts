@@ -4,7 +4,48 @@
  * компаратор манги и алгоритм вклинивания баблов.
  */
 
-import type { TextBlock, BlockShape, PaddingMode, TextColor } from "@/lib/types"
+import type {
+  TextBlock,
+  BlockShape,
+  TextColor,
+  OriginalInkBox,
+} from "@/lib/types"
+import {
+  MAX_BUBBLE_PADDING_BASE,
+  normalizePaddingMode,
+} from "./layout/bubble-padding"
+
+/** Разбор `original_ink_box` из БД/API: JSON-массив [x,y,w,h] в долях рамки. */
+export function parseOriginalInkBox(raw: unknown): OriginalInkBox | undefined {
+  if (raw === null || raw === undefined || raw === "") return undefined
+  let data: unknown = raw
+  if (typeof raw === "string") {
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      return undefined
+    }
+  }
+  let x: number, y: number, w: number, h: number
+  if (Array.isArray(data) && data.length === 4) {
+    ;[x, y, w, h] = data.map((v) => Number(v))
+  } else if (data && typeof data === "object") {
+    const obj = data as Record<string, unknown>
+    x = Number(obj.x)
+    y = Number(obj.y)
+    w = Number(obj.width ?? obj.w)
+    h = Number(obj.height ?? obj.h)
+  } else {
+    return undefined
+  }
+  if (![x, y, w, h].every((v) => Number.isFinite(v))) return undefined
+  if (w <= 0 || h <= 0) return undefined
+  const cx = Math.max(0, Math.min(1, x))
+  const cy = Math.max(0, Math.min(1, y))
+  const cw = Math.max(0.01, Math.min(1 - cx, w))
+  const ch = Math.max(0.01, Math.min(1 - cy, h))
+  return { x: cx, y: cy, width: cw, height: ch }
+}
 
 export interface BoxGeometry {
   x: number
@@ -74,6 +115,13 @@ export function mapDbBlockToTextBlock(dbBlock: any): TextBlock {
     Number(dbBlock.original_font_size) > 0
       ? Number(dbBlock.original_font_size)
       : undefined
+  const parsePadding = (raw: unknown): number | undefined => {
+    if (raw === null || raw === undefined || raw === "") return undefined
+    const num = Number(raw)
+    return Number.isFinite(num) && num >= 0
+      ? Math.min(MAX_BUBBLE_PADDING_BASE, num)
+      : undefined
+  }
 
   return {
     id: String(dbBlock.id),
@@ -90,6 +138,7 @@ export function mapDbBlockToTextBlock(dbBlock: any): TextBlock {
     status: dbBlock.status || (dbBlock.rus_text ? "translated" : dbBlock.jap_text ? "ocr-done" : "new"),
     fontSize: parsedFontSize,
     originalFontSize: parsedOriginalFontSize,
+    originalInkBox: parseOriginalInkBox(dbBlock.original_ink_box),
     fontFamily: dbBlock.font_family || "v_CCFaceFront",
     isBold: Boolean(dbBlock.is_bold),
     isItalic: Boolean(dbBlock.is_italic),
@@ -97,7 +146,9 @@ export function mapDbBlockToTextBlock(dbBlock: any): TextBlock {
     hasStroke: Boolean(dbBlock.has_stroke),
     textColor: (dbBlock.text_color || "black") as TextColor,
     shape: (dbBlock.shape || "rect") as BlockShape,
-    paddingMode: (dbBlock.padding_mode || "safe") as PaddingMode,
+    paddingMode: normalizePaddingMode(dbBlock.padding_mode),
+    paddingX: parsePadding(dbBlock.padding_x),
+    paddingY: parsePadding(dbBlock.padding_y),
     minHyphens: dbBlock.min_hyphens !== undefined ? Boolean(dbBlock.min_hyphens) : true,
   }
 }

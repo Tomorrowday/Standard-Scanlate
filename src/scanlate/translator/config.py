@@ -43,7 +43,7 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = Path(os.getenv("MANGA_SCANLATE_DB_PATH", str(PROJECT_ROOT / "data" / "scanlate.db")))
 # Версия алгоритма замера кегля оригинала (original_font_size). При изменении
 # алгоритма старые замеры сбрасываются в init_db и пересчитываются при открытии.
-ORIGINAL_FONT_SIZE_METRIC_VERSION = 2
+ORIGINAL_FONT_SIZE_METRIC_VERSION = 3
 
 # 1.1. Отдельная база данных японско-русского словаря и исходники словарей
 JP_DICT_DB_PATH = DATA_DIR / "jp_dict.sqlite"

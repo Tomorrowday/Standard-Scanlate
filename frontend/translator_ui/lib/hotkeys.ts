@@ -34,7 +34,6 @@ export type HotkeyActionId =
   | "moveOrderDown"
   | "toggleShape"
   | "toggleStroke"
-  | "togglePadding"
   | "toggleHyphenation"
   | "toggleBold"
   | "toggleItalic"
@@ -182,7 +181,6 @@ const BASE_HOTKEYS: HotkeyConfig = {
   moveOrderDown: { code: "KeyD", label: "D", name: "Порядок: ниже", category: "bubble" },
   toggleShape: { code: "KeyR", label: "R", name: "Форма: Овал/Прямоугольник", category: "bubble" },
   toggleStroke: { code: "KeyS", label: "S", name: "Обводка текста", category: "bubble" },
-  togglePadding: { code: "KeyF", label: "F", name: "Отступ: Safe/Fit", category: "bubble" },
   toggleHyphenation: { code: "KeyH", label: "H", name: "Мин. переносов", category: "bubble" },
   // Клавиша B отдана переключению цвета текста Black/White, поэтому
   // «Жирный шрифт» переехал на Shift+B.

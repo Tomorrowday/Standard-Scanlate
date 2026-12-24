@@ -45,6 +45,8 @@ class TextBlockItem(BaseModel):
     font_size: Optional[int] = None
     # Измеренный кегль оригинала (единицы страницы 1200px); None — не измерен.
     original_font_size: Optional[float] = None
+    # Нормированный bbox исходного текста внутри рамки (JSON [x, y, w, h]).
+    original_ink_box: Optional[str] = None
     font_family: Optional[str] = "v_CCFaceFront"
     is_bold: Optional[bool] = False
     is_italic: Optional[bool] = False
@@ -52,7 +54,9 @@ class TextBlockItem(BaseModel):
     has_stroke: Optional[bool] = False
     text_color: Optional[str] = "black"  # "black" | "white"
     shape: Optional[str] = "rect"
-    padding_mode: Optional[str] = "safe"
+    padding_mode: Optional[str] = "auto"
+    padding_x: Optional[float] = None
+    padding_y: Optional[float] = None
     min_hyphens: Optional[bool] = True
     status: str = "new"
 

@@ -14,7 +14,7 @@
  *
  */
 
-import { useState, useCallback, useMemo } from "react"
+import { useState, useCallback, useMemo, useEffect } from "react"
 import type { PageItem } from "@/lib/types"
 import { ImageViewer } from "@/components/image-viewer"
 import { Sidebar } from "@/components/sidebar"
@@ -40,6 +40,10 @@ import { useBatchChapterActions } from "@/hooks/use-batch-chapter-actions"
 import { useUiLayerOpen } from "@/lib/ui-layer-store"
 import { useUnsavedGuard } from "@/hooks/use-unsaved-guard"
 import { DEFAULT_STROKE_WIDTH } from "@/lib/typeset/stroke"
+import {
+  DEFAULT_BUBBLE_PADDING_BASE,
+} from "@/lib/typeset/layout/bubble-padding"
+import { setBubblePaddingSettings } from "@/lib/typeset/bubble-padding-settings"
 
 export interface MangaTranslatorProps {}
 
@@ -133,6 +137,16 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     }),
     [settings.globalSettings, settings.titleFontSize, settings.autoFontScaleWithBase]
   )
+
+  useEffect(() => {
+    setBubblePaddingSettings(
+      settings.globalSettings.bubble_padding_x ?? DEFAULT_BUBBLE_PADDING_BASE,
+      settings.globalSettings.bubble_padding_y ?? DEFAULT_BUBBLE_PADDING_BASE
+    )
+  }, [
+    settings.globalSettings.bubble_padding_x,
+    settings.globalSettings.bubble_padding_y,
+  ])
 
   const blocks = usePageBlocks(
     currentPage,
@@ -336,10 +350,6 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
         currentIndex={navigation.currentPageIdx}
         totalPages={chapterPages.length}
         currentChapterId={currentChapterId}
-        titleFontSize={settings.titleFontSize}
-        onTitleFontSizeChange={settings.handleTitleFontSizeChange}
-        autoFontScaleWithBase={settings.autoFontScaleWithBase}
-        onAutoFontScaleWithBaseChange={settings.handleAutoFontScaleWithBaseChange}
         onApplyFontSizeToChapter={actions.handleApplyFontSizeToChapter}
         isApplyingChapterFont={settings.isApplyingChapterFont}
         isSaving={blocks.isSaving}

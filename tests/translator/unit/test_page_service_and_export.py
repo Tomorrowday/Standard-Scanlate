@@ -99,7 +99,7 @@ def test_save_blocks_clamps_coordinates_and_normalizes_rotation(make_page):
     assert row["class_id"] == 7
     assert row["text_color"] == "black"
     assert row["shape"] == "rect"
-    assert row["padding_mode"] == "safe"
+    assert row["padding_mode"] == "auto"
     assert row["min_hyphens"] == 0
 
     # Отрицательный угол нормализуется в [-180, 180).

@@ -1,6 +1,7 @@
 # services/page_service_ops/detect_page.py
 # Автодетект баблов на странице через YOLO + OCR японского текста
 
+import json
 import os
 import time
 import uuid
@@ -14,7 +15,7 @@ from scanlate.translator.services.cleaner import release_vram
 from scanlate.translator.services.detector import detect_and_filter_bubbles
 from scanlate.translator.services.detector_ops import estimate_text_angle_and_obb
 from scanlate.translator.services.ocr import ocr_image_region
-from scanlate.translator.services.original_font_size import estimate_original_font_size_base
+from scanlate.translator.services.original_font_size import estimate_original_text_metrics_base
 from scanlate.translator.services.page_service_ops.active_settings import get_active_global_settings
 
 
@@ -50,7 +51,13 @@ def detect_page_bubbles_service(
     brush_threshold = float(cfg.get("brush_threshold", 0.5) or 0.5)
     brush_max_side = int(cfg.get("brush_max_side", 512) or 512)
 
-    default_pad = cfg.get("default_padding") or "safe"
+    default_pad = {
+        "tight": "tight",
+        "fit": "tight",
+        "loose": "loose",
+        "auto": "auto",
+        "safe": "auto",
+    }.get(str(cfg.get("default_padding") or "auto"), "auto")
     # Инверсия полярности: default_hyphenation=true означает «с переносами»,
     # а min_hyphens=1 (true) в блоке — наоборот, режим No-Hyph (без переносов).
     min_hyphens = not bool(cfg.get("default_hyphenation", 1))
@@ -133,14 +140,20 @@ def detect_page_bubbles_service(
                     rot = 0.0
             b["rotation"] = rot
 
-            # Размер оригинала по реальным штрихам текста (для Auto-кегля).
-            b["original_font_size"] = estimate_original_font_size_base(
+            # Размер и отпечаток оригинала по реальным штрихам текста (для Auto-кегля).
+            orig_metrics = estimate_original_text_metrics_base(
                 image_bgr,
                 b,
                 class_id=cls_id,
                 brush_model=brush_model,
                 brush_threshold=brush_threshold,
                 brush_max_side=brush_max_side,
+            )
+            b["original_font_size"] = orig_metrics["font_size"] if orig_metrics else None
+            b["original_ink_box"] = (
+                json.dumps(orig_metrics["ink_box"])
+                if orig_metrics and orig_metrics.get("ink_box")
+                else None
             )
 
             other_boxes = [boxes[j] for j in range(len(boxes)) if j != idx]
@@ -161,7 +174,7 @@ def detect_page_bubbles_service(
             rows_to_insert.append((
                 block_id, page_id, cls_id, b["x"], b["y"], b["width"], b["height"], rot, jap_text, b["order_index"],
                 block_font, block_shape, default_pad, int(min_hyphens), int(default_stroke), b["status"],
-                b["original_font_size"],
+                b["original_font_size"], b["original_ink_box"],
             ))
 
         # Быстрая запись (< 2 мс): удаление старых блоков и вставка новых.
@@ -173,9 +186,9 @@ def detect_page_bubbles_service(
                     INSERT OR REPLACE INTO text_blocks (
                         id, page_id, class_id, x, y, width, height, rotation, jap_text, order_index, 
                         font_size, font_family, text_color, shape, padding_mode, min_hyphens, has_stroke, status,
-                        original_font_size
+                        original_font_size, original_ink_box
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'black', ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'black', ?, ?, ?, ?, ?, ?, ?)
                     """,
                     rows_to_insert,
                 )

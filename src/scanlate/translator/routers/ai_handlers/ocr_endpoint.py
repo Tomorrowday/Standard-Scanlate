@@ -2,6 +2,7 @@
 # MangaOCR-распознавание по координатам бабла: кэш изображения страницы,
 # поиск текущего блока (block_id / координаты / IoU) и запись результата в БД
 
+import json
 import os
 import threading
 from typing import Any, Dict, List, Optional, Tuple
@@ -12,7 +13,7 @@ from PIL import Image
 from scanlate.translator.database import get_db
 from scanlate.translator.schemas import OcrRequest
 from scanlate.translator.services.ocr import ocr_image_region
-from scanlate.translator.services.original_font_size import estimate_original_font_size_base
+from scanlate.translator.services.original_font_size import estimate_original_text_metrics_base
 from scanlate.translator.services.page_service import get_active_global_settings
 
 _ocr_cache_lock = threading.Lock()
@@ -48,7 +49,8 @@ def perform_ocr(req: OcrRequest):
 
             # Читаем блоки страницы, чтобы передать OCR соседние рамки (маскирование чужого текста)
             cursor.execute(
-                "SELECT id, x, y, width, height, class_id, original_font_size FROM text_blocks WHERE page_id = ?",
+                "SELECT id, x, y, width, height, class_id, original_font_size, original_ink_box "
+                "FROM text_blocks WHERE page_id = ?",
                 (req.page_id,),
             )
             block_rows = cursor.fetchall()
@@ -63,6 +65,7 @@ def perform_ocr(req: OcrRequest):
                 "height": float(block["height"]),
                 "class_id": int(block["class_id"] or 0),
                 "original_font_size": block["original_font_size"],
+                "original_ink_box": block["original_ink_box"],
             }
             for block in block_rows
         ]
@@ -131,7 +134,13 @@ def perform_ocr(req: OcrRequest):
         existing_orig = (
             blocks[current_idx].get("original_font_size") if current_idx is not None else None
         )
+        existing_ink_box = (
+            blocks[current_idx].get("original_ink_box") if current_idx is not None else None
+        )
         original_font_size: Optional[float] = None
+        original_ink_box: Optional[str] = (
+            str(existing_ink_box) if existing_ink_box else None
+        )
         if existing_orig is not None:
             try:
                 parsed_orig = float(existing_orig)
@@ -141,7 +150,7 @@ def perform_ocr(req: OcrRequest):
                 original_font_size = None
         if original_font_size is None:
             image_bgr = cv2.cvtColor(np.array(image.convert("RGB")), cv2.COLOR_RGB2BGR)
-            original_font_size = estimate_original_font_size_base(
+            metrics = estimate_original_text_metrics_base(
                 image_bgr,
                 {
                     "x": req.x,
@@ -155,6 +164,10 @@ def perform_ocr(req: OcrRequest):
                 brush_threshold=float(cfg.get("brush_threshold") or 0.5),
                 brush_max_side=int(cfg.get("brush_max_side") or 512),
             )
+            if metrics is not None:
+                original_font_size = metrics["font_size"]
+                if metrics.get("ink_box"):
+                    original_ink_box = json.dumps(metrics["ink_box"])
 
         text = ocr_image_region(
             image,
@@ -186,11 +199,18 @@ def perform_ocr(req: OcrRequest):
         if req.block_id and original_font_size is not None:
             with db_session() as cur:
                 cur.execute(
-                    "UPDATE text_blocks SET original_font_size = ? WHERE id = ? AND page_id = ?",
-                    (original_font_size, str(req.block_id), req.page_id),
+                    "UPDATE text_blocks "
+                    "SET original_font_size = ?, original_ink_box = COALESCE(?, original_ink_box) "
+                    "WHERE id = ? AND page_id = ?",
+                    (original_font_size, original_ink_box, str(req.block_id), req.page_id),
                 )
 
-        return {"success": True, "text": text, "original_font_size": original_font_size}
+        return {
+            "success": True,
+            "text": text,
+            "original_font_size": original_font_size,
+            "original_ink_box": original_ink_box,
+        }
     except HTTPException:
         raise
     except Exception as e:

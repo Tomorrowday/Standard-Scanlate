@@ -45,7 +45,7 @@ class TranslatorTitle(Base):
     clean_model = Column(Text, default="anime-manga-big-lama.pt")
     detect_conf = Column(Float, default=0.25)
     auto_oval_bubble = Column(Integer, default=1)
-    default_padding = Column(Text, default="safe")
+    default_padding = Column(Text, default="auto")
     default_hyphenation = Column(Integer, default=1)
     font_bubble = Column(Text, default="v_CCFaceFront")
     font_thought = Column(Text, default="v_CCFaceFront")
@@ -122,6 +122,8 @@ class TextBlock(Base):
     font_size = Column(Integer)
     # Измеренный кегль оригинального текста (em в единицах базовой страницы 1200px).
     original_font_size = Column(Float, nullable=True)
+    # Нормированный bbox исходного текста внутри рамки (JSON [x, y, w, h]).
+    original_ink_box = Column(Text, nullable=True)
     font_family = Column(Text, default="v_CCFaceFront")
     is_bold = Column(Integer, default=0)
     is_italic = Column(Integer, default=0)
@@ -129,7 +131,10 @@ class TextBlock(Base):
     has_stroke = Column(Integer, default=0)
     text_color = Column(Text, default="black")
     shape = Column(Text, default="rect")
-    padding_mode = Column(Text, default="safe")
+    padding_mode = Column(Text, default="auto")
+    # Персональные отступы бабла, % от ширины/высоты (NULL — глобальные).
+    padding_x = Column(Float, nullable=True)
+    padding_y = Column(Float, nullable=True)
     min_hyphens = Column(Integer, default=1)
     status = Column(Text, default="new")
 
@@ -191,7 +196,9 @@ class GlobalSettings(Base):
     clean_model = Column(Text, default="anime-manga-big-lama.pt")
     detect_conf = Column(Float, default=0.25)
     auto_oval_bubble = Column(Integer, default=1)
-    default_padding = Column(Text, default="safe")
+    default_padding = Column(Text, default="auto")
+    bubble_padding_x = Column(Float, default=4.0)
+    bubble_padding_y = Column(Float, default=4.0)
     default_hyphenation = Column(Integer, default=1)
     default_stroke = Column(Integer, default=0)
     # Толщина обводки текста в px базовой страницы 1200px.

@@ -11,7 +11,7 @@
 # Результат переводится в em-кегль, нормализованный на высоту страницы 1200px.
 
 import math
-from typing import Any, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -256,7 +256,29 @@ def _glyph_ink_px_from_core(core: np.ndarray) -> Optional[float]:
     return _weighted_median(sizes, weights)
 
 
-def estimate_original_font_size_px(
+def _core_bbox_normalized(core: np.ndarray) -> Optional[List[float]]:
+    """Нормированный bbox штрихов текста внутри рамки: [x, y, width, height] в долях 0..1."""
+    if core is None or core.size == 0:
+        return None
+    ys, xs = np.nonzero(core > 0)
+    if len(xs) == 0:
+        return None
+    h, w = core.shape[:2]
+    if h <= 0 or w <= 0:
+        return None
+    x1 = int(xs.min())
+    x2 = int(xs.max()) + 1
+    y1 = int(ys.min())
+    y2 = int(ys.max()) + 1
+    return [
+        round(x1 / float(w), 4),
+        round(y1 / float(h), 4),
+        round((x2 - x1) / float(w), 4),
+        round((y2 - y1) / float(h), 4),
+    ]
+
+
+def _measure_original_text_px(
     image_bgr: np.ndarray,
     box: Mapping[str, Any],
     *,
@@ -264,12 +286,8 @@ def estimate_original_font_size_px(
     brush_model: str = "opencv",
     brush_threshold: float = 0.5,
     brush_max_side: int = 512,
-) -> Optional[float]:
-    """
-    Оценивает видимую высоту глифа оригинала (px скана) внутри рамки box.
-    Для повёрнутых блоков рамка предварительно выпрямляется. None — если
-    текстовые штрихи выделить не удалось.
-    """
+) -> Optional[Tuple[float, Optional[List[float]]]]:
+    """Видимая высота глифа (px) + нормированный bbox текста внутри рамки."""
     if image_bgr is None or image_bgr.size == 0:
         return None
     if class_id is None:
@@ -306,7 +324,90 @@ def estimate_original_font_size_px(
     glyph_px = _glyph_ink_px_from_core(core)
     if glyph_px is None or not math.isfinite(glyph_px) or glyph_px < 2.0:
         return None
-    return float(glyph_px)
+    return float(glyph_px), _core_bbox_normalized(core)
+
+
+def estimate_original_text_metrics_px(
+    image_bgr: np.ndarray,
+    box: Mapping[str, Any],
+    *,
+    class_id: Optional[int] = None,
+    brush_model: str = "opencv",
+    brush_threshold: float = 0.5,
+    brush_max_side: int = 512,
+) -> Optional[Dict[str, Any]]:
+    """Метрики оригинала в px: высота глифа и bbox текста внутри рамки."""
+    measured = _measure_original_text_px(
+        image_bgr,
+        box,
+        class_id=class_id,
+        brush_model=brush_model,
+        brush_threshold=brush_threshold,
+        brush_max_side=brush_max_side,
+    )
+    if measured is None:
+        return None
+    glyph_px, ink_box = measured
+    return {"glyph_px": glyph_px, "ink_box": ink_box}
+
+
+def estimate_original_font_size_px(
+    image_bgr: np.ndarray,
+    box: Mapping[str, Any],
+    *,
+    class_id: Optional[int] = None,
+    brush_model: str = "opencv",
+    brush_threshold: float = 0.5,
+    brush_max_side: int = 512,
+) -> Optional[float]:
+    """
+    Оценивает видимую высоту глифа оригинала (px скана) внутри рамки box.
+    Для повёрнутых блоков рамка предварительно выпрямляется. None — если
+    текстовые штрихи выделить не удалось.
+    """
+    measured = _measure_original_text_px(
+        image_bgr,
+        box,
+        class_id=class_id,
+        brush_model=brush_model,
+        brush_threshold=brush_threshold,
+        brush_max_side=brush_max_side,
+    )
+    return measured[0] if measured is not None else None
+
+
+def estimate_original_text_metrics_base(
+    image_bgr: np.ndarray,
+    box: Mapping[str, Any],
+    *,
+    class_id: Optional[int] = None,
+    brush_model: str = "opencv",
+    brush_threshold: float = 0.5,
+    brush_max_side: int = 512,
+) -> Optional[Dict[str, Any]]:
+    """
+    Метрики оригинала в единицах базовой страницы 1200px:
+    `font_size` (em-кегль) и `ink_box` ([x, y, width, height] в долях рамки).
+    """
+    measured = estimate_original_text_metrics_px(
+        image_bgr,
+        box,
+        class_id=class_id,
+        brush_model=brush_model,
+        brush_threshold=brush_threshold,
+        brush_max_side=brush_max_side,
+    )
+    if measured is None:
+        return None
+    page_h = max(1, int(image_bgr.shape[0]))
+    glyph_px = float(measured["glyph_px"])
+    em_px = glyph_px / CJK_GLYPH_INK_RATIO
+    base = em_px * BASE_PAGE_HEIGHT / float(page_h)
+    base = float(np.clip(base, MIN_BASE_FONT_SIZE, MAX_BASE_FONT_SIZE))
+    return {
+        "font_size": round(base, 2),
+        "ink_box": measured.get("ink_box"),
+    }
 
 
 def estimate_original_font_size_base(
@@ -322,10 +423,7 @@ def estimate_original_font_size_base(
     Возвращает оценку em-кегля оригинала в единицах базовой страницы 1200px
     (в тех же единицах хранится ручной `font_size` блока).
     """
-    if image_bgr is None or image_bgr.size == 0:
-        return None
-    page_h = max(1, int(image_bgr.shape[0]))
-    glyph_px = estimate_original_font_size_px(
+    metrics = estimate_original_text_metrics_base(
         image_bgr,
         box,
         class_id=class_id,
@@ -333,12 +431,7 @@ def estimate_original_font_size_base(
         brush_threshold=brush_threshold,
         brush_max_side=brush_max_side,
     )
-    if glyph_px is None:
-        return None
-    em_px = glyph_px / CJK_GLYPH_INK_RATIO
-    base = em_px * BASE_PAGE_HEIGHT / float(page_h)
-    base = float(np.clip(base, MIN_BASE_FONT_SIZE, MAX_BASE_FONT_SIZE))
-    return round(base, 2)
+    return metrics["font_size"] if metrics is not None else None
 
 
 __all__ = [
@@ -346,6 +439,8 @@ __all__ = [
     "CJK_GLYPH_INK_RATIO",
     "MIN_BASE_FONT_SIZE",
     "MAX_BASE_FONT_SIZE",
+    "estimate_original_text_metrics_px",
     "estimate_original_font_size_px",
+    "estimate_original_text_metrics_base",
     "estimate_original_font_size_base",
 ]

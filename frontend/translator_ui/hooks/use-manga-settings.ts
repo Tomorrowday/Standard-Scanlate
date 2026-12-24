@@ -9,7 +9,9 @@ import { DEFAULT_STROKE_WIDTH } from "@/lib/typeset/stroke"
 const DEFAULT_GLOBAL_SETTINGS: TitleSettings = {
   ocr_model: "hayai-ocr-v2.7-supernova",
   auto_oval_bubble: true,
-  default_padding: "safe",
+  default_padding: "auto",
+  bubble_padding_x: 4,
+  bubble_padding_y: 4,
   default_hyphenation: true,
   default_stroke: false,
   stroke_width: DEFAULT_STROKE_WIDTH,

@@ -146,6 +146,7 @@ export async function executeFullAuto(
             ...b,
             japText: ocr.text,
             originalFontSize: ocr.originalFontSize ?? b.originalFontSize,
+            originalInkBox: ocr.originalInkBox ?? b.originalInkBox,
             status: "ocr-done",
           }
         } catch (e) {

@@ -86,21 +86,20 @@ function getOriginalFontSize(block: Pick<TextBlock, "originalFontSize">): number
 /**
  * Базовый кегль Auto (в единицах страницы 1200px, до масштабирования на
  * реальную высоту скана).
- *  - есть замер оригинала: кегль под видимую высоту «Н» выбранного шрифта;
- *    при scaleWithBase умножается на defaultFontSize / 14;
- *  - нет замера (старые/ручные блоки): прежний базовый кегль тайтла.
+ *  - есть замер оригинала: кегль под видимую высоту «Н» выбранного шрифта
+ *    (базовый кегль тайтла больше не масштабирует Auto);
+ *  - нет замера (старые/ручные блоки): запасной базовый кегль.
  */
 export function resolveAutoBaseFontSize(
   block: Pick<TextBlock, "originalFontSize" | "fontFamily" | "isBold" | "isItalic">,
   defaultFontSize: number,
-  scaleWithBase: boolean = true
+  _scaleWithBase: boolean = true
 ): number {
   const original = getOriginalFontSize(block)
   if (original !== null) {
     const capRatio = getFontCapHeightRatio(block.fontFamily, block.isBold, block.isItalic)
     const visualMatch = CJK_GLYPH_INK_RATIO / capRatio
-    const baseScale = scaleWithBase ? defaultFontSize / DEFAULT_BASE_FONT_SIZE : 1
-    return Math.max(MIN_BUBBLE_FONT_SIZE, original * visualMatch * baseScale)
+    return Math.max(MIN_BUBBLE_FONT_SIZE, original * visualMatch)
   }
   return Math.max(MIN_BUBBLE_FONT_SIZE, defaultFontSize)
 }

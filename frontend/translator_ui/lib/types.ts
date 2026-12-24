@@ -6,11 +6,18 @@ export type PageStatus = "raw" | "new" | "detected" | "translated" | "cleaned" |
 
 export type BlockShape = "rect" | "ellipse"
 
-export type PaddingMode = "safe" | "fit"
+export type PaddingMode = "tight" | "auto" | "loose"
 
 export type TextColor = "black" | "white"
 
 export type ExportFormat = "png" | "webp" | "avif"
+
+export interface OriginalInkBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 
 export interface TextBlock {
   id: string
@@ -29,6 +36,8 @@ export interface TextBlock {
   fontSize?: number
   /** Измеренный кегль оригинала (единицы страницы 1200px); база для Auto. */
   originalFontSize?: number
+  /** Bbox исходного текста внутри рамки блока (доли 0..1) — цель по отпечатку. */
+  originalInkBox?: OriginalInkBox
   isBold?: boolean
   isItalic?: boolean
   isUppercase?: boolean
@@ -37,6 +46,10 @@ export interface TextBlock {
   fontFamily?: string
   shape?: BlockShape
   paddingMode?: PaddingMode
+  /** Персональный горизонтальный отступ бабла, % (undefined — глобальный). */
+  paddingX?: number
+  /** Персональный вертикальный отступ бабла, % (undefined — глобальный). */
+  paddingY?: number
   minHyphens?: boolean
   japOffset?: { x: number; y: number }
 }
@@ -73,6 +86,10 @@ export interface TitleSettings {
   detect_conf?: number
   auto_oval_bubble?: boolean
   default_padding?: PaddingMode
+  /** Глобальный горизонтальный отступ баблов, % от ширины (с каждой стороны). */
+  bubble_padding_x?: number
+  /** Глобальный вертикальный отступ баблов, % от высоты (с каждой стороны). */
+  bubble_padding_y?: number
   default_hyphenation?: boolean
   default_stroke?: boolean
   /** Толщина обводки в px базовой страницы 1200px. */

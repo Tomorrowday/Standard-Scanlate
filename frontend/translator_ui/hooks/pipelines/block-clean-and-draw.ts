@@ -4,7 +4,7 @@
 
 import type { Dispatch, MutableRefObject, SetStateAction } from "react"
 import type { PageItem, PageStatus, TextBlock, TitleSettings } from "@/lib/types"
-import { insertBlockInMangaOrder } from "@/lib/typeset"
+import { insertBlockInMangaOrder, normalizePaddingMode } from "@/lib/typeset"
 import { runSpotClean, runOcr } from "@/lib/api"
 import { notifyError } from "@/lib/ui-feedback"
 import type { DrawRect } from "../use-page-blocks"
@@ -97,7 +97,7 @@ export async function addOrUpdateDrawnBlockOp(
   }
 
   const defaultFont = ctx.globalSettings.font_bubble || "v_CCFaceFront"
-  const defaultPadding = ctx.globalSettings.default_padding || "safe"
+  const defaultPadding = normalizePaddingMode(ctx.globalSettings.default_padding)
   // default_hyphenation=true = «с переносами», а minHyphens=true = No-Hyph, поэтому инвертируем.
   const defaultHyphens = !(ctx.globalSettings.default_hyphenation ?? true)
   const defaultStroke = Boolean(ctx.globalSettings.default_stroke)
@@ -159,9 +159,16 @@ export async function addOrUpdateDrawnBlockOp(
         const next = prev.map((b) => {
           if (b.id !== id) return b
           const measured = ocr.originalFontSize ?? b.originalFontSize
+          const measuredInk = ocr.originalInkBox ?? b.originalInkBox
           // Если пользователь уже сам вписал japText вручную — не затираем
           if (b.japText && b.japText.trim().length > 0) {
-            return measured !== b.originalFontSize ? { ...b, originalFontSize: measured } : b
+            return measured !== b.originalFontSize || measuredInk !== b.originalInkBox
+              ? {
+                  ...b,
+                  originalFontSize: measured,
+                  originalInkBox: measuredInk,
+                }
+              : b
           }
           const nextStatus: TextBlock["status"] =
             b.status === "translated" ? "translated" : "ocr-done"
@@ -169,6 +176,7 @@ export async function addOrUpdateDrawnBlockOp(
             ...b,
             japText: ocr.text,
             originalFontSize: measured,
+            originalInkBox: measuredInk,
             status: nextStatus,
           }
         })

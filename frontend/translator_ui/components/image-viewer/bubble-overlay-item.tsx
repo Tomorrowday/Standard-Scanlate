@@ -19,6 +19,13 @@ import { BubbleJapTooltip } from "./bubble-jap-tooltip"
 import { BubbleResizeHandles } from "./bubble-resize-handles"
 import { BubbleTypesetView } from "./bubble-typeset-view"
 import { BubbleColorFrameView } from "./bubble-color-frame-view"
+import { BubbleTextZoneOverlay } from "./bubble-text-zone-overlay"
+import { useBubblePaddingDrag } from "./use-bubble-padding-drag"
+import { useBubblePaddingSettings } from "@/lib/typeset/bubble-padding-settings"
+import {
+  isBubbleClass,
+  resolveBubblePaddingValues,
+} from "@/lib/typeset/layout/bubble-padding"
 import { DEFAULT_STROKE_WIDTH } from "@/lib/typeset/stroke"
 
 export interface BubbleOverlayItemProps {
@@ -94,6 +101,27 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
   const currentH = isEditingCurrent && activeBox ? activeBox.height : box.height
   const currentRot = isEditingCurrent && editType === "rotate" ? activeRotation : box.rotation || 0
 
+  const globalPadding = useBubblePaddingSettings()
+  const resolvedPadding = resolveBubblePaddingValues(
+    box,
+    globalPadding.x,
+    globalPadding.y
+  )
+  const effectivePaddingX = resolvedPadding.x
+  const effectivePaddingY = resolvedPadding.y
+  const { activeAxis: paddingDragAxis, handlePaddingMouseDown } = useBubblePaddingDrag({
+    box,
+    currentW,
+    currentH,
+    currentRot,
+    imgElement,
+    paddingX: effectivePaddingX,
+    paddingY: effectivePaddingY,
+    onSelect,
+    onUpdate,
+    onUpdateTransient,
+  })
+
   const {
     screenLines,
     editableLines,
@@ -129,15 +157,29 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
     setIsInlineEditing(true)
   }
 
+  const showTextZone =
+    isSelected && !isDraft && !isInlineEditing && isBubbleClass(box.class_id)
+
   const handlesNode = (
-    <BubbleResizeHandles
-      isSelected={isSelected}
-      isInlineEditing={isInlineEditing}
-      currentRot={currentRot}
-      isEditingCurrent={isEditingCurrent}
-      editType={editType}
-      onStartAction={handleMouseDown}
-    />
+    <>
+      {showTextZone && (
+        <BubbleTextZoneOverlay
+          isEllipse={isEllipse}
+          paddingX={effectivePaddingX}
+          paddingY={effectivePaddingY}
+          activeAxis={paddingDragAxis}
+          onStartDrag={handlePaddingMouseDown}
+        />
+      )}
+      <BubbleResizeHandles
+        isSelected={isSelected}
+        isInlineEditing={isInlineEditing}
+        currentRot={currentRot}
+        isEditingCurrent={isEditingCurrent}
+        editType={editType}
+        onStartAction={handleMouseDown}
+      />
+    </>
   )
 
   const japTooltipNode = (

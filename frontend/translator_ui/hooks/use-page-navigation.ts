@@ -3,7 +3,7 @@
 
 import { useRef, useCallback } from "react"
 import type { PageItem, PageStatus, TextBlock, TitleSettings } from "@/lib/types"
-import { insertBlockInMangaOrder, mapDbBlockToTextBlock } from "@/lib/typeset"
+import { insertBlockInMangaOrder, mapDbBlockToTextBlock, normalizePaddingMode } from "@/lib/typeset"
 import { getPageDetails, getPageBlocks, runPageAutoDetect } from "@/lib/api"
 
 export interface UsePageNavigationProps {
@@ -142,10 +142,9 @@ export function usePageNavigation({
                   ...mapped,
                   id: box.id !== undefined && box.id !== null ? mapped.id : crypto.randomUUID(),
                   fontFamily: box.font_family || activeSettings.font_bubble || mapped.fontFamily,
-                  paddingMode:
-                    (box.padding_mode as TextBlock["paddingMode"]) ||
-                    activeSettings.default_padding ||
-                    mapped.paddingMode,
+                  paddingMode: normalizePaddingMode(
+                    box.padding_mode ?? activeSettings.default_padding ?? mapped.paddingMode
+                  ),
                   minHyphens:
                     box.min_hyphens !== undefined
                       ? Boolean(box.min_hyphens)

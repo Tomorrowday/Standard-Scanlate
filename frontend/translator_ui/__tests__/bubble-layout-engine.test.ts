@@ -1,7 +1,10 @@
 // manga_ui/__tests__/bubble-layout-engine.test.ts
 import { describe, expect, it } from "vitest"
 
-import { layoutBubbleTextLines } from "@/lib/typeset/layout/bubble-layout-engine"
+import {
+  layoutBubbleTextLines,
+  MAX_AUTO_TEXT_ASPECT,
+} from "@/lib/typeset/layout/bubble-layout-engine"
 import { getEllipseWidthAtY } from "@/lib/typeset/layout/ellipse-geometry"
 import { FORCED_SINGLE_LINE_MARKER } from "@/lib/typeset/layout/manual-reflow"
 
@@ -43,7 +46,8 @@ describe("layoutBubbleTextLines", () => {
       18,
       "test",
       "rect",
-      "safe",
+      4,
+      4,
       false,
       false,
       false
@@ -52,6 +56,7 @@ describe("layoutBubbleTextLines", () => {
     expect(result.lines.length).toBeGreaterThan(0)
     expect(result.actualFontSize).toBeLessThanOrEqual(18)
     expect(result.actualFontSize).toBeGreaterThanOrEqual(8)
+    // Одна строка — интерлиньяж не раздувается, остаётся базовым.
     expect(result.lineHeight).toBe(Math.round(result.actualFontSize * 1.15))
   })
 
@@ -64,7 +69,8 @@ describe("layoutBubbleTextLines", () => {
       16,
       "test",
       "rect",
-      "safe",
+      4,
+      4,
       false,
       false,
       true
@@ -82,7 +88,8 @@ describe("layoutBubbleTextLines", () => {
       30,
       "test",
       "rect",
-      "safe",
+      4,
+      4,
       false,
       false,
       true
@@ -96,10 +103,10 @@ describe("layoutBubbleTextLines", () => {
   it("овальный бабл даёт не меньше строк, чем прямоугольный", () => {
     const text = "Очень длинный текст для овального бабла"
     const rect = layoutBubbleTextLines(
-      makeCtx(), text, 300, 240, 20, "test", "rect", "safe", false, false, false
+      makeCtx(), text, 300, 240, 20, "test", "rect", 4, 4, false, false, false
     )
     const ellipse = layoutBubbleTextLines(
-      makeCtx(), text, 300, 240, 20, "test", "ellipse", "safe", false, false, false
+      makeCtx(), text, 300, 240, 20, "test", "ellipse", 4, 4, false, false, false
     )
 
     expect(ellipse.lines.length).toBeGreaterThanOrEqual(rect.lines.length)
@@ -115,7 +122,8 @@ describe("layoutBubbleTextLines", () => {
       20,
       "test",
       "rect",
-      "fit",
+      2,
+      2,
       true,
       true,
       true
@@ -125,15 +133,163 @@ describe("layoutBubbleTextLines", () => {
     expect(result.lines.length).toBeGreaterThan(0)
   })
 
-  it("fit-режим допускает чуть более широкие строки, чем safe", () => {
+  it("больший внутренний отступ уменьшает максимальный кегль", () => {
     const text = "Строка для проверки ширины"
-    const safe = layoutBubbleTextLines(
-      makeCtx(), text, 220, 200, 22, "test", "rect", "safe", false, false, false
+    const smallPad = layoutBubbleTextLines(
+      makeCtx(), text, 220, 200, 22, "test", "rect", 2, 2, false, false, false
     )
-    const fit = layoutBubbleTextLines(
-      makeCtx(), text, 220, 200, 22, "test", "rect", "fit", false, false, false
+    const bigPad = layoutBubbleTextLines(
+      makeCtx(), text, 220, 200, 22, "test", "rect", 12, 12, false, false, false
     )
 
-    expect(fit.actualFontSize).toBeGreaterThanOrEqual(safe.actualFontSize)
+    expect(smallPad.actualFontSize).toBeGreaterThanOrEqual(bigPad.actualFontSize)
+  })
+
+  it("вертикальный бабл сохраняет обычный межстрочный интервал (1.15)", () => {
+    const result = layoutBubbleTextLines(
+      makeCtx(),
+      "Очень длинный текст для проверки высоты",
+      120,
+      300,
+      20,
+      "test",
+      "rect",
+      4,
+      4,
+      false,
+      false,
+      false,
+      { classId: 0, pageScale: 1 }
+    )
+
+    expect(result.lines.length).toBeGreaterThan(1)
+    expect(result.lineHeight).toBe(Math.round(result.actualFontSize * 1.15))
+  })
+
+  it("Auto для короткого текста растёт до максимума, но не выше 1.35× ориентира", () => {
+    const result = layoutBubbleTextLines(
+      makeCtx(),
+      "Да!",
+      300,
+      300,
+      16,
+      "test",
+      "rect",
+      4,
+      4,
+      false,
+      false,
+      false,
+      { classId: 0, pageScale: 1, autoSize: true }
+    )
+
+    expect(result.actualFontSize).toBeGreaterThan(16)
+    expect(result.actualFontSize).toBeLessThanOrEqual(Math.round(16 * 1.35))
+    expect(result.lineHeight).toBe(Math.round(result.actualFontSize * 1.15))
+  })
+
+  it("Auto не даёт текстовому блоку вытянуться в слишком высокий и узкий", () => {
+    const text = "Я же поверил тебе и всё это время хранил девственность?!"
+    const result = layoutBubbleTextLines(
+      makeCtx(),
+      text,
+      180,
+      360,
+      26,
+      "test",
+      "rect",
+      4,
+      4,
+      false,
+      false,
+      false,
+      { classId: 0, pageScale: 1, autoSize: true }
+    )
+
+    const maxChars = Math.max(...result.lines.map((l) => Array.from(l).length))
+    const blockWidth = maxChars * result.actualFontSize * 0.55
+    const blockHeight = result.lines.length * result.lineHeight
+    expect(blockHeight / blockWidth).toBeLessThanOrEqual(MAX_AUTO_TEXT_ASPECT + 0.05)
+    expect(result.lineHeight).toBe(Math.round(result.actualFontSize * 1.15))
+  })
+
+  it("ручной кегль не растёт в Auto-алгоритме", () => {
+    const result = layoutBubbleTextLines(
+      makeCtx(),
+      "Да!",
+      300,
+      300,
+      16,
+      "test",
+      "rect",
+      4,
+      4,
+      false,
+      false,
+      false,
+      { classId: 0, pageScale: 1, autoSize: false }
+    )
+
+    expect(result.actualFontSize).toBeLessThanOrEqual(16)
+  })
+
+  it("режим Hyph реально включает слоговые переносы даже для слов, влезающих в ширину", () => {
+    const text =
+      "Я их поддерживаю с тех пор, как они ещё на крошечных площадках выступали, так что безумно рада!"
+
+    const noHyph = layoutBubbleTextLines(
+      makeCtx(), text, 370, 510, 32, "test", "ellipse", 7.7, 17.6, false, false, true,
+      { classId: 0, pageScale: 1, autoSize: false }
+    )
+    const hyph = layoutBubbleTextLines(
+      makeCtx(), text, 370, 510, 32, "test", "ellipse", 7.7, 17.6, false, false, false,
+      { classId: 0, pageScale: 1, autoSize: false }
+    )
+
+    expect(noHyph.lines.some((line) => line.endsWith("-"))).toBe(false)
+    expect(hyph.lines.some((line) => line.endsWith("-"))).toBe(true)
+    expect(hyph.lines.join(" ")).not.toBe(noHyph.lines.join(" "))
+  })
+
+  it("не упирается в кегль из-за варианта раскладки, не влезающего по высоте", () => {
+    const text =
+      "Я их поддерживаю с тех пор, как они ещё на крошечных площадках выступали, так что безумно рада!"
+
+    const result = layoutBubbleTextLines(
+      makeCtx(), text, 370, 510, 30, "test", "ellipse", 7.7, 17.6, false, false, true,
+      { classId: 0, pageScale: 1, autoSize: false }
+    )
+
+    expect(result.actualFontSize).toBe(30)
+    expect(result.fitLimited).toBe(false)
+    expect(result.lines.length * result.lineHeight).toBeLessThanOrEqual(510 * (1 - 0.176 * 2))
+  })
+
+  it("Auto находит крупный кегль, даже если промежуточный размер не проходит по аспекту", () => {
+    const text =
+      "Я их поддерживаю с тех пор, как они ещё на крошечных площадках выступали, так что безумно рада!"
+
+    const result = layoutBubbleTextLines(
+      makeCtx(), text, 370, 510, 24, "test", "ellipse", 7.7, 17.6, false, false, true,
+      { classId: 0, pageScale: 1, autoSize: true }
+    )
+
+    expect(result.actualFontSize).toBeGreaterThanOrEqual(30)
+    expect(result.fitLimited).toBe(false)
+  })
+
+  it("Free Text/SFX не зависят от величины баблового отступа и сохраняют интерлиньяж", () => {
+    const text = "Текст для фри-текста и звуков"
+    const smallPad = layoutBubbleTextLines(
+      makeCtx(), text, 200, 300, 20, "test", "rect", 2, 2, false, false, false,
+      { classId: 2, pageScale: 1 }
+    )
+    const bigPad = layoutBubbleTextLines(
+      makeCtx(), text, 200, 300, 20, "test", "rect", 12, 12, false, false, false,
+      { classId: 2, pageScale: 1 }
+    )
+
+    expect(smallPad).toEqual(bigPad)
+    expect(smallPad.lineHeight).toBe(Math.round(smallPad.actualFontSize * 1.15))
   })
 })

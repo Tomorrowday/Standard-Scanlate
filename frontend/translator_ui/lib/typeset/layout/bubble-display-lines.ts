@@ -9,7 +9,15 @@
 
 import type { TextBlock } from "@/lib/types"
 import { layoutBubbleTextLines } from "./bubble-layout-engine"
-import { resolveBubbleMasterFontSize } from "./auto-font-size"
+import {
+  DEFAULT_BUBBLE_PADDING_BASE,
+  resolveBubblePaddingValues,
+} from "./bubble-padding"
+import {
+  BASE_PAGE_HEIGHT,
+  MIN_BUBBLE_FONT_SIZE,
+  resolveBubbleMasterFontSize,
+} from "./auto-font-size"
 import { FORCED_SINGLE_LINE_MARKER, projectLinesToOriginalCase } from "./manual-reflow"
 import { registerLayoutCacheClearer } from "./fonts-epoch"
 import { resolveEffectiveFontFamily } from "../../font-registry"
@@ -28,6 +36,8 @@ export interface BubbleDisplayLines {
   actualFontSize: number
   /** Итоговая высота строки в координатах оригинала. */
   lineHeight: number
+  /** true, если стартовый кегль пришлось уменьшить, чтобы текст влез в бабл. */
+  fitLimited: boolean
 }
 
 const CACHE_LIMIT = 512
@@ -51,17 +61,21 @@ function buildCacheKey(
   defaultFontSize: number,
   boxW: number,
   boxH: number,
-  scaleWithBase: boolean
+  scaleWithBase: boolean,
+  bubblePaddingXBase: number,
+  bubblePaddingYBase: number
 ): string {
   return [
     block.rusText || "",
     block.japText || "",
+    block.class_id ?? 0,
     block.fontSize ?? "",
     block.originalFontSize ?? "",
     scaleWithBase ? 1 : 0,
     resolveEffectiveFontFamily(block.fontFamily),
     block.shape ?? "",
-    block.paddingMode ?? "",
+    bubblePaddingXBase,
+    bubblePaddingYBase,
     block.isBold ? 1 : 0,
     block.isItalic ? 1 : 0,
     block.isUppercase ? 1 : 0,
@@ -88,9 +102,27 @@ export function computeBubbleDisplayLines(
   boxW: number,
   boxH: number,
   ctx?: CanvasRenderingContext2D | null,
-  scaleWithBase: boolean = true
+  scaleWithBase: boolean = true,
+  bubblePaddingXBase: number = DEFAULT_BUBBLE_PADDING_BASE,
+  bubblePaddingYBase: number = bubblePaddingXBase
 ): BubbleDisplayLines {
-  const key = buildCacheKey(block, metrics, defaultFontSize, boxW, boxH, scaleWithBase)
+  const resolvedPadding = resolveBubblePaddingValues(
+    block,
+    bubblePaddingXBase,
+    bubblePaddingYBase
+  )
+  const effectivePaddingX = resolvedPadding.x
+  const effectivePaddingY = resolvedPadding.y
+  const key = buildCacheKey(
+    block,
+    metrics,
+    defaultFontSize,
+    boxW,
+    boxH,
+    scaleWithBase,
+    effectivePaddingX,
+    effectivePaddingY
+  )
   const cached = cache.get(key)
   if (cached) return cached
 
@@ -105,8 +137,14 @@ export function computeBubbleDisplayLines(
   const masterBoxPixelW = boxW * metrics.naturalW
   const masterBoxPixelH = boxH * metrics.naturalH
   const currentFont = resolveEffectiveFontFamily(block.fontFamily || "v_CCFaceFront")
-  const padMode = block.paddingMode || "safe"
   const isMinHyphens = block.minHyphens !== false
+  const pageScale =
+    (metrics.naturalH > 0 ? metrics.naturalH : BASE_PAGE_HEIGHT) / BASE_PAGE_HEIGHT
+  const layoutOptions = {
+    classId: block.class_id ?? 0,
+    pageScale,
+    autoSize: block.fontSize === undefined,
+  }
 
   const raw = block.rusText || ""
   const displayText = block.isUppercase ? raw.toUpperCase() : raw
@@ -118,6 +156,7 @@ export function computeBubbleDisplayLines(
       editableLines: [],
       actualFontSize: masterFontSize,
       lineHeight: Math.round(masterFontSize * 1.15),
+      fitLimited: false,
     }
     return fallback
   }
@@ -130,10 +169,12 @@ export function computeBubbleDisplayLines(
     masterFontSize,
     currentFont,
     block.shape || "rect",
-    padMode,
+    effectivePaddingX,
+    effectivePaddingY,
     block.isBold,
     block.isItalic,
-    isMinHyphens
+    isMinHyphens,
+    layoutOptions
   )
 
   let editableLines = res.lines
@@ -154,10 +195,12 @@ export function computeBubbleDisplayLines(
         masterFontSize,
         currentFont,
         block.shape || "rect",
-        padMode,
+        effectivePaddingX,
+        effectivePaddingY,
         block.isBold,
         block.isItalic,
-        isMinHyphens
+        isMinHyphens,
+        layoutOptions
       )
       editableLines = rawRes.lines
     }
@@ -168,9 +211,54 @@ export function computeBubbleDisplayLines(
     editableLines,
     actualFontSize: res.actualFontSize,
     lineHeight: res.lineHeight,
+    fitLimited: res.fitLimited,
   }
 
   if (cache.size >= CACHE_LIMIT) cache.clear()
   cache.set(key, result)
   return result
+}
+
+export interface BubbleRenderSizeInfo {
+  /** Реально отрисованный кегль в единицах базовой страницы 1200px. */
+  actualBaseFontSize: number
+  /** true, если текст упёрся в границы бабла и был уменьшен до предела. */
+  fitLimited: boolean
+}
+
+/**
+ * Реальный отрисованный кегль блока (в единицах 1200px) + признак упора в бабл.
+ * Нужен UI и горячим клавишам, чтобы шагать «−/+» от фактического размера,
+ * а не от стартового потолка Auto.
+ */
+export function resolveBubbleRenderSize(
+  block: TextBlock,
+  metrics: BubbleDisplayMetrics,
+  defaultFontSize: number,
+  scaleWithBase: boolean = true,
+  boxW?: number,
+  boxH?: number,
+  ctx?: CanvasRenderingContext2D | null,
+  bubblePaddingXBase: number = DEFAULT_BUBBLE_PADDING_BASE,
+  bubblePaddingYBase: number = bubblePaddingXBase
+): BubbleRenderSizeInfo {
+  const display = computeBubbleDisplayLines(
+    block,
+    metrics,
+    defaultFontSize,
+    boxW ?? block.width,
+    boxH ?? block.height,
+    ctx,
+    scaleWithBase,
+    bubblePaddingXBase,
+    bubblePaddingYBase
+  )
+  const pageH = metrics.naturalH > 0 ? metrics.naturalH : BASE_PAGE_HEIGHT
+  return {
+    actualBaseFontSize: Math.max(
+      MIN_BUBBLE_FONT_SIZE,
+      Math.round((display.actualFontSize * BASE_PAGE_HEIGHT) / pageH)
+    ),
+    fitLimited: display.fitLimited,
+  }
 }

@@ -98,6 +98,8 @@ export const TextBlockCard = memo(function TextBlockCard({
   const isDictActive = (showJapOverlay || localDictMode) && !isEditingJapField && Boolean(block.japText?.trim())
 
   const {
+    actualBaseFontSize,
+    fitLimited,
     localRusText,
     rusTextareaRef,
     setIsFocusedRus,
@@ -295,6 +297,8 @@ export const TextBlockCard = memo(function TextBlockCard({
         block={block}
         defaultFontSize={defaultFontSize}
         autoFontScaleWithBase={autoFontScaleWithBase}
+        actualFontSize={actualBaseFontSize}
+        fitLimited={fitLimited}
         onChange={handleChange}
       />
     </article>

@@ -146,6 +146,79 @@ export function tokenizeMangaPhrase(text: string): TokenizedPhrase {
   return { tokens, joinWithoutSpaceAfter }
 }
 
+/**
+ * Все допустимые точки слогового переноса внутри одного слова.
+ * Возвращает сами куски БЕЗ добавленного дефиса: дефис ставится только
+ * тогда, когда строка реально заканчивается на этой границе.
+ */
+function splitTokenAtHyphenSplits(token: string): string[] | null {
+  const splits = getWordHyphenSplits(token)
+  if (splits.length === 0) return null
+
+  const breakIndices = new Set<number>()
+  for (const split of splits) {
+    // Родные дефисы уже разбиты токенизатором на отдельные единицы.
+    if (split.isNativeHyphen) continue
+    if (!split.prefix.endsWith("-")) continue
+    const left = split.prefix.slice(0, -1)
+    if (left.length >= 2 && left.length <= token.length - 2) {
+      breakIndices.add(left.length)
+    }
+  }
+
+  if (breakIndices.size === 0) return null
+
+  const sorted = [...breakIndices].sort((a, b) => a - b)
+  const pieces: string[] = []
+  let prev = 0
+  for (const idx of sorted) {
+    if (idx <= prev) continue
+    pieces.push(token.slice(prev, idx))
+    prev = idx
+  }
+  pieces.push(token.slice(prev))
+  return pieces.filter(Boolean)
+}
+
+/** Принудительное дробление слишком длинного токена по символам. */
+function splitTokenByChars(
+  ctx: CanvasRenderingContext2D,
+  token: string,
+  maxLineWidth: number
+): string[] {
+  const chunks: string[] = []
+  let rest = token
+
+  while (rest.length > 0) {
+    if (ctx.measureText(rest).width <= maxLineWidth) {
+      chunks.push(rest)
+      break
+    }
+
+    let splitIdx = -1
+    let part = ""
+    for (let cIdx = 0; cIdx < rest.length; cIdx++) {
+      const char = rest[cIdx]
+      const test = appendHyphenSafe(part + char)
+      if (ctx.measureText(test).width > maxLineWidth && part.length >= 2) {
+        splitIdx = cIdx
+        break
+      }
+      part += char
+    }
+
+    if (splitIdx <= 0) {
+      chunks.push(rest)
+      break
+    }
+
+    chunks.push(part)
+    rest = cleanLeadingPunct(rest.slice(splitIdx))
+  }
+
+  return chunks
+}
+
 export function expandOversizedTokens(
   ctx: CanvasRenderingContext2D,
   tokens: string[],
@@ -154,16 +227,63 @@ export function expandOversizedTokens(
   joinFlags?: boolean[]
 ): {
   units: string[]
-  isSoftHyphen: boolean[]
+  /** true, если разрыв строки после этой единицы — слоговой перенос с дефисом. */
+  softBreakAfter: boolean[]
   joinWithoutSpaceAfter: boolean[]
   hadHyphenation: boolean
   hadForcedCharSplit: boolean
 } {
   const units: string[] = []
-  const isSoftHyphen: boolean[] = []
+  const softBreakAfter: boolean[] = []
   const joinWithoutSpaceAfter: boolean[] = []
   let hadHyphenation = false
   let hadForcedCharSplit = false
+
+  const pushAtomic = (text: string, joinAfter: boolean) => {
+    units.push(text)
+    softBreakAfter.push(false)
+    joinWithoutSpaceAfter.push(joinAfter)
+  }
+
+  const pushWordPieces = (token: string, joinAfter: boolean) => {
+    const tokenWidth = ctx.measureText(token).width
+    const allowSyllableSplit = !minHyphens || tokenWidth > maxLineWidth
+    let pieces: string[] | null = allowSyllableSplit
+      ? splitTokenAtHyphenSplits(token)
+      : null
+
+    if (!pieces && tokenWidth > maxLineWidth) {
+      hadForcedCharSplit = true
+      pieces = splitTokenByChars(ctx, token, maxLineWidth)
+    } else if (pieces) {
+      // Сами слоговые куски тоже могут не влезать в строку (очень узкий бабл).
+      const expanded: string[] = []
+      for (const piece of pieces) {
+        if (ctx.measureText(piece).width > maxLineWidth) {
+          hadForcedCharSplit = true
+          expanded.push(...splitTokenByChars(ctx, piece, maxLineWidth))
+        } else {
+          expanded.push(piece)
+        }
+      }
+      pieces = expanded
+    }
+
+    if (!pieces || pieces.length <= 1) {
+      if (tokenWidth > maxLineWidth) hadForcedCharSplit = true
+      pushAtomic(token, joinAfter)
+      return
+    }
+
+    hadHyphenation = true
+    for (let i = 0; i < pieces.length; i++) {
+      units.push(pieces[i])
+      // Внутри слова куски склеиваются без пробела; разрыв строки после
+      // любого куска, кроме последнего, рисует дефис.
+      softBreakAfter.push(i < pieces.length - 1)
+      joinWithoutSpaceAfter.push(i === pieces.length - 1 ? joinAfter : true)
+    }
+  }
 
   // Очередь единиц: флаг joinAfter означает «следующая единица без пробела».
   const queue: { text: string; joinAfter: boolean }[] = tokens.map((text, i) => ({
@@ -173,15 +293,17 @@ export function expandOversizedTokens(
 
   while (queue.length > 0) {
     const { text: token, joinAfter } = queue.shift()!
-    if (ctx.measureText(token).width <= maxLineWidth) {
-      units.push(token)
-      isSoftHyphen.push(false)
-      joinWithoutSpaceAfter.push(joinAfter)
-      continue
-    }
+    if (!token) continue
+
+    const tokenWidth = ctx.measureText(token).width
 
     if (token.includes(" ")) {
-      const subParts = token.split(/\s+/)
+      // Составные частицы («Ты же») пока влезают целиком — не разрываем.
+      if (tokenWidth <= maxLineWidth) {
+        pushAtomic(token, joinAfter)
+        continue
+      }
+      const subParts = token.split(/\s+/).filter(Boolean)
       queue.unshift(
         ...subParts.map((text, i) => ({
           text,
@@ -192,58 +314,19 @@ export function expandOversizedTokens(
       continue
     }
 
-    const splits = getWordHyphenSplits(token)
-    let splitDone = false
-
-    if (!minHyphens || ctx.measureText(token).width > maxLineWidth) {
-      for (const sp of splits) {
-        if (ctx.measureText(sp.prefix).width <= maxLineWidth) {
-          units.push(sp.prefix)
-          isSoftHyphen.push(!sp.isNativeHyphen)
-          // Родной дефис — без пробела; мягкий/принудительный перенос — с пробелом.
-          joinWithoutSpaceAfter.push(Boolean(sp.isNativeHyphen))
-          queue.unshift({
-            text: cleanLeadingPunct(sp.suffix),
-            joinAfter,
-          })
-          if (!sp.isNativeHyphen) hadHyphenation = true
-          splitDone = true
-          break
-        }
-      }
+    if (tokenWidth <= maxLineWidth && minHyphens) {
+      pushAtomic(token, joinAfter)
+      continue
     }
 
-    if (splitDone) continue
-
-    let splitIdx = -1
-    let part = ""
-    for (let cIdx = 0; cIdx < token.length; cIdx++) {
-      const char = token[cIdx]
-      const test = appendHyphenSafe(part + char)
-      if (ctx.measureText(test).width > maxLineWidth && part.length >= 2) {
-        splitIdx = cIdx
-        break
-      }
-      part += char
-    }
-
-    hadHyphenation = true
-    hadForcedCharSplit = true
-
-    if (splitIdx !== -1) {
-      units.push(appendHyphenSafe(part).trim())
-      isSoftHyphen.push(true)
-      joinWithoutSpaceAfter.push(false)
-      queue.unshift({
-        text: cleanLeadingPunct(token.slice(splitIdx)),
-        joinAfter,
-      })
-    } else {
-      units.push(token)
-      isSoftHyphen.push(false)
-      joinWithoutSpaceAfter.push(joinAfter)
-    }
+    pushWordPieces(token, joinAfter)
   }
 
-  return { units, isSoftHyphen, joinWithoutSpaceAfter, hadHyphenation, hadForcedCharSplit }
+  return {
+    units,
+    softBreakAfter,
+    joinWithoutSpaceAfter,
+    hadHyphenation,
+    hadForcedCharSplit,
+  }
 }

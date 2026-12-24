@@ -15,6 +15,8 @@ import {
   usePageImageMetrics,
   useFontsEpoch,
   reshapeFreeTextBox,
+  resolveBubbleRenderSize,
+  useBubblePaddingSettings,
   FORCED_SINGLE_LINE_MARKER,
 } from "@/lib/typeset"
 
@@ -33,6 +35,10 @@ export interface UseCardRusEditorProps {
 
 export interface UseCardRusEditorReturn {
   renderedLines: string[]
+  /** Реально отрисованный кегль в единицах 1200px (не стартовый потолок Auto). */
+  actualBaseFontSize: number
+  /** true, если текст упёрся в границы бабла. */
+  fitLimited: boolean
   localRusText: string
   setLocalRusText: React.Dispatch<React.SetStateAction<string>>
   rusTextareaRef: React.RefObject<HTMLTextAreaElement | null>
@@ -64,6 +70,7 @@ export function useCardRusEditor({
   // Эпоха загрузки шрифтов: меняется при догрузке манга-шрифта, кэши вёрстки
   // при этом очищаются, а renderedLines пересчитывается.
   const fontsEpoch = useFontsEpoch()
+  const bubblePadding = useBubblePaddingSettings()
 
   const imageMetrics = usePageImageMetrics()
   const { naturalW, naturalH } = imageMetrics
@@ -105,7 +112,9 @@ export function useCardRusEditor({
       block.width,
       block.height,
       undefined,
-      autoFontScaleWithBase
+      autoFontScaleWithBase,
+      bubblePadding.x,
+      bubblePadding.y
     )
 
     // Маркер однострочности НЕ добавляем: в textarea должен быть только
@@ -117,19 +126,72 @@ export function useCardRusEditor({
     block.height,
     block.fontSize,
     block.originalFontSize,
+    block.originalInkBox?.x,
+    block.originalInkBox?.y,
+    block.originalInkBox?.width,
+    block.originalInkBox?.height,
     block.fontFamily,
     block.shape,
     block.paddingMode,
+    block.paddingX,
+    block.paddingY,
     block.isBold,
     block.isItalic,
     block.isUppercase,
     block.minHyphens,
     defaultFontSize,
     autoFontScaleWithBase,
+    bubblePadding.x,
+    bubblePadding.y,
     naturalW,
     naturalH,
     fontsEpoch,
   ])
+
+  const renderSize = useMemo(
+    () =>
+      resolveBubbleRenderSize(
+        block,
+        { naturalW, naturalH },
+        defaultFontSize,
+        autoFontScaleWithBase,
+        undefined,
+        undefined,
+        undefined,
+        bubblePadding.x,
+        bubblePadding.y
+      ),
+    // fontsEpoch: после догрузки шрифта метрики могли измениться.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      block.rusText,
+      block.width,
+      block.height,
+      block.fontSize,
+      block.originalFontSize,
+      block.originalInkBox?.x,
+      block.originalInkBox?.y,
+      block.originalInkBox?.width,
+      block.originalInkBox?.height,
+      block.fontFamily,
+      block.class_id,
+      block.shape,
+      block.paddingMode,
+      block.paddingX,
+      block.paddingY,
+      block.isBold,
+      block.isItalic,
+      block.isUppercase,
+      block.minHyphens,
+      defaultFontSize,
+      autoFontScaleWithBase,
+      bubblePadding.x,
+      bubblePadding.y,
+      naturalW,
+      naturalH,
+      fontsEpoch,
+    ]
+  )
 
   useEffect(() => {
     if (!isFocusedRus) {
@@ -264,6 +326,8 @@ export function useCardRusEditor({
 
   return {
     renderedLines,
+    actualBaseFontSize: renderSize.actualBaseFontSize,
+    fitLimited: renderSize.fitLimited,
     localRusText,
     setLocalRusText,
     rusTextareaRef,

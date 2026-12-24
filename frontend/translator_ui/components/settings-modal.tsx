@@ -9,6 +9,10 @@ import { useState, useEffect } from "react"
 import { createPortal } from "react-dom"
 import { Sliders, ToggleLeft, X, Loader2, Check, Save } from "lucide-react"
 import type { TitleSettings, ExportFormat } from "@/lib/types"
+import {
+  clampBubblePaddingBase,
+  DEFAULT_BUBBLE_PADDING_BASE,
+} from "@/lib/typeset/layout/bubble-padding"
 import { getGlobalSettings, updateGlobalSettings } from "@/lib/api/projects"
 import { clearDictionaryAnalyzeCache } from "@/lib/api/dictionary"
 import { SettingsTogglesTab } from "@/components/settings-modal/settings-toggles-tab"
@@ -48,7 +52,8 @@ export function SettingsModal({
 
   // Тогглы тайпсета
   const [autoOvalBubble, setAutoOvalBubble] = useState<boolean>(true)
-  const [defaultPadding, setDefaultPadding] = useState<"safe" | "fit">("safe")
+  const [bubblePaddingX, setBubblePaddingX] = useState<number>(DEFAULT_BUBBLE_PADDING_BASE)
+  const [bubblePaddingY, setBubblePaddingY] = useState<number>(DEFAULT_BUBBLE_PADDING_BASE)
   const [defaultHyphenation, setDefaultHyphenation] = useState<boolean>(true)
   const [defaultStroke, setDefaultStroke] = useState<boolean>(false)
   const [strokeWidth, setStrokeWidth] = useState<number>(DEFAULT_STROKE_WIDTH)
@@ -132,7 +137,12 @@ export function SettingsModal({
           if (s.detect_conf !== undefined) setDetectConf(s.detect_conf)
 
           if (s.auto_oval_bubble !== undefined) setAutoOvalBubble(Boolean(s.auto_oval_bubble))
-          if (s.default_padding) setDefaultPadding(s.default_padding)
+          if (s.bubble_padding_x !== undefined) {
+            setBubblePaddingX(clampBubblePaddingBase(s.bubble_padding_x))
+          }
+          if (s.bubble_padding_y !== undefined) {
+            setBubblePaddingY(clampBubblePaddingBase(s.bubble_padding_y))
+          }
           if (s.default_hyphenation !== undefined) setDefaultHyphenation(Boolean(s.default_hyphenation))
           if (s.default_stroke !== undefined) setDefaultStroke(Boolean(s.default_stroke))
           if (s.stroke_width !== undefined) setStrokeWidth(clampStrokeWidth(s.stroke_width))
@@ -184,7 +194,8 @@ export function SettingsModal({
         brush_max_side: brushMaxSide,
         detect_conf: detectConf,
         auto_oval_bubble: autoOvalBubble,
-        default_padding: defaultPadding,
+        bubble_padding_x: clampBubblePaddingBase(bubblePaddingX),
+        bubble_padding_y: clampBubblePaddingBase(bubblePaddingY),
         default_hyphenation: defaultHyphenation,
         default_stroke: defaultStroke,
         stroke_width: clampStrokeWidth(strokeWidth),
@@ -300,8 +311,10 @@ export function SettingsModal({
               onLamaDownscaleChange={setLamaDownscale}
               autoOvalBubble={autoOvalBubble}
               onAutoOvalBubbleChange={setAutoOvalBubble}
-              defaultPadding={defaultPadding}
-              onDefaultPaddingChange={setDefaultPadding}
+              bubblePaddingX={bubblePaddingX}
+              onBubblePaddingXChange={setBubblePaddingX}
+              bubblePaddingY={bubblePaddingY}
+              onBubblePaddingYChange={setBubblePaddingY}
               defaultHyphenation={defaultHyphenation}
               onDefaultHyphenationChange={setDefaultHyphenation}
               defaultStroke={defaultStroke}

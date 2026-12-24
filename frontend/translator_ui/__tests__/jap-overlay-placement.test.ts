@@ -35,7 +35,7 @@ function box(
     hasStroke: false,
     textColor: "black",
     shape: "rect",
-    paddingMode: "safe",
+    paddingMode: "auto",
     minHyphens: true,
   }
 }
