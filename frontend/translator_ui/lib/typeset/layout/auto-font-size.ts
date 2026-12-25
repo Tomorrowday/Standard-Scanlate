@@ -15,6 +15,7 @@
 
 import type { TextBlock } from "@/lib/types"
 import { registerLayoutCacheClearer } from "./fonts-epoch"
+import { resolveCanvasFontWeight } from "./font-weight"
 import { resolveEffectiveFontFamily } from "../../font-registry"
 
 export const BASE_PAGE_HEIGHT = 1200
@@ -58,7 +59,7 @@ export function getFontCapHeightRatio(
       const ctx = sharedMeasureCanvas.getContext("2d")
       if (ctx) {
         ctx.save()
-        ctx.font = `${isItalic ? "italic " : ""}${isBold ? "bold " : ""}100px '${family}', sans-serif`
+        ctx.font = `${isItalic ? "italic " : ""}${resolveCanvasFontWeight(isBold)}100px '${family}', sans-serif`
         const metrics = ctx.measureText("Н")
         const ascent = Number(metrics.actualBoundingBoxAscent)
         const descent = Number(metrics.actualBoundingBoxDescent)

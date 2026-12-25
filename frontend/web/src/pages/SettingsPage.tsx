@@ -943,7 +943,7 @@ export function SettingsPage() {
           <div className="card-head">
             <div>
               <h2>О приложении</h2>
-              <p>Локальная версия {systemInfo?.app_version || "1.0.4"} · FastAPI, SQLite, React, Playwright.</p>
+              <p>Локальная версия {systemInfo?.app_version || "1.0.5"} · FastAPI, SQLite, React, Playwright.</p>
             </div>
           </div>
           <div className="about-links">

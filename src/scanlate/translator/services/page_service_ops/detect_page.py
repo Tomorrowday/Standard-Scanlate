@@ -108,6 +108,7 @@ def detect_page_bubbles_service(
             b["font_size"] = None
             b["padding_mode"] = default_pad
             b["min_hyphens"] = min_hyphens
+            b["hanging_punctuation"] = True
             b["has_stroke"] = default_stroke
             b["text_color"] = "black"
 
@@ -174,7 +175,7 @@ def detect_page_bubbles_service(
             rows_to_insert.append((
                 block_id, page_id, cls_id, b["x"], b["y"], b["width"], b["height"], rot, jap_text, b["order_index"],
                 block_font, block_shape, default_pad, int(min_hyphens), int(default_stroke), b["status"],
-                b["original_font_size"], b["original_ink_box"],
+                b["original_font_size"], b["original_ink_box"], int(b["hanging_punctuation"]),
             ))
 
         # Быстрая запись (< 2 мс): удаление старых блоков и вставка новых.
@@ -186,16 +187,19 @@ def detect_page_bubbles_service(
                     INSERT OR REPLACE INTO text_blocks (
                         id, page_id, class_id, x, y, width, height, rotation, jap_text, order_index, 
                         font_size, font_family, text_color, shape, padding_mode, min_hyphens, has_stroke, status,
-                        original_font_size, original_ink_box
+                        original_font_size, original_ink_box, hanging_punctuation
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'black', ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'black', ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     rows_to_insert,
                 )
 
             # Повторный детект удалил блоки вместе с переводом, поэтому статус
             # всегда актуализируем (в т.ч. для cleaned/translated/done).
-            new_status = "detected" if boxes else "raw"
+            # После успешного сканирования страница всегда считается проверенной —
+            # даже если блоков не найдено. Иначе пустая страница остаётся raw и
+            # автоматически пересканируется при каждом открытии.
+            new_status = "detected"
             cur.execute("UPDATE pages SET status = ? WHERE id = ?", (new_status, page_id))
 
         elapsed = round(time.time() - start_time, 4)

@@ -46,6 +46,7 @@ def _block(block_id: str, **overrides) -> TextBlockItem:
         "shape": "rect",
         "padding_mode": "safe",
         "min_hyphens": True,
+        "hanging_punctuation": True,
         "status": "new",
     }
     data.update(overrides)
@@ -80,6 +81,7 @@ def test_save_blocks_clamps_coordinates_and_normalizes_rotation(make_page):
                 shape="weird",
                 padding_mode="weird",
                 min_hyphens=False,
+                hanging_punctuation=False,
             )
         ],
     )
@@ -101,6 +103,7 @@ def test_save_blocks_clamps_coordinates_and_normalizes_rotation(make_page):
     assert row["shape"] == "rect"
     assert row["padding_mode"] == "auto"
     assert row["min_hyphens"] == 0
+    assert row["hanging_punctuation"] == 0
 
     # Отрицательный угол нормализуется в [-180, 180).
     save_page_blocks_service(page_id, [_block("b2", rotation=-200.0)])

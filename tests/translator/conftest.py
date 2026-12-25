@@ -182,6 +182,7 @@ def insert_block():
             "shape": "rect",
             "padding_mode": "safe",
             "min_hyphens": 1,
+            "hanging_punctuation": 1,
             "status": "new",
         }
         values.update(overrides)

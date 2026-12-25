@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from scanlate import __version__
+from scanlate.changelog import acknowledge_changelog, get_changelog_info
 from scanlate.core.device import system_info as device_system_info
 from scanlate.models_catalog import (
     SPECS_BY_ID,
@@ -207,6 +208,18 @@ def system_open_model_folder(model_id: str, request: Request):
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Не удалось открыть папку: {exc}") from exc
     return {"ok": True, "path": str(folder)}
+
+
+@router.get("/changelog")
+def system_changelog(request: Request):
+    config = _config(request)
+    return get_changelog_info(Path(config.base_dir), Path(config.data_dir), __version__)
+
+
+@router.post("/changelog/ack")
+def system_changelog_ack(request: Request):
+    config = _config(request)
+    return acknowledge_changelog(Path(config.data_dir))
 
 
 @router.get("/update")

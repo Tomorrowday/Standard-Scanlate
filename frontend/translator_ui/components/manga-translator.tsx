@@ -44,6 +44,7 @@ import {
   DEFAULT_BUBBLE_PADDING_BASE,
 } from "@/lib/typeset/layout/bubble-padding"
 import { setBubblePaddingSettings } from "@/lib/typeset/bubble-padding-settings"
+import { setHangingPunctuationSettings } from "@/lib/typeset/hanging-punctuation-settings"
 
 export interface MangaTranslatorProps {}
 
@@ -146,6 +147,16 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
   }, [
     settings.globalSettings.bubble_padding_x,
     settings.globalSettings.bubble_padding_y,
+  ])
+
+  useEffect(() => {
+    setHangingPunctuationSettings(
+      settings.globalSettings.hanging_punctuation,
+      settings.globalSettings.hanging_punctuation_max_chars
+    )
+  }, [
+    settings.globalSettings.hanging_punctuation,
+    settings.globalSettings.hanging_punctuation_max_chars,
   ])
 
   const blocks = usePageBlocks(

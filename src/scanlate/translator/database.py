@@ -98,6 +98,10 @@ def init_db():
                 cursor.execute("ALTER TABLE text_blocks ADD COLUMN padding_x REAL")
             if "padding_y" not in tb_cols:
                 cursor.execute("ALTER TABLE text_blocks ADD COLUMN padding_y REAL")
+            if "hanging_punctuation" not in tb_cols:
+                cursor.execute(
+                    "ALTER TABLE text_blocks ADD COLUMN hanging_punctuation INTEGER DEFAULT 1"
+                )
 
         # Переключатель «масштабировать авто-кегль от базового кегля тайтла».
         if _table_exists(cursor, "translator_titles"):
@@ -118,6 +122,8 @@ def init_db():
             "brush_threshold REAL DEFAULT 0.5",
             "brush_extra_dilate INTEGER DEFAULT 0",
             "brush_max_side INTEGER DEFAULT 512",
+            "hanging_punctuation INTEGER DEFAULT 1",
+            "hanging_punctuation_max_chars INTEGER DEFAULT 1",
             "default_stroke INTEGER DEFAULT 0",
             "stroke_width REAL DEFAULT 2.0",
             "auto_reshape_free_text INTEGER DEFAULT 0",
@@ -146,12 +152,13 @@ def init_db():
                 INSERT INTO global_settings (
                     id, default_font_size, detector_model, clean_model, ocr_model, detect_conf,
                     auto_oval_bubble, default_padding, default_hyphenation,
+                    hanging_punctuation, hanging_punctuation_max_chars,
                     font_bubble, font_thought, font_sfx, lama_downscale, show_sfx, dict_nlp_mode,
                     export_format, brush_model, brush_threshold, brush_extra_dilate, brush_max_side, default_stroke,
                     stroke_width, auto_reshape_free_text, free_text_aspect_ratio,
                     auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx,
                     clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx
-                ) VALUES (1, 14, 'v3.3.pt', 'anime-manga-big-lama.pt', 'hayai-ocr-v2.7-supernova', 0.25, 1, 'auto', 1, 'v_CCFaceFront', 'v_CCFaceFront', 'v_Mighty Zeo 2.0', 0, 0, 'auto', 'png', 'opencv', 0.5, 0, 512, 0, 2.0, 0, 1.5, 0, 0, 0, 0, 0, 0, 1, 1)
+                ) VALUES (1, 14, 'v3.3.pt', 'anime-manga-big-lama.pt', 'hayai-ocr-v2.7-supernova', 0.25, 1, 'auto', 1, 1, 1, 'v_CCFaceFront', 'v_CCFaceFront', 'v_Mighty Zeo 2.0', 0, 0, 'auto', 'png', 'opencv', 0.5, 0, 512, 0, 2.0, 0, 1.5, 0, 0, 0, 0, 0, 0, 1, 1)
                 """
             )
 

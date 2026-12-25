@@ -13,6 +13,7 @@ import {
   CircleDot,
   WrapText,
   Palette,
+  Quote,
 } from "lucide-react"
 import { useMangaFonts, withCurrentFontOption } from "@/lib/manga-fonts"
 import { useHotkeysConfig } from "@/hooks/use-manga-hotkeys"
@@ -26,6 +27,7 @@ import {
   MAX_AUTO_TEXT_ASPECT,
 } from "@/lib/typeset/layout/bubble-layout-engine"
 import { useBubblePaddingSettings } from "@/lib/typeset/bubble-padding-settings"
+import { useHangingPunctuationSettings } from "@/lib/typeset/hanging-punctuation-settings"
 import {
   clampBubblePaddingBase,
   isBubbleClass,
@@ -56,6 +58,8 @@ export function BubbleStyleControls({
   const { hotkeys } = useHotkeysConfig()
   const mangaFonts = useMangaFonts()
   const globalPadding = useBubblePaddingSettings()
+  const hangingPunctuation = useHangingPunctuationSettings()
+  const isHangingPunctuationEnabled = block.hangingPunctuation !== false
   const fontOptions = withCurrentFontOption(mangaFonts, block.fontFamily || "v_CCFaceFront")
 
   const isBubble = isBubbleClass(block.class_id)
@@ -302,6 +306,29 @@ export function BubbleStyleControls({
             <WrapText className="h-3 w-3" />
             {isMinHyphens ? `No-Hyph [${hotkeys.toggleHyphenation.label}]` : `Hyph [${hotkeys.toggleHyphenation.label}]`}
           </button>
+
+          {hangingPunctuation.enabled && (
+            <button
+              type="button"
+              aria-pressed={isHangingPunctuationEnabled}
+              onClick={() =>
+                onChange({ hangingPunctuation: !isHangingPunctuationEnabled })
+              }
+              className={[
+                "p-1 rounded transition-colors",
+                isHangingPunctuationEnabled
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:bg-slate-800",
+              ].join(" ")}
+              title={
+                isHangingPunctuationEnabled
+                  ? `Свешивание знаков включено для этой фразы (до ${hangingPunctuation.maxChars} знак. подряд с края). Нажмите, чтобы выключить для фразы`
+                  : "Свешивание знаков выключено для этой фразы. Нажмите, чтобы включить"
+              }
+            >
+              <Quote className="h-3.5 w-3.5" />
+            </button>
+          )}
 
           <button
             type="button"

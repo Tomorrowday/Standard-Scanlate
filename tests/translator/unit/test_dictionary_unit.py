@@ -123,3 +123,37 @@ def test_find_glossary_intervals_prefers_longest_term(tmp_path, make_title):
         (0, 2, "東京"),
         (3, 6, "東京都"),
     ]
+
+
+def test_lookup_does_not_substitute_reading_homophone_for_kanji_word(tmp_path):
+    db_path = tmp_path / "jp_dict.sqlite"
+    engine = MangaDictionaryEngine(db_path)
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        """
+        INSERT INTO dict_entries
+        (source, seq_id, kanji, reading, rules, pos_tags, senses_json, freq_rank, score)
+        VALUES ('warodai', NULL, '我執', 'がしゅう', '', '', '["упрямство"]', 1, 0)
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    # 画集 отсутствует в словаре; подменять его омофоном 我執 по чтению нельзя.
+    lemma, _, senses = engine.lookup_sql_cascade(
+        surface="画集",
+        sudachi_lemma="画集",
+        sudachi_norm="画集",
+        reading_hira="がしゅう",
+    )
+    assert lemma == "画集"
+    assert all(s.kanji != "我執" for s in senses)
+
+    # Для слова, записанного каной, поиск по чтению по-прежнему работает.
+    _, _, kana_senses = engine.lookup_sql_cascade(
+        surface="がしゅう",
+        sudachi_lemma="がしゅう",
+        sudachi_norm="がしゅう",
+        reading_hira="がしゅう",
+    )
+    assert any(s.kanji == "我執" for s in kana_senses)

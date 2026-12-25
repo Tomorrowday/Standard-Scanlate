@@ -21,8 +21,11 @@ git push -u origin main
 
 ## Выпуск новой версии
 
-1. Обновите версию в `src/scanlate/__init__.py` (и при желании в
-   `package.json`), закоммитьте изменения в `main`.
+1. Обновите версию в `src/scanlate/__init__.py` (и синхронно в
+   `src/scanlate/tracker/__init__.py`, `pyproject.toml`, `package.json`,
+   `frontend/web/package.json`, `frontend/translator_ui/package.json`) и
+   добавьте секцию с новой версией в начало `CHANGELOG.md` — именно из него
+   показывается окно «Что нового» после обновления.
 2. Поставьте тег на коммит из `main` и отправьте его:
 
 ```powershell

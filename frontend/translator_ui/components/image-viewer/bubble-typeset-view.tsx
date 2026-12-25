@@ -7,6 +7,11 @@ import type React from "react"
 import type { TextBlock } from "@/lib/types"
 import type { EditAction } from "@/hooks/use-box-transform"
 import { fontFamilyCssStack } from "@/lib/font-registry"
+import {
+  resolveCssFontWeight,
+  splitHangingPunctuation,
+  useHangingPunctuationSettings,
+} from "@/lib/typeset"
 import { buildTextStrokeShadow } from "@/lib/typeset/stroke"
 
 export interface BubbleTypesetViewProps {
@@ -51,6 +56,9 @@ export function BubbleTypesetView({
   onDoubleClick,
   handles,
 }: BubbleTypesetViewProps) {
+  const hangingSettings = useHangingPunctuationSettings()
+  const hangingEnabled = hangingSettings.enabled && box.hangingPunctuation !== false
+
   return (
     <div
       id={`box-${box.id}`}
@@ -59,7 +67,6 @@ export function BubbleTypesetView({
       className={[
         "group absolute flex flex-col items-center justify-center select-none cursor-move bg-transparent",
         isWhiteText ? "text-white" : "text-black",
-        box.isBold ? "font-bold" : "font-normal",
         box.isItalic ? "italic" : "not-italic",
         isSelected ? "z-30" : showJapOverlay ? "hover:z-30 z-10" : "z-10",
         !isEllipse &&
@@ -77,6 +84,7 @@ export function BubbleTypesetView({
         transform: `rotate(${currentRot}deg)`,
         transformOrigin: "center center",
         fontFamily: fontFamilyCssStack(currentFont),
+        fontWeight: resolveCssFontWeight(box.isBold),
         fontSize: `${finalScreenFontSize}px`,
         lineHeight: `${finalScreenLineHeight}px`,
         ...(box.hasStroke
@@ -112,11 +120,33 @@ export function BubbleTypesetView({
       )}
 
       <div className="relative z-10 flex flex-col items-center justify-center w-full pointer-events-none text-center">
-        {screenLines.map((line, lIdx) => (
-          <span key={lIdx} className="block w-full text-center whitespace-nowrap">
-            {line}
-          </span>
-        ))}
+        {screenLines.map((line, lIdx) => {
+          const { leading, core, trailing } = hangingEnabled
+            ? splitHangingPunctuation(line, { maxChars: hangingSettings.maxChars })
+            : { leading: "", core: line, trailing: "" }
+          if (!leading && !trailing) {
+            return (
+              <span key={lIdx} className="block w-full text-center whitespace-nowrap">
+                {line}
+              </span>
+            )
+          }
+          // Висячая пунктуация: ядро строки центрируется по баблу,
+          // знаки препинания и дефис переноса выступают за ось.
+          return (
+            <span key={lIdx} className="block whitespace-nowrap">
+              <span className="relative inline-block">
+                {leading && (
+                  <span className="absolute right-full top-0 whitespace-pre">{leading}</span>
+                )}
+                {core}
+                {trailing && (
+                  <span className="absolute left-full top-0 whitespace-pre">{trailing}</span>
+                )}
+              </span>
+            </span>
+          )
+        })}
       </div>
 
       {handles}

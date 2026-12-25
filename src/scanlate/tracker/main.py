@@ -322,6 +322,12 @@ def create_app(config: Config | None = None, *, start_worker: bool = True, migra
         except Exception as exc:  # noqa: BLE001
             logger.warning("Не удалось свернуть старые папки этапов в raw: %s", exc)
         cleanup_tmp(active_root)
+        try:
+            from scanlate.changelog import maybe_handle_version_change
+
+            maybe_handle_version_change(cfg.base_dir, cfg.data_dir, __version__)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Не удалось обработать смену версии: %s", exc)
         if start_worker:
             worker.start()
         try:

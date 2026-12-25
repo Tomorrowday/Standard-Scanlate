@@ -4,6 +4,7 @@
 export * from "./hyphenation"
 export * from "./layout"
 export * from "./bubble-padding-settings"
+export * from "./hanging-punctuation-settings"
 export * from "./baker"
 export * from "./mapping"
 export * from "./page-image-metrics"

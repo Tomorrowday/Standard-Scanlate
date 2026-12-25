@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { api } from "./api";
+import { ChangelogModal } from "./components/ChangelogModal";
 import { Icon, type IconName } from "./components/Icon";
 import type { Job } from "./types";
 
@@ -133,6 +134,7 @@ export function Layout() {
       >
         <Outlet />
       </main>
+      <ChangelogModal />
     </div>
   );
 }

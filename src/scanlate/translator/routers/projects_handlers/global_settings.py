@@ -14,6 +14,9 @@ from scanlate.translator.services.page_service_ops.free_text_reshape import clam
 STROKE_WIDTH_DEFAULT = 2.0
 STROKE_WIDTH_MIN = 0.5
 STROKE_WIDTH_MAX = 10.0
+HANGING_PUNCTUATION_MAX_CHARS_DEFAULT = 1
+HANGING_PUNCTUATION_MAX_CHARS_MIN = 1
+HANGING_PUNCTUATION_MAX_CHARS_MAX = 10
 
 
 def _normalize_padding_mode(value) -> str:
@@ -43,6 +46,17 @@ def _normalize_stroke_width(value) -> float:
     return round(min(STROKE_WIDTH_MAX, max(STROKE_WIDTH_MIN, number)), 2)
 
 
+def _normalize_hanging_punctuation_max_chars(value) -> int:
+    try:
+        number = int(round(float(value)))
+    except (TypeError, ValueError):
+        return HANGING_PUNCTUATION_MAX_CHARS_DEFAULT
+    return max(
+        HANGING_PUNCTUATION_MAX_CHARS_MIN,
+        min(HANGING_PUNCTUATION_MAX_CHARS_MAX, number),
+    )
+
+
 def get_global_settings_endpoint():
     """Получить глобальные настройки приложения."""
     with get_db() as conn:
@@ -60,6 +74,8 @@ def get_global_settings_endpoint():
         "bubble_padding_x": 4.0,
         "bubble_padding_y": 4.0,
         "default_hyphenation": 1,
+        "hanging_punctuation": 1,
+        "hanging_punctuation_max_chars": HANGING_PUNCTUATION_MAX_CHARS_DEFAULT,
         "default_stroke": 0,
         "stroke_width": STROKE_WIDTH_DEFAULT,
         "font_bubble": "v_CCFaceFront",
@@ -90,6 +106,13 @@ def get_global_settings_endpoint():
     settings["bubble_padding_x"] = _normalize_bubble_padding(settings.get("bubble_padding_x"))
     settings["bubble_padding_y"] = _normalize_bubble_padding(settings.get("bubble_padding_y"))
     settings["default_hyphenation"] = bool(settings.get("default_hyphenation", 1))
+    hanging_raw = settings.get("hanging_punctuation")
+    settings["hanging_punctuation"] = True if hanging_raw is None else bool(hanging_raw)
+    settings["hanging_punctuation_max_chars"] = _normalize_hanging_punctuation_max_chars(
+        settings.get("hanging_punctuation_max_chars")
+        if settings.get("hanging_punctuation_max_chars") is not None
+        else HANGING_PUNCTUATION_MAX_CHARS_DEFAULT
+    )
     settings["default_stroke"] = bool(settings.get("default_stroke", 0))
     settings["stroke_width"] = _normalize_stroke_width(
         settings.get("stroke_width", STROKE_WIDTH_DEFAULT)
@@ -195,6 +218,24 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
         hyph = 1 if req.default_hyphenation else 0
     else:
         hyph = int(current.get("default_hyphenation") or 0)
+
+    if req.hanging_punctuation is not None:
+        hanging_punctuation_val = 1 if req.hanging_punctuation else 0
+    else:
+        raw_hanging = current.get("hanging_punctuation")
+        hanging_punctuation_val = int(raw_hanging) if raw_hanging is not None else 1
+
+    if req.hanging_punctuation_max_chars is not None:
+        hanging_punctuation_max_chars_val = _normalize_hanging_punctuation_max_chars(
+            req.hanging_punctuation_max_chars
+        )
+    else:
+        hanging_punctuation_max_chars_val = _normalize_hanging_punctuation_max_chars(
+            current.get(
+                "hanging_punctuation_max_chars",
+                HANGING_PUNCTUATION_MAX_CHARS_DEFAULT,
+            )
+        )
 
     if req.default_stroke is not None:
         default_stroke_val = 1 if req.default_stroke else 0
@@ -326,12 +367,13 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
             INSERT INTO global_settings (
                 id, detector_model, ocr_model, clean_model, detect_conf,
                 auto_oval_bubble, default_padding, bubble_padding_x, bubble_padding_y, default_hyphenation,
+                hanging_punctuation, hanging_punctuation_max_chars,
                 font_bubble, font_thought, font_sfx, lama_downscale, show_sfx, dict_nlp_mode,
                 export_format, brush_model, brush_threshold, brush_extra_dilate, brush_max_side, default_stroke,
                 stroke_width, auto_reshape_free_text, free_text_aspect_ratio,
                 auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx,
                 clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx
-            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 detector_model = excluded.detector_model,
                 ocr_model = excluded.ocr_model,
@@ -342,6 +384,8 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 bubble_padding_x = excluded.bubble_padding_x,
                 bubble_padding_y = excluded.bubble_padding_y,
                 default_hyphenation = excluded.default_hyphenation,
+                hanging_punctuation = excluded.hanging_punctuation,
+                hanging_punctuation_max_chars = excluded.hanging_punctuation_max_chars,
                 font_bubble = excluded.font_bubble,
                 font_thought = excluded.font_thought,
                 font_sfx = excluded.font_sfx,
@@ -366,7 +410,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 clean_lama_free_text = excluded.clean_lama_free_text,
                 clean_lama_sfx = excluded.clean_lama_sfx
             """,
-            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val)
+            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, hanging_punctuation_val, hanging_punctuation_max_chars_val, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val)
         )
 
         cur.execute("SELECT show_sfx FROM global_settings WHERE id = 1")
@@ -389,6 +433,8 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
             "bubble_padding_x": bubble_padding_x_val,
             "bubble_padding_y": bubble_padding_y_val,
             "default_hyphenation": bool(hyph),
+            "hanging_punctuation": bool(hanging_punctuation_val),
+            "hanging_punctuation_max_chars": hanging_punctuation_max_chars_val,
             "default_stroke": bool(default_stroke_val),
             "stroke_width": stroke_width_val,
             "font_bubble": font_b,

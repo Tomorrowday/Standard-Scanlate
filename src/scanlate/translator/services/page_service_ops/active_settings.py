@@ -20,6 +20,8 @@ _DEFAULT_SETTINGS: Dict[str, Any] = {
     "bubble_padding_x": 4.0,
     "bubble_padding_y": 4.0,
     "default_hyphenation": 1,
+    "hanging_punctuation": 1,
+    "hanging_punctuation_max_chars": 1,
     "default_stroke": 0,
     "stroke_width": 2.0,
     "font_bubble": "v_CCFaceFront",

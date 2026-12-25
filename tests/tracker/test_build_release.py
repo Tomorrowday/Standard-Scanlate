@@ -23,6 +23,7 @@ def test_collect_files_keeps_src_packages_with_runtime_names(tmp_path):
         "src/scanlate/tracker/cleanlist/static/index.html",
         "frontend/web/dist/index.html",
         "frontend/translator_ui/out/index.html",
+        "CHANGELOG.md",
         ".env.example",
         "docs/CLEANING.md",
         "scripts/check_vc_redist.ps1",

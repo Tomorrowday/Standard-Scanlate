@@ -13,6 +13,11 @@ import {
   clampBubblePaddingBase,
   DEFAULT_BUBBLE_PADDING_BASE,
 } from "@/lib/typeset/layout/bubble-padding"
+import {
+  clampHangingPunctuationMaxChars,
+  DEFAULT_HANGING_PUNCTUATION_ENABLED,
+  DEFAULT_HANGING_PUNCTUATION_MAX_CHARS,
+} from "@/lib/typeset/layout/hanging-punctuation"
 import { getGlobalSettings, updateGlobalSettings } from "@/lib/api/projects"
 import { clearDictionaryAnalyzeCache } from "@/lib/api/dictionary"
 import { SettingsTogglesTab } from "@/components/settings-modal/settings-toggles-tab"
@@ -55,6 +60,12 @@ export function SettingsModal({
   const [bubblePaddingX, setBubblePaddingX] = useState<number>(DEFAULT_BUBBLE_PADDING_BASE)
   const [bubblePaddingY, setBubblePaddingY] = useState<number>(DEFAULT_BUBBLE_PADDING_BASE)
   const [defaultHyphenation, setDefaultHyphenation] = useState<boolean>(true)
+  const [hangingPunctuation, setHangingPunctuation] = useState<boolean>(
+    DEFAULT_HANGING_PUNCTUATION_ENABLED
+  )
+  const [hangingPunctuationMaxChars, setHangingPunctuationMaxChars] = useState<number>(
+    DEFAULT_HANGING_PUNCTUATION_MAX_CHARS
+  )
   const [defaultStroke, setDefaultStroke] = useState<boolean>(false)
   const [strokeWidth, setStrokeWidth] = useState<number>(DEFAULT_STROKE_WIDTH)
 
@@ -144,6 +155,10 @@ export function SettingsModal({
             setBubblePaddingY(clampBubblePaddingBase(s.bubble_padding_y))
           }
           if (s.default_hyphenation !== undefined) setDefaultHyphenation(Boolean(s.default_hyphenation))
+          if (s.hanging_punctuation !== undefined) setHangingPunctuation(Boolean(s.hanging_punctuation))
+          if (s.hanging_punctuation_max_chars !== undefined) {
+            setHangingPunctuationMaxChars(clampHangingPunctuationMaxChars(s.hanging_punctuation_max_chars))
+          }
           if (s.default_stroke !== undefined) setDefaultStroke(Boolean(s.default_stroke))
           if (s.stroke_width !== undefined) setStrokeWidth(clampStrokeWidth(s.stroke_width))
 
@@ -197,6 +212,8 @@ export function SettingsModal({
         bubble_padding_x: clampBubblePaddingBase(bubblePaddingX),
         bubble_padding_y: clampBubblePaddingBase(bubblePaddingY),
         default_hyphenation: defaultHyphenation,
+        hanging_punctuation: hangingPunctuation,
+        hanging_punctuation_max_chars: clampHangingPunctuationMaxChars(hangingPunctuationMaxChars),
         default_stroke: defaultStroke,
         stroke_width: clampStrokeWidth(strokeWidth),
         lama_downscale: lamaDownscale,
@@ -317,6 +334,10 @@ export function SettingsModal({
               onBubblePaddingYChange={setBubblePaddingY}
               defaultHyphenation={defaultHyphenation}
               onDefaultHyphenationChange={setDefaultHyphenation}
+              hangingPunctuation={hangingPunctuation}
+              onHangingPunctuationChange={setHangingPunctuation}
+              hangingPunctuationMaxChars={hangingPunctuationMaxChars}
+              onHangingPunctuationMaxCharsChange={setHangingPunctuationMaxChars}
               defaultStroke={defaultStroke}
               onDefaultStrokeChange={setDefaultStroke}
               strokeWidth={strokeWidth}

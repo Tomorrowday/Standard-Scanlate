@@ -51,6 +51,8 @@ export interface TextBlock {
   /** Персональный вертикальный отступ бабла, % (undefined — глобальный). */
   paddingY?: number
   minHyphens?: boolean
+  /** Свешивание знаков препинания для этой фразы (false — выключено). */
+  hangingPunctuation?: boolean
   japOffset?: { x: number; y: number }
 }
 
@@ -91,6 +93,10 @@ export interface TitleSettings {
   /** Глобальный вертикальный отступ баблов, % от высоты (с каждой стороны). */
   bubble_padding_y?: number
   default_hyphenation?: boolean
+  /** Свешивание знаков препинания при центрировании строк. */
+  hanging_punctuation?: boolean
+  /** Максимум знаков подряд с одного края, выступающих за ось. */
+  hanging_punctuation_max_chars?: number
   default_stroke?: boolean
   /** Толщина обводки в px базовой страницы 1200px. */
   stroke_width?: number

@@ -13,6 +13,8 @@ const DEFAULT_GLOBAL_SETTINGS: TitleSettings = {
   bubble_padding_x: 4,
   bubble_padding_y: 4,
   default_hyphenation: true,
+  hanging_punctuation: true,
+  hanging_punctuation_max_chars: 1,
   default_stroke: false,
   stroke_width: DEFAULT_STROKE_WIDTH,
   font_bubble: "v_CCFaceFront",

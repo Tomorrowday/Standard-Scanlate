@@ -26,6 +26,8 @@ class UpdateTitleSettingsRequest(BaseModel):
     bubble_padding_x: Optional[float] = None
     bubble_padding_y: Optional[float] = None
     default_hyphenation: Optional[bool] = None
+    hanging_punctuation: Optional[bool] = None
+    hanging_punctuation_max_chars: Optional[int] = None
     default_stroke: Optional[bool] = None
     stroke_width: Optional[float] = None
     font_bubble: Optional[str] = None

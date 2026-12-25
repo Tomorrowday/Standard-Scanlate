@@ -58,6 +58,7 @@ describe("mapDbBlockToTextBlock", () => {
       shape: "ellipse",
       padding_mode: "fit",
       min_hyphens: 0,
+      hanging_punctuation: 0,
       status: "translated",
     })
 
@@ -71,6 +72,7 @@ describe("mapDbBlockToTextBlock", () => {
     // Старое значение БД fit нормализуется в новый режим tight.
     expect(mapped.paddingMode).toBe("tight")
     expect(mapped.minHyphens).toBe(false)
+    expect(mapped.hangingPunctuation).toBe(false)
   })
 
   it("сохраняет числовой и строковый font_size", () => {
@@ -90,6 +92,9 @@ describe("mapDbBlockToTextBlock", () => {
     expect(mapped.y).toBe(0)
     expect(mapped.fontFamily).toBe("v_CCFaceFront")
     expect(mapped.minHyphens).toBe(true)
+    expect(mapped.hangingPunctuation).toBe(true)
+    expect(mapDbBlockToTextBlock({ id: "null-hang", hanging_punctuation: null }).hangingPunctuation)
+      .toBe(true)
   })
 
   it("читает персональные отступы бабла (padding_x/padding_y) и оставляет null как глобальные", () => {

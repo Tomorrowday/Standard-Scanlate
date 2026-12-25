@@ -655,6 +655,8 @@ def apply_pending_update(root: Path | str | None = None, *, pending: dict[str, A
         "db_backup": str(db_backup) if db_backup else None,
         "files_updated": len(overwritten) + len(created),
         "deps_changed": deps_changed,
+        "source": "archive",
+        "frontend_ready": True,
     }
     last_path = updates_dir(base) / "last_update.json"
     try:
@@ -719,6 +721,7 @@ def apply_git_update(root: Path | str | None = None) -> dict[str, Any]:
         print("[update] Зависимости изменились — выполняю uv sync --locked...")
         _sync_python_deps(base)
     frontend_changed = any(item.startswith("frontend/") for item in changed_files)
+    frontend_rebuilt = False
     if frontend_changed:
         npm = shutil.which("npm.cmd") or shutil.which("npm")
         if npm:
@@ -732,6 +735,7 @@ def apply_git_update(root: Path | str | None = None) -> dict[str, Any]:
                 code, output = _run_command([npm, "run", "build"], project_dir, timeout=900.0)
                 if code != 0:
                     raise RuntimeError(f"Сборка {relative} завершилась с ошибкой:\n{output[-1500:]}")
+            frontend_rebuilt = True
         else:
             print("[update] Предупреждение: npm не найден, интерфейс не пересобран.")
     return {
@@ -739,6 +743,8 @@ def apply_git_update(root: Path | str | None = None) -> dict[str, Any]:
         "from_commit": old_head[:12],
         "to_commit": new_head[:12],
         "changed_files": len(changed_files),
+        "frontend_changed": frontend_changed,
+        "frontend_rebuilt": frontend_rebuilt,
     }
 
 
@@ -781,6 +787,24 @@ def auto_update(root: Path | str | None = None) -> dict[str, Any]:
         if is_git_checkout(base):
             git_result = apply_git_update(base)
             if git_result.get("applied"):
+                frontend_ready = not git_result.get("frontend_changed") or bool(git_result.get("frontend_rebuilt"))
+                git_summary = {
+                    "version": latest,
+                    "from_version": info.get("current_version") or current_version(base),
+                    "applied_at": int(time.time()),
+                    "source": "git",
+                    "from_commit": git_result.get("from_commit"),
+                    "to_commit": git_result.get("to_commit"),
+                    "changed_files": git_result.get("changed_files"),
+                    "frontend_changed": bool(git_result.get("frontend_changed")),
+                    "frontend_rebuilt": bool(git_result.get("frontend_rebuilt")),
+                    "frontend_ready": frontend_ready,
+                }
+                try:
+                    last_path = updates_dir(base) / "last_update.json"
+                    last_path.write_text(json.dumps(git_summary, ensure_ascii=False, indent=2), encoding="utf-8")
+                except OSError:
+                    pass
                 result.update({"applied": True, "version": latest, "message": f"Обновлено через git до v{latest}"})
                 print(f"[update] {result['message']}")
             else:

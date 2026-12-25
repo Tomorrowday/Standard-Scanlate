@@ -58,6 +58,7 @@ class TextBlockItem(BaseModel):
     padding_x: Optional[float] = None
     padding_y: Optional[float] = None
     min_hyphens: Optional[bool] = True
+    hanging_punctuation: Optional[bool] = True
     status: str = "new"
 
 

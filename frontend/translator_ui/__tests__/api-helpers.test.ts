@@ -71,6 +71,7 @@ describe("toPageBlocksPayload", () => {
         shape: undefined as unknown as "rect",
         paddingMode: undefined as unknown as "auto",
         minHyphens: undefined as unknown as boolean,
+        hangingPunctuation: undefined as unknown as boolean,
       }),
     ])
 
@@ -85,6 +86,12 @@ describe("toPageBlocksPayload", () => {
     expect(payload.padding_x).toBeNull()
     expect(payload.padding_y).toBeNull()
     expect(payload.min_hyphens).toBe(true)
+    expect(payload.hanging_punctuation).toBe(true)
+  })
+
+  it("передаёт выключенное свешивание знаков для фразы", () => {
+    const [payload] = toPageBlocksPayload([textBlock({ hangingPunctuation: false })])
+    expect(payload.hanging_punctuation).toBe(false)
   })
 
   it("передаёт персональные отступы бабла", () => {

@@ -5,6 +5,7 @@ import { getEllipseWidthAtY } from "./ellipse-geometry"
 import { joinLinesRemovingSoftHyphens } from "./compound-words"
 import { layoutSegmentOptimal } from "./segment-breaker"
 import { FORCED_SINGLE_LINE_MARKER } from "./manual-reflow"
+import { resolveCanvasFontWeight } from "./font-weight"
 import { resolveEffectiveFontFamily } from "../../font-registry"
 import {
   DEFAULT_BUBBLE_PADDING_BASE,
@@ -88,7 +89,7 @@ export function layoutBubbleTextLines(
   }
 
   const buildAutoLayoutAtSize = (size: number) => {
-    ctx.font = `${isItalic ? "italic " : ""}${isBold ? "bold " : ""}${size}px '${effectiveFontFamily}', sans-serif`
+    ctx.font = `${isItalic ? "italic " : ""}${resolveCanvasFontWeight(isBold)}${size}px '${effectiveFontFamily}', sans-serif`
     const lineHeight = Math.round(size * 1.15)
     const getAllowedW = (lineIdx: number, totalLines: number) =>
       allowedWidthFor(lineIdx, totalLines, lineHeight)
@@ -210,7 +211,7 @@ export function layoutBubbleTextLines(
   let lastLineHeight = Math.round(curSize * 1.15)
 
   while (curSize >= 8) {
-    ctx.font = `${isItalic ? "italic " : ""}${isBold ? "bold " : ""}${curSize}px '${effectiveFontFamily}', sans-serif`
+    ctx.font = `${isItalic ? "italic " : ""}${resolveCanvasFontWeight(isBold)}${curSize}px '${effectiveFontFamily}', sans-serif`
     const lineHeight = Math.round(curSize * 1.15)
     const getAllowedW = (lineIdx: number, totalLines: number) =>
       allowedWidthFor(lineIdx, totalLines, lineHeight)

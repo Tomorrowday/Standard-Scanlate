@@ -25,24 +25,43 @@ describe("clampBubblePaddingBase", () => {
 })
 
 describe("deriveBubblePaddingFromInkBox", () => {
-  it("подбирает отступы так, чтобы внутренняя зона совпала с bbox текста оригинала", () => {
-    const derived = deriveBubblePaddingFromInkBox({ x: 0.2, y: 0.1, width: 0.6, height: 0.8 })
-    expect(derived).not.toBeNull()
-    expect(derived!.x).toBe(clampBubblePaddingBase((1 - 0.6) * 50 - ORIGINAL_INK_PADDING_SAFETY))
-    expect(derived!.y).toBe(clampBubblePaddingBase((1 - 0.8) * 50 - ORIGINAL_INK_PADDING_SAFETY))
-    expect(derived!.x).toBe(18.5)
-    expect(derived!.y).toBe(8.5)
-  })
-
-  it("узкий вертикальный текст получает большой горизонтальный и небольшой вертикальный отступ", () => {
+  it("нормализует слишком узкую рамку до квадратной с сохранением площади", () => {
     const derived = deriveBubblePaddingFromInkBox({
       x: 0.41,
       y: 0.12,
       width: 0.27,
       height: 0.74,
     })
-    expect(derived!.x).toBeGreaterThan(30)
-    expect(derived!.y).toBeLessThan(15)
+    expect(derived).not.toBeNull()
+
+    // Внутренняя зона в долях бабла после отступа.
+    const innerW = 1 - (2 * derived!.x) / 100
+    const innerH = 1 - (2 * derived!.y) / 100
+    expect(innerW).toBeCloseTo(innerH, 0.02)
+
+    // Площадь до/после нормализации сохраняется (с точностью округления до 0.5%).
+    const safety = ORIGINAL_INK_PADDING_SAFETY / 100
+    const rawArea = (0.27 + safety * 2) * (0.74 + safety * 2)
+    expect(innerW * innerH).toBeCloseTo(rawArea, 0.02)
+    expect(derived!.x).toBeGreaterThan(20)
+    expect(derived!.x).toBeLessThan(30)
+  })
+
+  it("держит минимальный зазор от внешней рамки бабла", () => {
+    const derived = deriveBubblePaddingFromInkBox({ x: 0, y: 0, width: 0.97, height: 0.97 })
+    expect(derived!.x).toBeGreaterThanOrEqual(8)
+    expect(derived!.y).toBeGreaterThanOrEqual(8)
+
+    const wide = deriveBubblePaddingFromInkBox({ x: 0, y: 0, width: 0.95, height: 0.4 })
+    expect(wide!.x).toBeGreaterThanOrEqual(8)
+    expect(wide!.y).toBeGreaterThanOrEqual(8)
+  })
+
+  it("не сжимает уже широкую рамку по высоте", () => {
+    const derived = deriveBubblePaddingFromInkBox({ x: 0.1, y: 0.2, width: 0.8, height: 0.3 })
+    const innerW = 1 - (2 * derived!.x) / 100
+    const innerH = 1 - (2 * derived!.y) / 100
+    expect(innerW / innerH).toBeGreaterThan(1)
   })
 
   it("упрётся в расширенный максимум и игнорирует битый/слишком мелкий bbox", () => {

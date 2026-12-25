@@ -11,6 +11,20 @@ from scanlate.translator.services.dictionary_ops.models import DictSense
 from scanlate.translator.services.dictionary_ops.subword_decomposer import SubwordDecomposerMixin
 
 
+def _contains_kanji(text: str) -> bool:
+    """True, если строка содержит иероглифы (а не только кану/латиницу/символы)."""
+    for ch in text or "":
+        code = ord(ch)
+        if (
+            0x3400 <= code <= 0x4DBF
+            or 0x4E00 <= code <= 0x9FFF
+            or 0xF900 <= code <= 0xFAFF
+            or 0x20000 <= code <= 0x2FA1F
+        ):
+            return True
+    return False
+
+
 class SqlLookupMixin(SubwordDecomposerMixin):
     """Миксин движка: каскадный поиск Warodai -> JMdict RU -> JMdict EN и разбор подслов."""
 
@@ -72,10 +86,16 @@ class SqlLookupMixin(SubwordDecomposerMixin):
         for candidate in candidates:
             candidate_groups.setdefault(candidate[0], []).append(candidate)
 
+        # Если среди искомых форм есть кандзи-слово, статьи с другим написанием,
+        # найденные только по совпадению чтения, не подмешиваем.
+        has_kanji_candidate = any(_contains_kanji(term) for term in candidate_groups)
+
         for r in rows:
             db_kanji = r["kanji"]
             db_reading = r["reading"]
             db_rules = set((r["rules"] or "").split())
+            if has_kanji_candidate and db_kanji not in candidate_groups:
+                continue
 
             matched_candidate: Optional[Tuple[str, List[str], List[str]]] = None
             fallback_candidate: Optional[Tuple[str, List[str], List[str]]] = None
@@ -153,7 +173,14 @@ class SqlLookupMixin(SubwordDecomposerMixin):
                 candidates.insert(0, ("化する", chain_hint, []))
                 candidates.insert(1, ("化す", chain_hint, []))
 
-        if reading_hira:
+        # Подстановка по чтению допустима только для слов, записанных каной:
+        # иначе для кандзи-слова без точной статьи словарь подберёт омофон
+        # с другим написанием (например, 画集 -> 我執 по общему чтению がしゅう)
+        # и покажет пользователю чужой перевод и чужие кандзи.
+        surface_has_kanji = any(
+            _contains_kanji(form) for form in (surface, sudachi_lemma, sudachi_norm) if form
+        )
+        if reading_hira and not surface_has_kanji:
             candidates.append((reading_hira, [], []))
 
         resolved_lemma, resolved_chain, matched_senses = self._query_exact_terms(candidates)

@@ -150,5 +150,9 @@ export function mapDbBlockToTextBlock(dbBlock: any): TextBlock {
     paddingX: parsePadding(dbBlock.padding_x),
     paddingY: parsePadding(dbBlock.padding_y),
     minHyphens: dbBlock.min_hyphens !== undefined ? Boolean(dbBlock.min_hyphens) : true,
+    hangingPunctuation:
+      dbBlock.hanging_punctuation === undefined || dbBlock.hanging_punctuation === null
+        ? true
+        : Boolean(dbBlock.hanging_punctuation),
   }
 }

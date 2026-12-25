@@ -11,8 +11,11 @@ import {
   resolveBubbleMasterFontSize,
 } from "./layout"
 import { resolveEffectiveFontFamily } from "../font-registry"
+import { resolveHangingCenterShift } from "./layout/hanging-punctuation"
+import { resolveCanvasFontWeight } from "./layout/font-weight"
 import { DEFAULT_STROKE_WIDTH, resolveCanvasStrokeLineWidth } from "./stroke"
 import { resolveEffectiveBubblePadding } from "./bubble-padding-settings"
+import { getHangingPunctuationSettings } from "./hanging-punctuation-settings"
 
 export interface CropRect {
   x: number
@@ -126,6 +129,8 @@ export async function bakePageBlob(
   const ctx = canvas.getContext("2d")
   if (!ctx) return null
 
+  const hangingSettings = getHangingPunctuationSettings()
+
   ctx.drawImage(img, 0, 0)
 
   for (const box of blocks) {
@@ -186,14 +191,22 @@ export async function bakePageBlob(
       ctx.translate(-centerX, -centerY)
     }
 
-    const isBold = box.isBold ? "bold " : ""
-    const isItalic = box.isItalic ? "italic " : ""
-    ctx.font = `${isItalic}${isBold}${actualFontSize}px '${fontName}', sans-serif`
+    const fontStyle = box.isItalic ? "italic " : ""
+    const fontWeight = resolveCanvasFontWeight(box.isBold)
+    ctx.font = `${fontStyle}${fontWeight}${actualFontSize}px '${fontName}', sans-serif`
     ctx.textAlign = "center"
     ctx.textBaseline = "middle"
+    const hangingEnabled = hangingSettings.enabled && box.hangingPunctuation !== false
 
     lines.forEach((line, idx) => {
       const ly = startY + idx * lineHeight
+      // Висячая пунктуация: центрируем по буквам, а знаки/дефис переноса
+      // оставляем выступать за ось.
+      const drawX =
+        centerX +
+        (hangingEnabled
+          ? resolveHangingCenterShift(ctx, line, { maxChars: hangingSettings.maxChars })
+          : 0)
 
       if (box.hasStroke) {
         ctx.strokeStyle = isWhiteText ? "#000000" : "#FFFFFF"
@@ -201,11 +214,11 @@ export async function bakePageBlob(
         // и не зависит от кегля — превью и запекание используют одну формулу.
         ctx.lineWidth = resolveCanvasStrokeLineWidth(strokeWidth, canvas.height)
         ctx.lineJoin = "round"
-        ctx.strokeText(line, centerX, ly)
+        ctx.strokeText(line, drawX, ly)
       }
 
       ctx.fillStyle = isWhiteText ? "#FFFFFF" : "#000000"
-      ctx.fillText(line, centerX, ly)
+      ctx.fillText(line, drawX, ly)
     })
 
     ctx.restore()

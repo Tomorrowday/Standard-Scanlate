@@ -3,13 +3,18 @@
 
 "use client"
 
-import { Volume2, Layers, CircleDot, Maximize2, WrapText, FileImage, Paintbrush, ArrowLeftRight, RotateCw, Sparkles } from "lucide-react"
+import { Volume2, Layers, CircleDot, Maximize2, WrapText, FileImage, Paintbrush, ArrowLeftRight, RotateCw, Sparkles, Quote } from "lucide-react"
 import type { ExportFormat } from "@/lib/types"
 import {
   clampBubblePaddingBase,
   MAX_BUBBLE_PADDING_BASE,
   MIN_BUBBLE_PADDING_BASE,
 } from "@/lib/typeset/layout/bubble-padding"
+import {
+  clampHangingPunctuationMaxChars,
+  MAX_HANGING_PUNCTUATION_MAX_CHARS,
+  MIN_HANGING_PUNCTUATION_MAX_CHARS,
+} from "@/lib/typeset/layout/hanging-punctuation"
 
 const FREE_TEXT_ASPECT_PRESETS: Array<{ label: string; value: number }> = [
   { label: "4:3", value: 1.33 },
@@ -111,6 +116,10 @@ export interface SettingsTogglesTabProps {
   onBubblePaddingYChange: (value: number) => void
   defaultHyphenation: boolean
   onDefaultHyphenationChange: (value: boolean) => void
+  hangingPunctuation: boolean
+  onHangingPunctuationChange: (value: boolean) => void
+  hangingPunctuationMaxChars: number
+  onHangingPunctuationMaxCharsChange: (value: number) => void
   defaultStroke: boolean
   onDefaultStrokeChange: (value: boolean) => void
   strokeWidth: number
@@ -152,6 +161,10 @@ export function SettingsTogglesTab({
   onBubblePaddingYChange,
   defaultHyphenation,
   onDefaultHyphenationChange,
+  hangingPunctuation,
+  onHangingPunctuationChange,
+  hangingPunctuationMaxChars,
+  onHangingPunctuationMaxCharsChange,
   defaultStroke,
   onDefaultStrokeChange,
   strokeWidth,
@@ -399,6 +412,81 @@ export function SettingsTogglesTab({
             ].join(" ")}
           />
         </button>
+      </div>
+
+      {/* Тоггл и лимит: свешивание знаков препинания при центрировании */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="flex items-start justify-between">
+          <div className="space-y-1 pr-4">
+            <div className="flex items-center gap-2">
+              <Quote className="h-4 w-4 text-fuchsia-400" />
+              <label className="text-xs font-semibold text-slate-200">
+                Свешивание знаков препинания (hanging punctuation)
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              <strong>Включено:</strong> знаки препинания и дефис переноса у краёв строки не учитываются при
+              выравнивании по центру — строка центрируется по буквам, а знаки выступают за ось.<br />
+              <strong>Выключено:</strong> строка центрируется целиком вместе со знаками.<br />
+              Для отдельной фразы свешивание можно отключить кнопкой со значком кавычек рядом с «Жирный»
+              в карточке блока.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            aria-pressed={hangingPunctuation}
+            onClick={() => onHangingPunctuationChange(!hangingPunctuation)}
+            className={[
+              "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+              hangingPunctuation ? "bg-fuchsia-600" : "bg-slate-800",
+            ].join(" ")}
+          >
+            <span
+              className={[
+                "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+                hangingPunctuation ? "translate-x-5" : "translate-x-0",
+              ].join(" ")}
+            />
+          </button>
+        </div>
+
+        <div
+          className={[
+            "mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3 transition-opacity",
+            hangingPunctuation ? "opacity-100" : "opacity-50",
+          ].join(" ")}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] font-medium text-slate-300">
+              Максимум знаков подряд с одного края
+            </span>
+            <span className="rounded bg-slate-950 px-2 py-0.5 font-mono text-[11px] font-semibold text-fuchsia-300">
+              {clampHangingPunctuationMaxChars(hangingPunctuationMaxChars)}
+            </span>
+          </div>
+
+          <input
+            type="range"
+            min={MIN_HANGING_PUNCTUATION_MAX_CHARS}
+            max={MAX_HANGING_PUNCTUATION_MAX_CHARS}
+            step={1}
+            value={clampHangingPunctuationMaxChars(hangingPunctuationMaxChars)}
+            disabled={!hangingPunctuation}
+            onChange={(e) =>
+              onHangingPunctuationMaxCharsChange(
+                clampHangingPunctuationMaxChars(Number(e.target.value))
+              )
+            }
+            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-700 accent-fuchsia-500 disabled:cursor-not-allowed"
+            aria-label="Максимум знаков подряд для свешивания"
+          />
+
+          <p className="text-[10px] leading-relaxed text-slate-500">
+            Например, при значении <strong>1</strong> в строке «Привет...» за ось выступает только
+            последняя точка, а остальные знаки учитываются при центрировании.
+          </p>
+        </div>
       </div>
 
       {/* Тоггл и толщина обводки текста */}
