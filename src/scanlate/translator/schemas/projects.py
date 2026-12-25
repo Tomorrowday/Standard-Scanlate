@@ -30,6 +30,7 @@ class UpdateTitleSettingsRequest(BaseModel):
     hanging_punctuation_max_chars: Optional[int] = None
     default_stroke: Optional[bool] = None
     stroke_width: Optional[float] = None
+    text_antialiasing: Optional[str] = None
     font_bubble: Optional[str] = None
     font_thought: Optional[str] = None
     font_sfx: Optional[str] = None

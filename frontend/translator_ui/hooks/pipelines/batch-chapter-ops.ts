@@ -2,7 +2,7 @@
 // Тяжёлые воркеры пакетных действий главы: экспорт страниц с авто-клином и запеканием,
 // экспорт скрипта в папку главы и импорт JSON (бэкенд-диалог или браузерный файл)
 
-import type { PageItem, PageStatus, TextBlock } from "@/lib/types"
+import type { PageItem, PageStatus, TextBlock, TextAntialiasingMode } from "@/lib/types"
 import {
   saveTranslatedPage,
   getPageDetails,
@@ -28,6 +28,7 @@ export interface BatchChapterOpsContext {
   titleDefaultFontSize: number
   titleAutoFontScaleWithBase?: boolean
   titleStrokeWidth?: number
+  titleTextAntialiasing?: TextAntialiasingMode
   ensureCurrentPageSaved: () => Promise<void>
   setProgress: (progress: BatchProgress | null) => void
   setJustFinished: (action: BatchAction | null) => void
@@ -68,7 +69,8 @@ export async function exportBakePageOp(ctx: BatchChapterOpsContext, page: PageIt
     blocks,
     ctx.titleDefaultFontSize,
     ctx.titleAutoFontScaleWithBase ?? true,
-    ctx.titleStrokeWidth ?? DEFAULT_STROKE_WIDTH
+    ctx.titleStrokeWidth ?? DEFAULT_STROKE_WIDTH,
+    ctx.titleTextAntialiasing
   )
 
   if (!blob) {

@@ -6,7 +6,7 @@
  */
 
 import type { ChangeEvent, RefObject } from "react"
-import type { PageItem, PageStatus } from "@/lib/types"
+import type { PageItem, PageStatus, TextAntialiasingMode } from "@/lib/types"
 import { Wand2, Sparkles, Download, Loader2, Layers3, Check, FileDown, FileUp, FolderOpen } from "lucide-react"
 import { useBatchChapterActions } from "@/hooks/use-batch-chapter-actions"
 
@@ -45,6 +45,7 @@ export interface BatchChapterActionsProps {
   titleDefaultFontSize?: number
   titleAutoFontScaleWithBase?: boolean
   titleStrokeWidth?: number
+  titleTextAntialiasing?: TextAntialiasingMode
   onSaveCurrentPage?: () => Promise<void>
   onPageStatusUpdate?: (pageId: number, status: PageStatus, cleanPath?: string) => void
   onRefreshCurrent: (action?: BatchAction) => void

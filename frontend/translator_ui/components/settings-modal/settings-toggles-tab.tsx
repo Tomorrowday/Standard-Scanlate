@@ -3,8 +3,8 @@
 
 "use client"
 
-import { Volume2, Layers, CircleDot, Maximize2, WrapText, FileImage, Paintbrush, ArrowLeftRight, RotateCw, Sparkles, Quote } from "lucide-react"
-import type { ExportFormat } from "@/lib/types"
+import { Volume2, Layers, CircleDot, Maximize2, WrapText, FileImage, Paintbrush, ArrowLeftRight, RotateCw, Sparkles, Quote, Type } from "lucide-react"
+import type { ExportFormat, TextAntialiasingMode } from "@/lib/types"
 import {
   clampBubblePaddingBase,
   MAX_BUBBLE_PADDING_BASE,
@@ -15,6 +15,38 @@ import {
   MAX_HANGING_PUNCTUATION_MAX_CHARS,
   MIN_HANGING_PUNCTUATION_MAX_CHARS,
 } from "@/lib/typeset/layout/hanging-punctuation"
+
+const TEXT_ANTIALIASING_OPTIONS: Array<{
+  value: TextAntialiasingMode
+  label: string
+  hint: string
+}> = [
+  {
+    value: "none",
+    label: "Не показывать (None)",
+    hint: "Полностью отключает сглаживание, оставляя жёсткие пиксельные края.",
+  },
+  {
+    value: "sharp",
+    label: "Резкое (Sharp)",
+    hint: "Делает контур максимально контрастным и слегка подчёркивает границы.",
+  },
+  {
+    value: "crisp",
+    label: "Чёткое (Crisp)",
+    hint: "Ровный ясный контур без лишнего размытия по краям.",
+  },
+  {
+    value: "strong",
+    label: "Насыщенное (Strong)",
+    hint: "Визуально утолщает штрихи, делая буквы плотнее и темнее.",
+  },
+  {
+    value: "smooth",
+    label: "Плавное (Smooth)",
+    hint: "Максимально мягко растушёвывает края шрифта за счёт полупрозрачных пикселей.",
+  },
+]
 
 const FREE_TEXT_ASPECT_PRESETS: Array<{ label: string; value: number }> = [
   { label: "4:3", value: 1.33 },
@@ -124,6 +156,8 @@ export interface SettingsTogglesTabProps {
   onDefaultStrokeChange: (value: boolean) => void
   strokeWidth: number
   onStrokeWidthChange: (value: number) => void
+  textAntialiasing: TextAntialiasingMode
+  onTextAntialiasingChange: (value: TextAntialiasingMode) => void
   exportFormat: ExportFormat
   onExportFormatChange: (value: ExportFormat) => void
   autoReshapeFreeText: boolean
@@ -169,6 +203,8 @@ export function SettingsTogglesTab({
   onDefaultStrokeChange,
   strokeWidth,
   onStrokeWidthChange,
+  textAntialiasing,
+  onTextAntialiasingChange,
   exportFormat,
   onExportFormatChange,
   autoReshapeFreeText,
@@ -569,6 +605,49 @@ export function SettingsTogglesTab({
           <p className="text-[10px] leading-relaxed text-slate-500">
             Применяется к превью и запеканию для всех блоков с включённой обводкой, масштабируется вместе со страницей.
           </p>
+        </div>
+      </div>
+
+      {/* Карточка: режим сглаживания текста */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="flex items-center gap-2">
+          <Type className="h-4 w-4 text-rose-400" />
+          <label className="text-xs font-semibold text-slate-200">
+            Сглаживание текста (Anti-aliasing)
+          </label>
+        </div>
+        <p className="mt-1 text-[11px] text-slate-400 leading-relaxed">
+          Режим сглаживания краёв букв для превью и запечённых страниц — как в инструменте
+          «Текст» Adobe Photoshop. <strong>Чёткое (Crisp)</strong> используется по умолчанию.
+        </p>
+        <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+          {TEXT_ANTIALIASING_OPTIONS.map((option) => {
+            const active = textAntialiasing === option.value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onTextAntialiasingChange(option.value)}
+                className={[
+                  "rounded-lg border px-2.5 py-2 text-left transition-colors",
+                  active
+                    ? "border-rose-500 bg-rose-600/20 text-white"
+                    : "border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-slate-100",
+                ].join(" ")}
+              >
+                <span className="block text-[11px] font-semibold">{option.label}</span>
+                <span
+                  className={[
+                    "mt-0.5 block text-[10px] leading-snug",
+                    active ? "text-rose-100/80" : "text-slate-500",
+                  ].join(" ")}
+                >
+                  {option.hint}
+                </span>
+              </button>
+            )
+          })}
         </div>
       </div>
 

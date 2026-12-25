@@ -9,8 +9,11 @@ import type { EditAction } from "@/hooks/use-box-transform"
 import { fontFamilyCssStack } from "@/lib/font-registry"
 import {
   resolveCssFontWeight,
+  resolveTextAntialiasingCss,
   splitHangingPunctuation,
   useHangingPunctuationSettings,
+  usePageImageMetrics,
+  useTextAntialiasingSettings,
 } from "@/lib/typeset"
 import { buildTextStrokeShadow } from "@/lib/typeset/stroke"
 
@@ -58,6 +61,13 @@ export function BubbleTypesetView({
 }: BubbleTypesetViewProps) {
   const hangingSettings = useHangingPunctuationSettings()
   const hangingEnabled = hangingSettings.enabled && box.hangingPunctuation !== false
+  const textAntialiasing = useTextAntialiasingSettings()
+  const pageMetrics = usePageImageMetrics()
+  const textAntialiasingStyle = resolveTextAntialiasingCss(textAntialiasing.mode, {
+    fontSizePx: finalScreenFontSize,
+    pageHeightPx: pageMetrics.clientH,
+    textColor: isWhiteText ? "#ffffff" : "#000000",
+  })
 
   return (
     <div
@@ -119,7 +129,10 @@ export function BubbleTypesetView({
         </svg>
       )}
 
-      <div className="relative z-10 flex flex-col items-center justify-center w-full pointer-events-none text-center">
+      <div
+        className="relative z-10 flex flex-col items-center justify-center w-full pointer-events-none text-center"
+        style={textAntialiasingStyle}
+      >
         {screenLines.map((line, lIdx) => {
           const { leading, core, trailing } = hangingEnabled
             ? splitHangingPunctuation(line, { maxChars: hangingSettings.maxChars })

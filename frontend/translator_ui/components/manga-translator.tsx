@@ -45,6 +45,7 @@ import {
 } from "@/lib/typeset/layout/bubble-padding"
 import { setBubblePaddingSettings } from "@/lib/typeset/bubble-padding-settings"
 import { setHangingPunctuationSettings } from "@/lib/typeset/hanging-punctuation-settings"
+import { setTextAntialiasingSettings } from "@/lib/typeset/text-antialiasing-settings"
 
 export interface MangaTranslatorProps {}
 
@@ -158,6 +159,10 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     settings.globalSettings.hanging_punctuation,
     settings.globalSettings.hanging_punctuation_max_chars,
   ])
+
+  useEffect(() => {
+    setTextAntialiasingSettings(settings.globalSettings.text_antialiasing)
+  }, [settings.globalSettings.text_antialiasing])
 
   const blocks = usePageBlocks(
     currentPage,
@@ -284,6 +289,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     titleDefaultFontSize: settings.titleFontSize,
     titleAutoFontScaleWithBase: settings.autoFontScaleWithBase,
     titleStrokeWidth: settings.globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH,
+    titleTextAntialiasing: settings.globalSettings.text_antialiasing,
     onSaveCurrentPage: () => blocks.saveBlocks(true),
     onPageStatusUpdate: pageState.handlePageStatusUpdate,
     onCompleteBatch: () => setSidebarRefreshTrigger((prev) => prev + 1),

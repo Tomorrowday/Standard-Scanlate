@@ -57,7 +57,8 @@ export async function executeExportPage(ctx: PagePipelineContext): Promise<void>
       blocksSnapshot,
       globalSettings.default_font_size || 14,
       Boolean(globalSettings.auto_font_scale_with_base ?? true),
-      globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH
+      globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH,
+      globalSettings.text_antialiasing
     )
 
     if (!blob) throw new Error("Не удалось создать Blob изображения в Canvas")
@@ -183,7 +184,8 @@ export async function executeFullAuto(
       currentBlocks,
       globalSettings.default_font_size || 14,
       Boolean(globalSettings.auto_font_scale_with_base ?? true),
-      globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH
+      globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH,
+      globalSettings.text_antialiasing
     )
 
     if (blob) {

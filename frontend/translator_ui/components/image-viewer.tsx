@@ -15,6 +15,7 @@ import { useHotkeysConfig } from "@/hooks/use-manga-hotkeys"
 import { useBoxTransform, type DrawRect } from "@/hooks/use-box-transform"
 import { useBrushTool, type BrushMode } from "@/hooks/use-brush-tool"
 import { BubbleOverlayItem } from "@/components/image-viewer/bubble-overlay-item"
+import { TextAntialiasingDefs } from "@/components/image-viewer/text-antialiasing-defs"
 import { computeJapPlatePlacements } from "@/components/image-viewer/jap-overlay-placement"
 import { ViewerHeaderToolbar } from "@/components/image-viewer/viewer-header-toolbar"
 import { ViewerFooterHints } from "@/components/image-viewer/viewer-footer-hints"
@@ -274,6 +275,7 @@ export function ImageViewer({
 
   return (
     <section className="flex min-h-0 flex-1 min-w-0 flex-col overflow-hidden">
+      <TextAntialiasingDefs />
       <ViewerHeaderToolbar
         pageNumber={pageNumber}
         imageSrc={imageSrc}

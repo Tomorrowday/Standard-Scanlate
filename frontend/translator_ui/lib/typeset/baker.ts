@@ -16,6 +16,13 @@ import { resolveCanvasFontWeight } from "./layout/font-weight"
 import { DEFAULT_STROKE_WIDTH, resolveCanvasStrokeLineWidth } from "./stroke"
 import { resolveEffectiveBubblePadding } from "./bubble-padding-settings"
 import { getHangingPunctuationSettings } from "./hanging-punctuation-settings"
+import {
+  applyTextAntialiasingToImageData,
+  normalizeTextAntialiasingMode,
+  resolveStrongStrokeWidthPx,
+  resolveTextAntialiasingBlurPx,
+} from "./text-antialiasing"
+import { getTextAntialiasingSettings } from "./text-antialiasing-settings"
 
 export interface CropRect {
   x: number
@@ -117,7 +124,8 @@ export async function bakePageBlob(
   blocks: TextBlock[],
   defaultFontSize: number = 14,
   autoFontScaleWithBase: boolean = true,
-  strokeWidth: number = DEFAULT_STROKE_WIDTH
+  strokeWidth: number = DEFAULT_STROKE_WIDTH,
+  textAntialiasing?: unknown
 ): Promise<Blob | null> {
   if (typeof document !== "undefined" && document.fonts) {
     await document.fonts.ready
@@ -130,8 +138,19 @@ export async function bakePageBlob(
   if (!ctx) return null
 
   const hangingSettings = getHangingPunctuationSettings()
+  const antialiasingMode = normalizeTextAntialiasingMode(
+    textAntialiasing !== undefined
+      ? textAntialiasing
+      : getTextAntialiasingSettings().mode
+  )
 
-  ctx.drawImage(img, 0, 0)
+  // Текст сначала рисуем на отдельном прозрачном слое: так можно применить
+  // к краям букв порог/гамму/размытие, не затрагивая фон скана.
+  const textCanvas = document.createElement("canvas")
+  textCanvas.width = canvas.width
+  textCanvas.height = canvas.height
+  const textCtx = textCanvas.getContext("2d")
+  if (!textCtx) return null
 
   for (const box of blocks) {
     // Не обрезаем хвостовой \n: движок вёрстки должен видеть тот же текст,
@@ -160,7 +179,7 @@ export async function bakePageBlob(
 
     const padding = resolveEffectiveBubblePadding(box)
     const { lines, actualFontSize, lineHeight } = layoutBubbleTextLines(
-      ctx,
+      textCtx,
       displayText,
       bw,
       bh,
@@ -184,19 +203,24 @@ export async function bakePageBlob(
     const centerX = bx + bw / 2
     const centerY = by + bh / 2
 
-    ctx.save()
+    textCtx.save()
     if (Math.abs(rot) >= 0.5) {
-      ctx.translate(centerX, centerY)
-      ctx.rotate((rot * Math.PI) / 180)
-      ctx.translate(-centerX, -centerY)
+      textCtx.translate(centerX, centerY)
+      textCtx.rotate((rot * Math.PI) / 180)
+      textCtx.translate(-centerX, -centerY)
     }
 
     const fontStyle = box.isItalic ? "italic " : ""
     const fontWeight = resolveCanvasFontWeight(box.isBold)
-    ctx.font = `${fontStyle}${fontWeight}${actualFontSize}px '${fontName}', sans-serif`
-    ctx.textAlign = "center"
-    ctx.textBaseline = "middle"
+    textCtx.font = `${fontStyle}${fontWeight}${actualFontSize}px '${fontName}', sans-serif`
+    textCtx.textAlign = "center"
+    textCtx.textBaseline = "middle"
     const hangingEnabled = hangingSettings.enabled && box.hangingPunctuation !== false
+    const fillColor = isWhiteText ? "#FFFFFF" : "#000000"
+    const strongStrokeWidth =
+      antialiasingMode === "strong"
+        ? resolveStrongStrokeWidthPx(actualFontSize)
+        : 0
 
     lines.forEach((line, idx) => {
       const ly = startY + idx * lineHeight
@@ -205,23 +229,47 @@ export async function bakePageBlob(
       const drawX =
         centerX +
         (hangingEnabled
-          ? resolveHangingCenterShift(ctx, line, { maxChars: hangingSettings.maxChars })
+          ? resolveHangingCenterShift(textCtx, line, { maxChars: hangingSettings.maxChars })
           : 0)
 
       if (box.hasStroke) {
-        ctx.strokeStyle = isWhiteText ? "#000000" : "#FFFFFF"
+        textCtx.strokeStyle = isWhiteText ? "#000000" : "#FFFFFF"
         // Толщина задаётся в настройках относительно базовой страницы 1200px
         // и не зависит от кегля — превью и запекание используют одну формулу.
-        ctx.lineWidth = resolveCanvasStrokeLineWidth(strokeWidth, canvas.height)
-        ctx.lineJoin = "round"
-        ctx.strokeText(line, drawX, ly)
+        textCtx.lineWidth = resolveCanvasStrokeLineWidth(strokeWidth, canvas.height)
+        textCtx.lineJoin = "round"
+        textCtx.strokeText(line, drawX, ly)
       }
 
-      ctx.fillStyle = isWhiteText ? "#FFFFFF" : "#000000"
-      ctx.fillText(line, drawX, ly)
+      if (strongStrokeWidth > 0) {
+        textCtx.strokeStyle = fillColor
+        textCtx.lineWidth = strongStrokeWidth
+        textCtx.lineJoin = "round"
+        textCtx.strokeText(line, drawX, ly)
+      }
+
+      textCtx.fillStyle = fillColor
+      textCtx.fillText(line, drawX, ly)
     })
 
+    textCtx.restore()
+  }
+
+  if (antialiasingMode === "none" || antialiasingMode === "sharp") {
+    const imageData = textCtx.getImageData(0, 0, textCanvas.width, textCanvas.height)
+    applyTextAntialiasingToImageData(imageData.data, antialiasingMode)
+    textCtx.putImageData(imageData, 0, 0)
+  }
+
+  ctx.drawImage(img, 0, 0)
+  if (antialiasingMode === "smooth") {
+    const blurPx = resolveTextAntialiasingBlurPx(antialiasingMode, canvas.height)
+    ctx.save()
+    ctx.filter = `blur(${blurPx.toFixed(2)}px)`
+    ctx.drawImage(textCanvas, 0, 0)
     ctx.restore()
+  } else {
+    ctx.drawImage(textCanvas, 0, 0)
   }
 
   return new Promise((resolve) => {

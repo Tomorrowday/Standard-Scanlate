@@ -24,6 +24,7 @@ _DEFAULT_SETTINGS: Dict[str, Any] = {
     "hanging_punctuation_max_chars": 1,
     "default_stroke": 0,
     "stroke_width": 2.0,
+    "text_antialiasing": "crisp",
     "font_bubble": "v_CCFaceFront",
     "font_thought": "v_CCFaceFront",
     "font_sfx": "v_Mighty Zeo 2.0",

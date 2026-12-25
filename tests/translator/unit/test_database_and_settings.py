@@ -86,6 +86,7 @@ def test_safe_migration_adds_missing_columns(tmp_path, monkeypatch):
         "clean_lama_free_text",
         "clean_lama_sfx",
         "stroke_width",
+        "text_antialiasing",
         "hanging_punctuation",
         "hanging_punctuation_max_chars",
     } <= columns
@@ -258,6 +259,37 @@ def test_hanging_punctuation_defaults_clamp_and_partial_update():
     final = get_active_global_settings()
     assert bool(final["hanging_punctuation"]) is False
     assert int(final["hanging_punctuation_max_chars"]) == 1
+
+
+def test_text_antialiasing_default_normalize_and_partial_update():
+    from scanlate.translator.routers.projects_handlers.global_settings import (
+        get_global_settings_endpoint,
+        update_global_settings_endpoint,
+    )
+
+    invalidate_global_settings_cache()
+    defaults = get_global_settings_endpoint()["settings"]
+    assert defaults["text_antialiasing"] == "crisp"
+
+    res = update_global_settings_endpoint(
+        UpdateTitleSettingsRequest(text_antialiasing="smooth")
+    )
+    assert res["settings"]["text_antialiasing"] == "smooth"
+
+    res = update_global_settings_endpoint(
+        UpdateTitleSettingsRequest(text_antialiasing="unknown-mode")
+    )
+    assert res["settings"]["text_antialiasing"] == "crisp"
+
+    res = update_global_settings_endpoint(
+        UpdateTitleSettingsRequest(text_antialiasing="sharp")
+    )
+    assert res["settings"]["text_antialiasing"] == "sharp"
+
+    # Частичное обновление другого поля сохраняет режим сглаживания.
+    update_global_settings_endpoint(UpdateTitleSettingsRequest(font_bubble="Betina Script"))
+    final = get_active_global_settings()
+    assert final["text_antialiasing"] == "sharp"
 
 
 def test_get_active_global_settings_reads_database_and_caches():

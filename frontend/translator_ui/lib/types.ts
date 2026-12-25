@@ -12,6 +12,8 @@ export type TextColor = "black" | "white"
 
 export type ExportFormat = "png" | "webp" | "avif"
 
+export type TextAntialiasingMode = "none" | "sharp" | "crisp" | "strong" | "smooth"
+
 export interface OriginalInkBox {
   x: number
   y: number
@@ -100,6 +102,8 @@ export interface TitleSettings {
   default_stroke?: boolean
   /** Толщина обводки в px базовой страницы 1200px. */
   stroke_width?: number
+  /** Режим сглаживания краёв текста (антиалиасинг). */
+  text_antialiasing?: TextAntialiasingMode
   font_bubble?: string
   font_thought?: string
   font_sfx?: string

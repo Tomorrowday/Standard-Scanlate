@@ -25,6 +25,11 @@ import { SettingsParametersTab } from "@/components/settings-modal/settings-para
 import { openUiLayer } from "@/lib/ui-layer-store"
 import { notifyError } from "@/lib/ui-feedback"
 import { DEFAULT_STROKE_WIDTH, clampStrokeWidth } from "@/lib/typeset/stroke"
+import {
+  DEFAULT_TEXT_ANTIALIASING_MODE,
+  normalizeTextAntialiasingMode,
+} from "@/lib/typeset/text-antialiasing"
+import type { TextAntialiasingMode } from "@/lib/types"
 
 export interface SettingsModalProps {
   onClose: () => void
@@ -68,6 +73,9 @@ export function SettingsModal({
   )
   const [defaultStroke, setDefaultStroke] = useState<boolean>(false)
   const [strokeWidth, setStrokeWidth] = useState<number>(DEFAULT_STROKE_WIDTH)
+  const [textAntialiasing, setTextAntialiasing] = useState<TextAntialiasingMode>(
+    DEFAULT_TEXT_ANTIALIASING_MODE
+  )
 
   // Тогглы клинера (LaMa)
   const [lamaDownscale, setLamaDownscale] = useState<boolean>(false)
@@ -161,6 +169,9 @@ export function SettingsModal({
           }
           if (s.default_stroke !== undefined) setDefaultStroke(Boolean(s.default_stroke))
           if (s.stroke_width !== undefined) setStrokeWidth(clampStrokeWidth(s.stroke_width))
+          if (s.text_antialiasing !== undefined) {
+            setTextAntialiasing(normalizeTextAntialiasingMode(s.text_antialiasing))
+          }
 
           if (s.lama_downscale !== undefined) setLamaDownscale(Boolean(s.lama_downscale))
           if (s.show_sfx !== undefined) setShowSfx(Boolean(s.show_sfx))
@@ -216,6 +227,7 @@ export function SettingsModal({
         hanging_punctuation_max_chars: clampHangingPunctuationMaxChars(hangingPunctuationMaxChars),
         default_stroke: defaultStroke,
         stroke_width: clampStrokeWidth(strokeWidth),
+        text_antialiasing: textAntialiasing,
         lama_downscale: lamaDownscale,
         show_sfx: showSfx,
         dict_nlp_mode: dictNlpMode,
@@ -342,6 +354,8 @@ export function SettingsModal({
               onDefaultStrokeChange={setDefaultStroke}
               strokeWidth={strokeWidth}
               onStrokeWidthChange={setStrokeWidth}
+              textAntialiasing={textAntialiasing}
+              onTextAntialiasingChange={setTextAntialiasing}
               exportFormat={exportFormat}
               onExportFormatChange={setExportFormat}
               autoReshapeFreeText={autoReshapeFreeText}

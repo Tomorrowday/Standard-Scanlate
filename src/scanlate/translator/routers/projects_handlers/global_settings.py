@@ -14,6 +14,8 @@ from scanlate.translator.services.page_service_ops.free_text_reshape import clam
 STROKE_WIDTH_DEFAULT = 2.0
 STROKE_WIDTH_MIN = 0.5
 STROKE_WIDTH_MAX = 10.0
+TEXT_ANTIALIASING_DEFAULT = "crisp"
+VALID_TEXT_ANTIALIASING_MODES = {"none", "sharp", "crisp", "strong", "smooth"}
 HANGING_PUNCTUATION_MAX_CHARS_DEFAULT = 1
 HANGING_PUNCTUATION_MAX_CHARS_MIN = 1
 HANGING_PUNCTUATION_MAX_CHARS_MAX = 10
@@ -44,6 +46,13 @@ def _normalize_stroke_width(value) -> float:
     except (TypeError, ValueError):
         return STROKE_WIDTH_DEFAULT
     return round(min(STROKE_WIDTH_MAX, max(STROKE_WIDTH_MIN, number)), 2)
+
+
+def _normalize_text_antialiasing(value) -> str:
+    mode = str(value or "").strip().lower()
+    if mode in VALID_TEXT_ANTIALIASING_MODES:
+        return mode
+    return TEXT_ANTIALIASING_DEFAULT
 
 
 def _normalize_hanging_punctuation_max_chars(value) -> int:
@@ -78,6 +87,7 @@ def get_global_settings_endpoint():
         "hanging_punctuation_max_chars": HANGING_PUNCTUATION_MAX_CHARS_DEFAULT,
         "default_stroke": 0,
         "stroke_width": STROKE_WIDTH_DEFAULT,
+        "text_antialiasing": TEXT_ANTIALIASING_DEFAULT,
         "font_bubble": "v_CCFaceFront",
         "font_thought": "v_CCFaceFront",
         "font_sfx": "v_Mighty Zeo 2.0",
@@ -116,6 +126,9 @@ def get_global_settings_endpoint():
     settings["default_stroke"] = bool(settings.get("default_stroke", 0))
     settings["stroke_width"] = _normalize_stroke_width(
         settings.get("stroke_width", STROKE_WIDTH_DEFAULT)
+    )
+    settings["text_antialiasing"] = _normalize_text_antialiasing(
+        settings.get("text_antialiasing", TEXT_ANTIALIASING_DEFAULT)
     )
     settings["lama_downscale"] = bool(settings.get("lama_downscale", 0))
     settings["show_sfx"] = bool(row["show_sfx"]) if (row and "show_sfx" in row.keys()) else False
@@ -249,6 +262,13 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
             current.get("stroke_width", STROKE_WIDTH_DEFAULT)
         )
 
+    if req.text_antialiasing is not None:
+        text_antialiasing_val = _normalize_text_antialiasing(req.text_antialiasing)
+    else:
+        text_antialiasing_val = _normalize_text_antialiasing(
+            current.get("text_antialiasing", TEXT_ANTIALIASING_DEFAULT)
+        )
+
     font_b = req.font_bubble if req.font_bubble is not None else (current.get("font_bubble") or "v_CCFaceFront")
     font_t = req.font_thought if req.font_thought is not None else (current.get("font_thought") or "v_CCFaceFront")
     font_s = req.font_sfx if req.font_sfx is not None else (current.get("font_sfx") or "v_Mighty Zeo 2.0")
@@ -370,10 +390,10 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 hanging_punctuation, hanging_punctuation_max_chars,
                 font_bubble, font_thought, font_sfx, lama_downscale, show_sfx, dict_nlp_mode,
                 export_format, brush_model, brush_threshold, brush_extra_dilate, brush_max_side, default_stroke,
-                stroke_width, auto_reshape_free_text, free_text_aspect_ratio,
+                stroke_width, text_antialiasing, auto_reshape_free_text, free_text_aspect_ratio,
                 auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx,
                 clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx
-            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 detector_model = excluded.detector_model,
                 ocr_model = excluded.ocr_model,
@@ -399,6 +419,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 brush_max_side = excluded.brush_max_side,
                 default_stroke = excluded.default_stroke,
                 stroke_width = excluded.stroke_width,
+                text_antialiasing = excluded.text_antialiasing,
                 auto_reshape_free_text = excluded.auto_reshape_free_text,
                 free_text_aspect_ratio = excluded.free_text_aspect_ratio,
                 auto_angle_bubble = excluded.auto_angle_bubble,
@@ -410,7 +431,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 clean_lama_free_text = excluded.clean_lama_free_text,
                 clean_lama_sfx = excluded.clean_lama_sfx
             """,
-            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, hanging_punctuation_val, hanging_punctuation_max_chars_val, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val)
+            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, hanging_punctuation_val, hanging_punctuation_max_chars_val, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, text_antialiasing_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val)
         )
 
         cur.execute("SELECT show_sfx FROM global_settings WHERE id = 1")
@@ -437,6 +458,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
             "hanging_punctuation_max_chars": hanging_punctuation_max_chars_val,
             "default_stroke": bool(default_stroke_val),
             "stroke_width": stroke_width_val,
+            "text_antialiasing": text_antialiasing_val,
             "font_bubble": font_b,
             "font_thought": font_t,
             "font_sfx": font_s,
