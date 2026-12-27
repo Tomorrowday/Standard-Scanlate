@@ -6,6 +6,11 @@ import { joinLinesRemovingSoftHyphens } from "./compound-words"
 import { layoutSegmentOptimal } from "./segment-breaker"
 import { FORCED_SINGLE_LINE_MARKER } from "./manual-reflow"
 import { resolveCanvasFontWeight } from "./font-weight"
+import {
+  clampLineHeightRatio,
+  DEFAULT_LINE_HEIGHT_RATIO,
+  resolveLineHeightPx,
+} from "../line-height"
 import { resolveEffectiveFontFamily } from "../../font-registry"
 import {
   DEFAULT_BUBBLE_PADDING_BASE,
@@ -24,6 +29,8 @@ export interface BubbleLayoutOptions {
   pageScale?: number
   /** Авто-режим (fontSize не зафиксирован пользователем). */
   autoSize?: boolean
+  /** Множитель межстрочного интервала (по умолчанию 1.15). */
+  lineHeightRatio?: number
 }
 
 export function layoutBubbleTextLines(
@@ -44,6 +51,9 @@ export function layoutBubbleTextLines(
   let curSize = Math.max(8, fontSize)
   const isEllipse = shape === "ellipse"
   const effectiveFontFamily = resolveEffectiveFontFamily(fontFamily)
+  const lineHeightRatio = clampLineHeightRatio(
+    options?.lineHeightRatio ?? DEFAULT_LINE_HEIGHT_RATIO
+  )
 
   const frame = resolveBubbleTextFrame(
     boxW,
@@ -90,7 +100,7 @@ export function layoutBubbleTextLines(
 
   const buildAutoLayoutAtSize = (size: number) => {
     ctx.font = `${isItalic ? "italic " : ""}${resolveCanvasFontWeight(isBold)}${size}px '${effectiveFontFamily}', sans-serif`
-    const lineHeight = Math.round(size * 1.15)
+    const lineHeight = resolveLineHeightPx(size, lineHeightRatio)
     const getAllowedW = (lineIdx: number, totalLines: number) =>
       allowedWidthFor(lineIdx, totalLines, lineHeight)
     const maxAllowedLines = Math.max(1, Math.floor(maxBlockHeight / lineHeight))
@@ -159,7 +169,7 @@ export function layoutBubbleTextLines(
   // чтобы короткая реплика не раздувалась на весь бабл.
   if (frame.isBubble && !isManualLayout && options?.autoSize) {
     const refSize = Math.max(8, Math.round(fontSize))
-    const maxByHeight = Math.max(8, Math.floor(maxBlockHeight / 1.15))
+    const maxByHeight = Math.max(8, Math.floor(maxBlockHeight / lineHeightRatio))
     const growthCap = Math.max(8, Math.round(refSize * MAX_AUTO_FONT_GROWTH))
     const upper = Math.max(8, Math.min(maxByHeight, growthCap))
 
@@ -208,11 +218,11 @@ export function layoutBubbleTextLines(
   }
 
   let lastLines: string[] = []
-  let lastLineHeight = Math.round(curSize * 1.15)
+  let lastLineHeight = resolveLineHeightPx(curSize, lineHeightRatio)
 
   while (curSize >= 8) {
     ctx.font = `${isItalic ? "italic " : ""}${resolveCanvasFontWeight(isBold)}${curSize}px '${effectiveFontFamily}', sans-serif`
-    const lineHeight = Math.round(curSize * 1.15)
+    const lineHeight = resolveLineHeightPx(curSize, lineHeightRatio)
     const getAllowedW = (lineIdx: number, totalLines: number) =>
       allowedWidthFor(lineIdx, totalLines, lineHeight)
 

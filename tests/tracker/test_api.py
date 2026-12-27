@@ -252,6 +252,16 @@ def test_new_platforms_detection_and_urls(client):
         ("https://www.sunday-webry.com/episode/10000000000000000001", "webry", "https://www.sunday-webry.com/episode/10000000000000000001"),
         ("https://kuragebunch.com/episode/10000000000000000002", "kuragebunch", "https://kuragebunch.com/episode/10000000000000000002"),
         ("https://championcross.jp/series/abc123def456/", "championcross", "https://championcross.jp/series/abc123def456"),
+        (
+            "https://6b-manga.com/read/01M8ZW1DNRRCMEAVY43NJYX1ZK",
+            "6b",
+            "https://6b-manga.com/read/01M8ZW1DNRRCMEAVY43NJYX1ZK",
+        ),
+        (
+            "https://6b-manga.com/w/01M8ZW1DMXKEZD3E2EN4G5TX8E/",
+            "6b",
+            "https://6b-manga.com/w/01M8ZW1DMXKEZD3E2EN4G5TX8E",
+        ),
     ]
     for index, (url, platform, normalized) in enumerate(cases):
         created = create_series_via_api(

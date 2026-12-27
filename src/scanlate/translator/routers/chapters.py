@@ -46,6 +46,12 @@ def apply_chapter_font_size(chapter_id: int, font_size: int = Query(...)):
     return _h.apply_chapter_font_size(chapter_id, font_size)
 
 
+@router.post("/{chapter_id}/apply-hyphenation")
+def apply_chapter_hyphenation(chapter_id: int, min_hyphens: bool = Query(...)):
+    """Принудительно применяет режим переносов ко всем баблам всех страниц главы."""
+    return _h.apply_chapter_hyphenation(chapter_id, min_hyphens)
+
+
 @router.get("/{chapter_id}/export-dialogue")
 def export_chapter_dialogue(chapter_id: int) -> Response:
     """Скачивание чистого JSON файла диалогов в браузере."""

@@ -6,6 +6,7 @@
 
 import type { PageItem, TextBlock } from "../types"
 import { API_BASE_URL, handleApiResponse } from "./client"
+import { normalizeTextColor } from "../typeset/text-color"
 
 /** Payload одного бабла для POST /api/pages/{id}/blocks. */
 export interface PageBlockPayload {
@@ -29,6 +30,7 @@ export interface PageBlockPayload {
   is_uppercase?: boolean
   has_stroke?: boolean
   text_color?: string
+  stroke_color?: string
   shape?: string
   padding_mode?: string
   padding_x?: number | null
@@ -70,7 +72,8 @@ export function toPageBlocksPayload(blocks: TextBlock[]): PageBlockPayload[] {
     is_italic: Boolean(b.isItalic),
     is_uppercase: Boolean(b.isUppercase),
     has_stroke: Boolean(b.hasStroke),
-    text_color: b.textColor || "black",
+    text_color: normalizeTextColor(b.textColor) || "black",
+    stroke_color: normalizeTextColor(b.strokeColor) || "",
     shape: b.shape || "rect",
     padding_mode: b.paddingMode || "auto",
     padding_x:

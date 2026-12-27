@@ -12,7 +12,10 @@ import {
 } from "./layout"
 import { resolveEffectiveFontFamily } from "../font-registry"
 import { resolveHangingCenterShift } from "./layout/hanging-punctuation"
-import { resolveCanvasFontWeight } from "./layout/font-weight"
+import {
+  resolveBoldStrokeWidthPx,
+  resolveCanvasFontWeight,
+} from "./layout/font-weight"
 import { DEFAULT_STROKE_WIDTH, resolveCanvasStrokeLineWidth } from "./stroke"
 import { resolveEffectiveBubblePadding } from "./bubble-padding-settings"
 import { getHangingPunctuationSettings } from "./hanging-punctuation-settings"
@@ -23,6 +26,12 @@ import {
   resolveTextAntialiasingBlurPx,
 } from "./text-antialiasing"
 import { getTextAntialiasingSettings } from "./text-antialiasing-settings"
+import {
+  resolveTextFillColor,
+  resolveTextStrokeColor,
+} from "./text-color"
+import { clampLineHeightRatio, DEFAULT_LINE_HEIGHT_RATIO } from "./line-height"
+import { getLineHeightSettings } from "./line-height-settings"
 
 export interface CropRect {
   x: number
@@ -125,7 +134,8 @@ export async function bakePageBlob(
   defaultFontSize: number = 14,
   autoFontScaleWithBase: boolean = true,
   strokeWidth: number = DEFAULT_STROKE_WIDTH,
-  textAntialiasing?: unknown
+  textAntialiasing?: unknown,
+  lineHeight?: unknown
 ): Promise<Blob | null> {
   if (typeof document !== "undefined" && document.fonts) {
     await document.fonts.ready
@@ -142,6 +152,11 @@ export async function bakePageBlob(
     textAntialiasing !== undefined
       ? textAntialiasing
       : getTextAntialiasingSettings().mode
+  )
+  const lineHeightRatio = clampLineHeightRatio(
+    lineHeight !== undefined && lineHeight !== null
+      ? lineHeight
+      : getLineHeightSettings().ratio ?? DEFAULT_LINE_HEIGHT_RATIO
   )
 
   // Текст сначала рисуем на отдельном прозрачном слое: так можно применить
@@ -165,7 +180,8 @@ export async function bakePageBlob(
     const bh = box.height * canvas.height
     const rot = box.rotation || 0
     const minHyphens = box.minHyphens !== undefined ? box.minHyphens : true
-    const isWhiteText = box.textColor === "white"
+    const fillColor = resolveTextFillColor(box.textColor)
+    const strokeColor = resolveTextStrokeColor(box.textColor, box.strokeColor)
 
     const currentFontSize = resolveBubbleMasterFontSize(
       box,
@@ -195,6 +211,7 @@ export async function bakePageBlob(
         classId: box.class_id ?? 0,
         pageScale: canvas.height / BASE_PAGE_HEIGHT,
         autoSize: box.fontSize === undefined,
+        lineHeightRatio,
       }
     )
 
@@ -216,11 +233,14 @@ export async function bakePageBlob(
     textCtx.textAlign = "center"
     textCtx.textBaseline = "middle"
     const hangingEnabled = hangingSettings.enabled && box.hangingPunctuation !== false
-    const fillColor = isWhiteText ? "#FFFFFF" : "#000000"
     const strongStrokeWidth =
       antialiasingMode === "strong"
         ? resolveStrongStrokeWidthPx(actualFontSize)
         : 0
+    const boldStrokeWidth = box.isBold
+      ? resolveBoldStrokeWidthPx(actualFontSize)
+      : 0
+    const thickenStrokeWidth = boldStrokeWidth + strongStrokeWidth
 
     lines.forEach((line, idx) => {
       const ly = startY + idx * lineHeight
@@ -233,7 +253,7 @@ export async function bakePageBlob(
           : 0)
 
       if (box.hasStroke) {
-        textCtx.strokeStyle = isWhiteText ? "#000000" : "#FFFFFF"
+        textCtx.strokeStyle = strokeColor
         // Толщина задаётся в настройках относительно базовой страницы 1200px
         // и не зависит от кегля — превью и запекание используют одну формулу.
         textCtx.lineWidth = resolveCanvasStrokeLineWidth(strokeWidth, canvas.height)
@@ -241,9 +261,9 @@ export async function bakePageBlob(
         textCtx.strokeText(line, drawX, ly)
       }
 
-      if (strongStrokeWidth > 0) {
+      if (thickenStrokeWidth > 0) {
         textCtx.strokeStyle = fillColor
-        textCtx.lineWidth = strongStrokeWidth
+        textCtx.lineWidth = thickenStrokeWidth
         textCtx.lineJoin = "round"
         textCtx.strokeText(line, drawX, ly)
       }
@@ -255,7 +275,11 @@ export async function bakePageBlob(
     textCtx.restore()
   }
 
-  if (antialiasingMode === "none" || antialiasingMode === "sharp") {
+  if (
+    antialiasingMode === "none" ||
+    antialiasingMode === "crisp" ||
+    antialiasingMode === "sharp"
+  ) {
     const imageData = textCtx.getImageData(0, 0, textCanvas.width, textCanvas.height)
     applyTextAntialiasingToImageData(imageData.data, antialiasingMode)
     textCtx.putImageData(imageData, 0, 0)

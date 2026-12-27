@@ -45,12 +45,6 @@ export function isBubbleClass(classId?: number | null): boolean {
   return classId === undefined || classId === null || classId === 0 || classId === 1
 }
 
-/**
- * Небольшой запас вокруг измеренного bbox штрихов оригинала (в процентных
- * пунктах с каждой стороны): внутренняя зона чуть просторнее исходного текста,
- * чтобы новые буквы не упирались в её границу.
- */
-export const ORIGINAL_INK_PADDING_SAFETY = 1.5
 /** Слишком маленький bbox считаем шумом замера и откатываемся к глобальному. */
 export const MIN_ORIGINAL_INK_FRACTION = 0.04
 
@@ -62,18 +56,16 @@ export const MIN_ORIGINAL_INK_FRACTION = 0.04
 export const MIN_AUTO_BUBBLE_PADDING_BASE = 8
 
 /**
- * Целевая минимальная пропорция внутренней рамки (ширина / высота в долях
- * рамки бабла). Слишком узкую вертикальную зону (типичный вертикальный
- * японский текст) расширяем до квадратной с сохранением площади — иначе
- * русский перевод зажимается в узкую колонку.
- */
-export const TARGET_INNER_FRAME_ASPECT = 1.0
-
-/**
- * Отступы по bbox оригинального текста внутри бабла (original_ink_box — доли
- * рамки 0..1). Модель симметричная: сначала получаем внутреннюю зону по
- * площади оригинала, затем нормализуем слишком узкую пропорцию с сохранением
- * площади и оставляем гарантированный зазор от внешней рамки.
+ * Начальная внутренняя рамка для перевода.
+ *
+ * Раньше зона строилась по площади bbox оригинального текста. Для вертикального
+ * японского текста (особенно коротких реплик в узких баблах) bbox занимал всего
+ * 5–30% ширины, и после нормализации в квадрат внутренняя рамка становилась
+ * настолько узкой, что русский текст в Auto-режиме ужимался до минимального
+ * кегля или не помещался без ручной правки. Поэтому для измеренных баблов сразу
+ * берём безопасную внутреннюю область почти на весь бабл (зазор 8% с каждой
+ * стороны). Оригинальный bbox по-прежнему нужен только для проверки, что замер
+ * корректен; пользователь может уменьшить рамку вручную ползунками/перетаскиванием.
  */
 export function deriveBubblePaddingFromInkBox(
   inkBox?: OriginalInkBox | null
@@ -85,25 +77,9 @@ export function deriveBubblePaddingFromInkBox(
   if (w < MIN_ORIGINAL_INK_FRACTION || h < MIN_ORIGINAL_INK_FRACTION) return null
   if (w > 1 || h > 1) return null
 
-  const safety = ORIGINAL_INK_PADDING_SAFETY / 100
-  let innerW = Math.min(1, w + safety * 2)
-  let innerH = Math.min(1, h + safety * 2)
-
-  // Узкую вертикальную зону делаем более квадратной, сохраняя площадь.
-  if (innerW / innerH < TARGET_INNER_FRAME_ASPECT) {
-    const area = innerW * innerH
-    innerW = Math.sqrt(area * TARGET_INNER_FRAME_ASPECT)
-    innerH = Math.sqrt(area / TARGET_INNER_FRAME_ASPECT)
-  }
-
-  // Гарантированный зазор от внешней рамки бабла.
-  const maxInner = Math.max(0.05, 1 - (2 * MIN_AUTO_BUBBLE_PADDING_BASE) / 100)
-  innerW = Math.min(maxInner, innerW)
-  innerH = Math.min(maxInner, innerH)
-
   return {
-    x: clampBubblePaddingBase((1 - innerW) * 50),
-    y: clampBubblePaddingBase((1 - innerH) * 50),
+    x: MIN_AUTO_BUBBLE_PADDING_BASE,
+    y: MIN_AUTO_BUBBLE_PADDING_BASE,
   }
 }
 

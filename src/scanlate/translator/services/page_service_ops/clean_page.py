@@ -4,7 +4,13 @@
 import os
 from typing import Dict, Optional, Tuple
 from scanlate.translator.database import get_db, db_session
-from scanlate.translator.services.cleaner import clean_speech_bubble, load_image_cv2, save_image_cv2, release_vram
+from scanlate.translator.services.cleaner import (
+    clean_speech_bubble,
+    load_image_cv2_with_layout,
+    probe_image_channel_layout,
+    save_image_cv2,
+    release_vram,
+)
 from scanlate.translator.services.page_service_ops.active_settings import (
     get_active_global_settings,
     get_clean_use_lama_by_class,
@@ -66,7 +72,11 @@ def clean_page_bubbles_service(
     source_path = clean_path_raw if clean_path_raw else orig_path
 
     try:
-        image = load_image_cv2(source_path)
+        image, channel_layout = load_image_cv2_with_layout(source_path)
+        # Ориентируемся на исходный скан: если он градация серого, clean-файл
+        # тоже должен остаться одноканальным даже при повторном клине.
+        if orig_path != source_path:
+            channel_layout.grayscale = probe_image_channel_layout(orig_path).grayscale
     except Exception as e:
         raise RuntimeError(f"Не удалось открыть изображение: {e}")
 
@@ -94,7 +104,7 @@ def clean_page_bubbles_service(
     clean_path = str(page_clean_path(orig_path))
     os.makedirs(os.path.dirname(clean_path), exist_ok=True)
 
-    save_ok = save_image_cv2(clean_path, image)
+    save_ok = save_image_cv2(clean_path, image, channel_layout)
     if not save_ok:
         raise RuntimeError(f"Не удалось сохранить заклиненный файл по пути: {clean_path}")
 

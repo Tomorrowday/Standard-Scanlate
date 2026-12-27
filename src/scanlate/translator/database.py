@@ -102,6 +102,8 @@ def init_db():
                 cursor.execute(
                     "ALTER TABLE text_blocks ADD COLUMN hanging_punctuation INTEGER DEFAULT 1"
                 )
+            if "stroke_color" not in tb_cols:
+                cursor.execute("ALTER TABLE text_blocks ADD COLUMN stroke_color TEXT")
 
         # Переключатель «масштабировать авто-кегль от базового кегля тайтла».
         if _table_exists(cursor, "translator_titles"):
@@ -126,6 +128,7 @@ def init_db():
             "hanging_punctuation_max_chars INTEGER DEFAULT 1",
             "default_stroke INTEGER DEFAULT 0",
             "stroke_width REAL DEFAULT 2.0",
+            "line_height REAL DEFAULT 1.15",
             "text_antialiasing TEXT DEFAULT 'crisp'",
             "auto_reshape_free_text INTEGER DEFAULT 0",
             "free_text_aspect_ratio REAL DEFAULT 1.5",
@@ -165,6 +168,9 @@ def init_db():
 
         cursor.execute(
             "UPDATE global_settings SET clean_model = 'anime-manga-big-lama.pt' WHERE clean_model = 'simple_lama'"
+        )
+        cursor.execute(
+            "UPDATE global_settings SET line_height = 1.15 WHERE id = 1 AND line_height IS NULL"
         )
         # Старые два режима отступа заменены тремя: safe → auto, fit → tight.
         cursor.execute(

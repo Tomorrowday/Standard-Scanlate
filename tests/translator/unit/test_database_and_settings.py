@@ -86,6 +86,7 @@ def test_safe_migration_adds_missing_columns(tmp_path, monkeypatch):
         "clean_lama_free_text",
         "clean_lama_sfx",
         "stroke_width",
+        "line_height",
         "text_antialiasing",
         "hanging_punctuation",
         "hanging_punctuation_max_chars",
@@ -259,6 +260,30 @@ def test_hanging_punctuation_defaults_clamp_and_partial_update():
     final = get_active_global_settings()
     assert bool(final["hanging_punctuation"]) is False
     assert int(final["hanging_punctuation_max_chars"]) == 1
+
+
+def test_line_height_default_clamp_and_partial_update():
+    from scanlate.translator.routers.projects_handlers.global_settings import (
+        get_global_settings_endpoint,
+        update_global_settings_endpoint,
+    )
+
+    invalidate_global_settings_cache()
+    defaults = get_global_settings_endpoint()["settings"]
+    assert defaults["line_height"] == pytest.approx(1.15)
+
+    res = update_global_settings_endpoint(UpdateTitleSettingsRequest(line_height=1.5))
+    assert res["settings"]["line_height"] == pytest.approx(1.5)
+
+    res = update_global_settings_endpoint(UpdateTitleSettingsRequest(line_height=99))
+    assert res["settings"]["line_height"] == pytest.approx(2.0)
+
+    res = update_global_settings_endpoint(UpdateTitleSettingsRequest(line_height=1.333))
+    assert res["settings"]["line_height"] == pytest.approx(1.33)
+
+    # Частичное обновление другого поля сохраняет интервал.
+    update_global_settings_endpoint(UpdateTitleSettingsRequest(font_bubble="Betina Script"))
+    assert get_active_global_settings()["line_height"] == pytest.approx(1.33)
 
 
 def test_text_antialiasing_default_normalize_and_partial_update():

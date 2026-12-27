@@ -58,7 +58,8 @@ export async function executeExportPage(ctx: PagePipelineContext): Promise<void>
       globalSettings.default_font_size || 14,
       Boolean(globalSettings.auto_font_scale_with_base ?? true),
       globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH,
-      globalSettings.text_antialiasing
+      globalSettings.text_antialiasing,
+      globalSettings.line_height
     )
 
     if (!blob) throw new Error("Не удалось создать Blob изображения в Canvas")
@@ -185,7 +186,8 @@ export async function executeFullAuto(
       globalSettings.default_font_size || 14,
       Boolean(globalSettings.auto_font_scale_with_base ?? true),
       globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH,
-      globalSettings.text_antialiasing
+      globalSettings.text_antialiasing,
+      globalSettings.line_height
     )
 
     if (blob) {

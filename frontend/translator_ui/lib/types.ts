@@ -8,7 +8,7 @@ export type BlockShape = "rect" | "ellipse"
 
 export type PaddingMode = "tight" | "auto" | "loose"
 
-export type TextColor = "black" | "white"
+export type TextColor = "black" | "white" | `#${string}`
 
 export type ExportFormat = "png" | "webp" | "avif"
 
@@ -45,6 +45,8 @@ export interface TextBlock {
   isUppercase?: boolean
   hasStroke?: boolean
   textColor?: TextColor
+  /** Цвет обводки; undefined — автоматический контраст к textColor. */
+  strokeColor?: TextColor
   fontFamily?: string
   shape?: BlockShape
   paddingMode?: PaddingMode
@@ -102,6 +104,8 @@ export interface TitleSettings {
   default_stroke?: boolean
   /** Толщина обводки в px базовой страницы 1200px. */
   stroke_width?: number
+  /** Межстрочный интервал (множитель кегля), по умолчанию 1.15. */
+  line_height?: number
   /** Режим сглаживания краёв текста (антиалиасинг). */
   text_antialiasing?: TextAntialiasingMode
   font_bubble?: string

@@ -130,6 +130,8 @@ class TextBlock(Base):
     is_uppercase = Column(Integer, default=0)
     has_stroke = Column(Integer, default=0)
     text_color = Column(Text, default="black")
+    # Пользовательский цвет обводки (NULL — авто-контраст к text_color).
+    stroke_color = Column(Text, nullable=True)
     shape = Column(Text, default="rect")
     padding_mode = Column(Text, default="auto")
     # Персональные отступы бабла, % от ширины/высоты (NULL — глобальные).
@@ -207,6 +209,8 @@ class GlobalSettings(Base):
     default_stroke = Column(Integer, default=0)
     # Толщина обводки текста в px базовой страницы 1200px.
     stroke_width = Column(Float, default=2.0)
+    # Межстрочный интервал (множитель кегля), по умолчанию 1.15.
+    line_height = Column(Float, default=1.15)
     # Режим сглаживания краёв текста: none | sharp | crisp | strong | smooth.
     text_antialiasing = Column(Text, default="crisp")
     font_bubble = Column(Text, default="v_CCFaceFront")

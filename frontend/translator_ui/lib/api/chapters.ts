@@ -20,13 +20,6 @@ export async function deleteChapter(chapterId: number): Promise<{ success: boole
   return handleApiResponse(res, "Ошибка удаления главы")
 }
 
-export async function resetChapterBubbleFonts(chapterId: number): Promise<{ success: boolean; updated_count: number }> {
-  const res = await fetch(`${API_BASE_URL}/api/chapters/${chapterId}/reset-fonts`, {
-    method: "POST",
-  })
-  return handleApiResponse(res, "Ошибка сброса шрифтов главы")
-}
-
 export async function applyChapterFontSize(
   chapterId: number,
   fontSize: number
@@ -35,6 +28,17 @@ export async function applyChapterFontSize(
     method: "POST",
   })
   return handleApiResponse(res, "Ошибка применения шрифта ко всей главе")
+}
+
+export async function applyChapterHyphenation(
+  chapterId: number,
+  minHyphens: boolean
+): Promise<{ success: boolean; updated_count: number }> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/chapters/${chapterId}/apply-hyphenation?min_hyphens=${minHyphens}`,
+    { method: "POST" }
+  )
+  return handleApiResponse(res, "Ошибка применения переносов ко всей главе")
 }
 
 export async function exportChapterScriptToFolder(chapterId: number): Promise<{

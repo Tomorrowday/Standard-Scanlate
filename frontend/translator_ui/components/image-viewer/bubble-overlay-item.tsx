@@ -27,6 +27,11 @@ import {
   resolveBubblePaddingValues,
 } from "@/lib/typeset/layout/bubble-padding"
 import { DEFAULT_STROKE_WIDTH } from "@/lib/typeset/stroke"
+import {
+  isLightTextColor,
+  resolveTextFillColor,
+  resolveTextStrokeColor,
+} from "@/lib/typeset/text-color"
 
 export interface BubbleOverlayItemProps {
   box: TextBlock
@@ -91,7 +96,9 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
   const isDraft = box.id === "__draft__"
   const hasTranslation = Boolean(box.rusText && box.rusText.trim())
   const isEllipse = box.shape === "ellipse"
-  const isWhiteText = box.textColor === "white"
+  const isWhiteText = isLightTextColor(box.textColor)
+  const textFillColor = resolveTextFillColor(box.textColor)
+  const textStrokeColor = resolveTextStrokeColor(box.textColor, box.strokeColor)
 
   const [isInlineEditing, setIsInlineEditing] = useState(false)
 
@@ -251,6 +258,8 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
           screenLines={screenLines}
           isEllipse={isEllipse}
           isWhiteText={isWhiteText}
+          textFillColor={textFillColor}
+          textStrokeColor={textStrokeColor}
           isSelected={isSelected}
           showJapOverlay={showJapOverlay}
           currentFont={currentFont}

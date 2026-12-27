@@ -23,6 +23,7 @@ import type {
   BatchChapterActionsController,
   BatchAction,
   BatchProgress,
+  ChapterCleanMode,
 } from "@/components/batch-chapter-actions"
 
 const ACTION_LABELS: Record<BatchAction, string> = {
@@ -41,6 +42,7 @@ export function useBatchChapterActions({
   titleAutoFontScaleWithBase = true,
   titleStrokeWidth,
   titleTextAntialiasing,
+  titleLineHeight,
   onSaveCurrentPage,
   onPageStatusUpdate,
   onRefreshCurrent,
@@ -77,20 +79,25 @@ export function useBatchChapterActions({
     }
   }
 
-  const runBatch = async (action: BatchAction, worker: (page: PageItem, index: number) => Promise<void>) => {
+  const runBatch = async (
+    action: BatchAction,
+    worker: (page: PageItem, index: number) => Promise<void>,
+    labelOverride?: string
+  ) => {
     if (pages.length === 0 || isRunning) return
 
+    const baseLabel = labelOverride || ACTION_LABELS[action]
     await ensureCurrentPageSaved()
 
     setJustFinished(null)
-    setProgress({ action, done: 0, total: pages.length, label: ACTION_LABELS[action] })
+    setProgress({ action, done: 0, total: pages.length, label: baseLabel })
 
     const failedPages: string[] = []
 
     try {
       for (let i = 0; i < pages.length; i++) {
         const page = pages[i]
-        setProgress({ action, done: i, total: pages.length, label: `${ACTION_LABELS[action]} · p.${page.page_number}` })
+        setProgress({ action, done: i, total: pages.length, label: `${baseLabel} · p.${page.page_number}` })
         try {
           await worker(page, i)
         } catch (e) {
@@ -130,16 +137,27 @@ export function useBatchChapterActions({
       onPageStatusUpdateRef.current?.(page.id, res.page_status || "detected")
     })
 
-  const cleanChapter = () =>
-    runBatch("clean", async (page) => {
-      const res = await runCleanPage(page.id)
-      if (!res || res.success === false) {
-        throw new Error(res?.error || "Ошибка клина")
-      }
-      // Пустая страница без блоков: бэкенд вернул skipped и не менял clean_path.
-      if (res.skipped) return
-      onPageStatusUpdateRef.current?.(page.id, res.page_status || "cleaned", res.clean_path)
-    })
+  const cleanChapter = (mode: ChapterCleanMode = "auto") => {
+    const modeLabel =
+      mode === "lama"
+        ? "Smart Cleaning & Retouching (LaMa)"
+        : mode === "white"
+          ? "Smart Cleaning & Retouching (White)"
+          : ACTION_LABELS.clean
+    return runBatch(
+      "clean",
+      async (page) => {
+        const res = await runCleanPage(page.id, mode)
+        if (!res || res.success === false) {
+          throw new Error(res?.error || "Ошибка клина")
+        }
+        // Пустая страница без блоков: бэкенд вернул skipped и не менял clean_path.
+        if (res.skipped) return
+        onPageStatusUpdateRef.current?.(page.id, res.page_status || "cleaned", res.clean_path)
+      },
+      modeLabel
+    )
+  }
 
   const handleOpenRawFolder = async () => {
     if (!chapterId) return
@@ -158,6 +176,7 @@ export function useBatchChapterActions({
     titleAutoFontScaleWithBase,
     titleStrokeWidth,
     titleTextAntialiasing,
+    titleLineHeight,
     ensureCurrentPageSaved,
     setProgress,
     setJustFinished,

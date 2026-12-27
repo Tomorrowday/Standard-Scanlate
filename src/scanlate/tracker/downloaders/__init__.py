@@ -22,6 +22,9 @@ def get_downloader(platform: str) -> BaseDownloader:
     if platform == "championcross":
         from .championcross import ChampionCrossDownloader
         return ChampionCrossDownloader()
+    if platform == "6b":
+        from .sixb import SixBDownloader
+        return SixBDownloader()
     raise DownloadError("Скачивание с этой площадки пока не поддерживается")
 
 

@@ -4,6 +4,9 @@ from scanlate.translator.routers.chapters_handlers.chapter_fonts import (
     reset_chapter_fonts,
     apply_chapter_font_size,
 )
+from scanlate.translator.routers.chapters_handlers.chapter_hyphenation import (
+    apply_chapter_hyphenation,
+)
 from scanlate.translator.routers.chapters_handlers.dialogue_scripts import (
     export_chapter_dialogue,
     export_chapter_dialogue_to_folder_endpoint,
@@ -28,6 +31,7 @@ __all__ = [
     "delete_chapter_library_stage",
     "reset_chapter_fonts",
     "apply_chapter_font_size",
+    "apply_chapter_hyphenation",
     "export_chapter_dialogue",
     "export_chapter_dialogue_to_folder_endpoint",
     "import_chapter_dialogue",

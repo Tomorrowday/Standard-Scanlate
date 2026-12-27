@@ -7,7 +7,7 @@ import {
   deriveBubblePaddingFromInkBox,
   isBubbleClass,
   MAX_BUBBLE_PADDING_BASE,
-  ORIGINAL_INK_PADDING_SAFETY,
+  MIN_AUTO_BUBBLE_PADDING_BASE,
   resolveBubblePaddingValues,
   resolveBubbleTextFrame,
   resolvePaddingFromDrag,
@@ -25,26 +25,30 @@ describe("clampBubblePaddingBase", () => {
 })
 
 describe("deriveBubblePaddingFromInkBox", () => {
-  it("нормализует слишком узкую рамку до квадратной с сохранением площади", () => {
+  it("даёт узкому вертикальному оригиналу просторную внутреннюю рамку под перевод", () => {
     const derived = deriveBubblePaddingFromInkBox({
       x: 0.41,
       y: 0.12,
       width: 0.27,
       height: 0.74,
     })
-    expect(derived).not.toBeNull()
+    expect(derived).toEqual({
+      x: MIN_AUTO_BUBBLE_PADDING_BASE,
+      y: MIN_AUTO_BUBBLE_PADDING_BASE,
+    })
 
-    // Внутренняя зона в долях бабла после отступа.
     const innerW = 1 - (2 * derived!.x) / 100
     const innerH = 1 - (2 * derived!.y) / 100
-    expect(innerW).toBeCloseTo(innerH, 0.02)
+    expect(innerW).toBeCloseTo(0.84)
+    expect(innerH).toBeCloseTo(0.84)
+  })
 
-    // Площадь до/после нормализации сохраняется (с точностью округления до 0.5%).
-    const safety = ORIGINAL_INK_PADDING_SAFETY / 100
-    const rawArea = (0.27 + safety * 2) * (0.74 + safety * 2)
-    expect(innerW * innerH).toBeCloseTo(rawArea, 0.02)
-    expect(derived!.x).toBeGreaterThan(20)
-    expect(derived!.x).toBeLessThan(30)
+  it("не сжимает широкий горизонтальный оригинал по высоте", () => {
+    const derived = deriveBubblePaddingFromInkBox({ x: 0.1, y: 0.2, width: 0.8, height: 0.3 })
+    expect(derived).toEqual({
+      x: MIN_AUTO_BUBBLE_PADDING_BASE,
+      y: MIN_AUTO_BUBBLE_PADDING_BASE,
+    })
   })
 
   it("держит минимальный зазор от внешней рамки бабла", () => {
@@ -52,24 +56,13 @@ describe("deriveBubblePaddingFromInkBox", () => {
     expect(derived!.x).toBeGreaterThanOrEqual(8)
     expect(derived!.y).toBeGreaterThanOrEqual(8)
 
-    const wide = deriveBubblePaddingFromInkBox({ x: 0, y: 0, width: 0.95, height: 0.4 })
-    expect(wide!.x).toBeGreaterThanOrEqual(8)
-    expect(wide!.y).toBeGreaterThanOrEqual(8)
+    const tiny = deriveBubblePaddingFromInkBox({ x: 0, y: 0, width: 0.05, height: 0.05 })
+    expect(tiny).toEqual({ x: 8, y: 8 })
   })
 
-  it("не сжимает уже широкую рамку по высоте", () => {
-    const derived = deriveBubblePaddingFromInkBox({ x: 0.1, y: 0.2, width: 0.8, height: 0.3 })
-    const innerW = 1 - (2 * derived!.x) / 100
-    const innerH = 1 - (2 * derived!.y) / 100
-    expect(innerW / innerH).toBeGreaterThan(1)
-  })
-
-  it("упрётся в расширенный максимум и игнорирует битый/слишком мелкий bbox", () => {
+  it("игнорирует битый/слишком мелкий bbox и отсутствие замера", () => {
     expect(deriveBubblePaddingFromInkBox({ x: 0, y: 0, width: 0.01, height: 0.01 })).toBeNull()
-    expect(deriveBubblePaddingFromInkBox({ x: 0, y: 0, width: 0.05, height: 0.05 })).toEqual({
-      x: 45,
-      y: 45,
-    })
+    expect(deriveBubblePaddingFromInkBox({ x: 0, y: 0, width: 1.2, height: 0.5 })).toBeNull()
     expect(deriveBubblePaddingFromInkBox(undefined)).toBeNull()
   })
 })

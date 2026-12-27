@@ -2,9 +2,36 @@
 # Сохранение баблов страницы с валидацией координат и пересчётом статуса страницы
 
 import os
+import re
 from typing import List
 from scanlate.translator.database import db_session
 from scanlate.translator.schemas import TextBlockItem
+
+
+def normalize_text_color(value) -> str:
+    """Нормализует цвет текста: black/white или #rrggbb; невалидное -> black."""
+    return _normalize_color_or_none(value) or "black"
+
+
+def _normalize_color_or_none(value) -> str | None:
+    raw = str(value or "").strip().lower()
+    if not raw:
+        return None
+    if raw == "black":
+        return "black"
+    if raw == "white":
+        return "white"
+    if not raw.startswith("#"):
+        raw = "#" + raw
+    if re.fullmatch(r"#[0-9a-f]{3}", raw):
+        raw = "#" + "".join(ch * 2 for ch in raw[1:])
+    if not re.fullmatch(r"#[0-9a-f]{6}", raw):
+        return None
+    if raw == "#000000":
+        return "black"
+    if raw == "#ffffff":
+        return "white"
+    return raw
 
 
 def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
@@ -18,11 +45,15 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
         # Если старый клиент/фронт не прислал original_font_size, не теряем
         # уже измеренное значение при перезаписи блоков страницы.
         cursor.execute(
-            "SELECT id, original_font_size, original_ink_box FROM text_blocks WHERE page_id = ?",
+            "SELECT id, original_font_size, original_ink_box, stroke_color FROM text_blocks WHERE page_id = ?",
             (page_id,),
         )
         existing_orig = {
-            str(row["id"]): (row["original_font_size"], row["original_ink_box"])
+            str(row["id"]): (
+                row["original_font_size"],
+                row["original_ink_box"],
+                row["stroke_color"],
+            )
             for row in cursor.fetchall()
         }
         cursor.execute("DELETE FROM text_blocks WHERE page_id = ?", (page_id,))
@@ -41,7 +72,7 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
             hanging_punctuation_val = (
                 1 if b.hanging_punctuation is None or b.hanging_punctuation else 0
             )
-            text_color_val = "white" if b.text_color == "white" else "black"
+            text_color_val = normalize_text_color(b.text_color)
             class_id_val = int(b.class_id or 0)
 
             clamped_x = max(0.0, min(0.995, float(b.x)))
@@ -51,7 +82,9 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
 
             raw_rot = float(b.rotation or 0.0)
             normalized_rot = ((raw_rot + 180.0) % 360.0) - 180.0
-            existing_orig_size, existing_ink_box = existing_orig.get(str(b.id), (None, None))
+            existing_orig_size, existing_ink_box, existing_stroke_color = existing_orig.get(
+                str(b.id), (None, None, None)
+            )
             orig_font_size = (
                 b.original_font_size
                 if b.original_font_size is not None
@@ -62,22 +95,28 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
                 if b.original_ink_box is not None
                 else existing_ink_box
             )
+            if b.stroke_color is None:
+                # Старый клиент не прислал поле — сохраняем уже выбранный цвет.
+                stroke_color_val = existing_stroke_color
+            else:
+                # Пустая строка — явный сброс на авто-контраст.
+                stroke_color_val = _normalize_color_or_none(b.stroke_color)
 
             cursor.execute(
                 """
                 INSERT OR REPLACE INTO text_blocks (
                     id, page_id, class_id, x, y, width, height, rotation, jap_text, rus_text, speaker, order_index,
                     font_size, original_font_size, original_ink_box, font_family, is_bold, is_italic, is_uppercase, has_stroke,
-                    text_color, shape, padding_mode, padding_x, padding_y, min_hyphens, hanging_punctuation, status
+                    text_color, stroke_color, shape, padding_mode, padding_x, padding_y, min_hyphens, hanging_punctuation, status
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     b.id, page_id, class_id_val, clamped_x, clamped_y, clamped_w, clamped_h, round(normalized_rot, 2),
                     b.jap_text, b.rus_text, b.speaker,
                     current_order, b.font_size, orig_font_size, orig_ink_box, b.font_family, int(b.is_bold or False),
                     int(b.is_italic or False), int(b.is_uppercase or False),
-                    int(b.has_stroke or False), text_color_val, shape_val, pad_mode,
+                    int(b.has_stroke or False), text_color_val, stroke_color_val, shape_val, pad_mode,
                     b.padding_x, b.padding_y, min_hyphens_val, hanging_punctuation_val, b.status
                 )
             )

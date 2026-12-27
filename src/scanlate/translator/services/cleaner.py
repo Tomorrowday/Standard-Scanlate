@@ -18,13 +18,19 @@ from scanlate.translator.services.cleaner_ops import (
     inpaint_patch_with_lama,
     is_mostly_white_bubble,
     is_patch_monochrome,
+    ImageChannelLayout,
     load_image_cv2,
+    load_image_cv2_with_layout,
+    probe_image_channel_layout,
     save_image_cv2,
     spot_clean_region,
 )
 
 __all__ = [
+    "ImageChannelLayout",
     "load_image_cv2",
+    "load_image_cv2_with_layout",
+    "probe_image_channel_layout",
     "save_image_cv2",
     "is_patch_monochrome",
     "get_box_geometry",

@@ -22,6 +22,9 @@ def get_adapter(platform: str):
     if platform == "championcross":
         from .championcross import ChampionCrossAdapter
         return ChampionCrossAdapter()
+    if platform == "6b":
+        from .sixb import SixBAdapter
+        return SixBAdapter()
     raise SourceError("Для этой площадки мониторинг пока не поддерживается")
 
 

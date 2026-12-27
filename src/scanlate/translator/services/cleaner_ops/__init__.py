@@ -1,7 +1,10 @@
 # services/cleaner_ops/__init__.py
 # Ре-экспорт публичных функций клинера для services/cleaner.py
 from scanlate.translator.services.cleaner_ops.image_io import (
+    ImageChannelLayout,
     load_image_cv2,
+    load_image_cv2_with_layout,
+    probe_image_channel_layout,
     save_image_cv2,
     is_patch_monochrome,
     get_box_geometry,
@@ -26,7 +29,10 @@ from scanlate.translator.services.cleaner_ops.bubble_cleaner import (
 from scanlate.translator.services.cleaner_ops.brush_cleaner import inpaint_by_brush_mask
 
 __all__ = [
+    "ImageChannelLayout",
     "load_image_cv2",
+    "load_image_cv2_with_layout",
+    "probe_image_channel_layout",
     "save_image_cv2",
     "is_patch_monochrome",
     "get_box_geometry",

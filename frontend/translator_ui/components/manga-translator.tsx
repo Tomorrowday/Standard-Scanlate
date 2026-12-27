@@ -15,7 +15,7 @@
  */
 
 import { useState, useCallback, useMemo, useEffect } from "react"
-import type { PageItem } from "@/lib/types"
+import type { PageItem, TitleSettings } from "@/lib/types"
 import { ImageViewer } from "@/components/image-viewer"
 import { Sidebar } from "@/components/sidebar"
 import { BatchChapterActions, type BatchAction } from "@/components/batch-chapter-actions"
@@ -26,7 +26,14 @@ import { HotkeysModal } from "@/components/hotkeys-modal"
 import { SettingsModal } from "@/components/settings-modal"
 import { StatisticsModal } from "@/components/statistics-modal"
 import { UiFeedbackHost } from "@/components/ui-feedback-host"
-import { getPageImageUrl, getPageCleanImageUrl, preloadAllModels, unloadAllModels } from "@/lib/api"
+import {
+  applyChapterHyphenation,
+  getPageImageUrl,
+  getPageCleanImageUrl,
+  preloadAllModels,
+  unloadAllModels,
+} from "@/lib/api"
+import { notifyError, notifySuccess } from "@/lib/ui-feedback"
 import { useMangaFonts } from "@/lib/manga-fonts"
 import { useMangaHotkeys } from "@/hooks/use-manga-hotkeys"
 import { usePageBlocks } from "@/hooks/use-page-blocks"
@@ -40,11 +47,13 @@ import { useBatchChapterActions } from "@/hooks/use-batch-chapter-actions"
 import { useUiLayerOpen } from "@/lib/ui-layer-store"
 import { useUnsavedGuard } from "@/hooks/use-unsaved-guard"
 import { DEFAULT_STROKE_WIDTH } from "@/lib/typeset/stroke"
+import { DEFAULT_LINE_HEIGHT_RATIO } from "@/lib/typeset/line-height"
 import {
   DEFAULT_BUBBLE_PADDING_BASE,
 } from "@/lib/typeset/layout/bubble-padding"
 import { setBubblePaddingSettings } from "@/lib/typeset/bubble-padding-settings"
 import { setHangingPunctuationSettings } from "@/lib/typeset/hanging-punctuation-settings"
+import { setLineHeightSettings } from "@/lib/typeset/line-height-settings"
 import { setTextAntialiasingSettings } from "@/lib/typeset/text-antialiasing-settings"
 
 export interface MangaTranslatorProps {}
@@ -164,6 +173,12 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     setTextAntialiasingSettings(settings.globalSettings.text_antialiasing)
   }, [settings.globalSettings.text_antialiasing])
 
+  useEffect(() => {
+    setLineHeightSettings(
+      settings.globalSettings.line_height ?? DEFAULT_LINE_HEIGHT_RATIO
+    )
+  }, [settings.globalSettings.line_height])
+
   const blocks = usePageBlocks(
     currentPage,
     globalSettings,
@@ -222,25 +237,70 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
 
   const actions = usePageActions({
     currentPage,
-    chapterPages,
-    titleFontSize: settings.titleFontSize,
     globalSettings,
     selectedId: blocks.selectedId,
     textBlocksRef: blocks.textBlocksRef,
-    saveBlocks: blocks.saveBlocks,
     isCurrentPage: blocks.isCurrentPage,
     updateBlock: blocks.updateBlock,
-    setTextBlocks: blocks.setTextBlocks,
     setViewMode,
     setCleanCacheBuster,
     setShowTypeset,
     setShowJapOverlay,
     setBrushSize,
-    setIsApplyingChapterFont: settings.setIsApplyingChapterFont,
     recordCleanAction: blocks.recordCleanAction,
     discardLastSnapshot: blocks.discardLastSnapshot,
     handlePageStatusUpdate: pageState.handlePageStatusUpdate,
   })
+
+  // Смена глобального тоггла переносов принудительно применяется ко всем
+  // баблам текущей главы (в БД и в открытой странице), чтобы старые блоки
+  // не остались с сохранённым индивидуальным min_hyphens.
+  const handleSettingsUpdated = useCallback(
+    async (newSettings: Partial<TitleSettings>) => {
+      const prevHyphenation = settings.globalSettings.default_hyphenation
+      settings.setGlobalSettings((prev) => ({ ...prev, ...newSettings }))
+
+      const nextHyphenation = newSettings.default_hyphenation
+      if (
+        nextHyphenation === undefined ||
+        prevHyphenation === undefined ||
+        Boolean(prevHyphenation) === Boolean(nextHyphenation)
+      ) {
+        return
+      }
+
+      const targetChapterId = currentPage?.chapter_id ?? chapterPages[0]?.chapter_id
+      if (!targetChapterId) return
+
+      const targetPageId = currentPage?.id ?? null
+      const minHyphens = !Boolean(nextHyphenation)
+      try {
+        await blocks.saveBlocks(true)
+        await applyChapterHyphenation(targetChapterId, minHyphens)
+        if (targetPageId != null && blocks.isCurrentPage(targetPageId)) {
+          const next = blocks.textBlocksRef.current.map((b) => ({ ...b, minHyphens }))
+          blocks.textBlocksRef.current = next
+          blocks.setTextBlocks(next)
+        }
+        notifySuccess(
+          Boolean(nextHyphenation)
+            ? "Слогоразбивка и переносы включены для всех баблов главы"
+            : "Слогоразбивка и переносы отключены для всех баблов главы"
+        )
+      } catch (err) {
+        console.error("Не удалось применить режим переносов к главе:", err)
+        notifyError("Не удалось применить режим переносов к главе: " + String(err))
+      }
+    },
+    [
+      settings.globalSettings.default_hyphenation,
+      settings.setGlobalSettings,
+      currentPage?.chapter_id,
+      currentPage?.id,
+      chapterPages,
+      blocks,
+    ]
+  )
 
   const handleChapterDeleted = useCallback((deletedChapterId: number) => {
     // Глава может быть активной и без открытой страницы (chapterPages[0]).
@@ -290,6 +350,8 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     titleAutoFontScaleWithBase: settings.autoFontScaleWithBase,
     titleStrokeWidth: settings.globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH,
     titleTextAntialiasing: settings.globalSettings.text_antialiasing,
+    titleLineHeight:
+      settings.globalSettings.line_height ?? DEFAULT_LINE_HEIGHT_RATIO,
     onSaveCurrentPage: () => blocks.saveBlocks(true),
     onPageStatusUpdate: pageState.handlePageStatusUpdate,
     onCompleteBatch: () => setSidebarRefreshTrigger((prev) => prev + 1),
@@ -339,7 +401,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     onBrushResize: actions.handleBrushResize,
     onToggleToolMode: handleToggleToolMode,
     onChapterDetectAll: batchActions.detectAll,
-    onChapterCleanAll: batchActions.cleanChapter,
+    onChapterCleanAll: () => batchActions.cleanChapter("auto"),
     onChapterExportAll: batchActions.exportAll,
     onChapterExportJson: batchActions.handleExportScript,
     onChapterImportJson: batchActions.handleImportClick,
@@ -367,8 +429,6 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
         currentIndex={navigation.currentPageIdx}
         totalPages={chapterPages.length}
         currentChapterId={currentChapterId}
-        onApplyFontSizeToChapter={actions.handleApplyFontSizeToChapter}
-        isApplyingChapterFont={settings.isApplyingChapterFont}
         isSaving={blocks.isSaving}
         isExporting={pipelines.isExporting}
         isExportSuccess={pipelines.isExportSuccess}
@@ -495,9 +555,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
       {showSettingsModal && (
         <SettingsModal
           onClose={() => setShowSettingsModal(false)}
-          onSettingsUpdated={(newSettings) => {
-            settings.setGlobalSettings((prev) => ({ ...prev, ...newSettings }))
-          }}
+          onSettingsUpdated={handleSettingsUpdated}
         />
       )}
 

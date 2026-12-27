@@ -13,7 +13,11 @@ from scanlate.translator.services.cleaner_ops.brush_unet_mask import (
     restore_mask,
 )
 from scanlate.translator.services.cleaner_ops.bubble_cleaner import clean_speech_bubble
-from scanlate.translator.services.cleaner_ops.image_io import load_image_cv2, save_image_cv2
+from scanlate.translator.services.cleaner_ops.image_io import (
+    load_image_cv2,
+    load_image_cv2_with_layout,
+    save_image_cv2,
+)
 from scanlate.translator.services.cleaner_ops.stroke_mask import build_text_stroke_mask
 from scanlate.translator.services.cleaner_ops.white_bubble import clean_white_bubble_patch, is_mostly_white_bubble
 
@@ -35,6 +39,26 @@ def test_load_and_save_image_with_cyrillic_and_japanese_path(tmp_path):
     assert loaded.shape == (24, 32, 3)
     assert loaded.dtype == np.uint8
     assert int(loaded[7, 7, 0]) == 0
+
+
+def test_grayscale_scan_stays_grayscale_after_clean_save(tmp_path):
+    from PIL import Image
+
+    source = tmp_path / "gray.png"
+    Image.new("L", (40, 40), 255).save(source)
+
+    image, layout = load_image_cv2_with_layout(str(source))
+    assert image.shape == (40, 40, 3)
+    assert layout.grayscale is True
+
+    # Имитируем работу клинера: запись белого текста поверх BGR-массива.
+    image[10:20, 10:20] = 0
+    target = tmp_path / "clean" / "gray.png"
+    assert save_image_cv2(str(target), image, layout) is True
+
+    with Image.open(target) as saved:
+        assert saved.mode == "L"
+        assert saved.size == (40, 40)
 
 
 # --- white_bubble -----------------------------------------------------------------

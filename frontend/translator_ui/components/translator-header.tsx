@@ -16,7 +16,6 @@ import {
   ChevronRight,
   Keyboard,
   Sliders,
-  CheckCheck,
   BarChart3,
   Zap,
   ZapOff,
@@ -29,8 +28,6 @@ export interface TranslatorHeaderProps {
   currentIndex?: number
   totalPages?: number
   currentChapterId?: number | null
-  onApplyFontSizeToChapter: () => void
-  isApplyingChapterFont: boolean
   isSaving: boolean
   isExporting: boolean
   isExportSuccess: boolean
@@ -54,8 +51,6 @@ export function TranslatorHeader({
   currentIndex = -1,
   totalPages = 0,
   currentChapterId,
-  onApplyFontSizeToChapter,
-  isApplyingChapterFont,
   isSaving,
   isExporting,
   isExportSuccess,
@@ -183,22 +178,6 @@ export function TranslatorHeader({
         >
           <BarChart3 className="h-3.5 w-3.5 text-indigo-400" />
           Статистика
-        </button>
-
-        {/* Сброс всех баблов главы в режим Auto */}
-        <button
-          type="button"
-          disabled={!currentPage || isApplyingChapterFont}
-          onClick={onApplyFontSizeToChapter}
-          className="flex items-center gap-1 rounded-md border border-slate-800 bg-indigo-600/30 hover:bg-indigo-600 px-2.5 py-1.5 text-xs font-medium text-indigo-200 hover:text-white transition-all disabled:opacity-40"
-          title="Сбросить все баблы текущей главы в режим Auto (подгонка по баблу и оригиналу)"
-        >
-          {isApplyingChapterFont ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
-          ) : (
-            <CheckCheck className="h-3.5 w-3.5 text-indigo-300" />
-          )}
-          Применить к главе
         </button>
 
         <button

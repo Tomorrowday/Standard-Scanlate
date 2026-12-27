@@ -29,6 +29,7 @@ export interface BatchChapterOpsContext {
   titleAutoFontScaleWithBase?: boolean
   titleStrokeWidth?: number
   titleTextAntialiasing?: TextAntialiasingMode
+  titleLineHeight?: number
   ensureCurrentPageSaved: () => Promise<void>
   setProgress: (progress: BatchProgress | null) => void
   setJustFinished: (action: BatchAction | null) => void
@@ -70,7 +71,8 @@ export async function exportBakePageOp(ctx: BatchChapterOpsContext, page: PageIt
     ctx.titleDefaultFontSize,
     ctx.titleAutoFontScaleWithBase ?? true,
     ctx.titleStrokeWidth ?? DEFAULT_STROKE_WIDTH,
-    ctx.titleTextAntialiasing
+    ctx.titleTextAntialiasing,
+    ctx.titleLineHeight
   )
 
   if (!blob) {

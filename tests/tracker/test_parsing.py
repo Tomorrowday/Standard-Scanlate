@@ -58,6 +58,7 @@ def test_platform_and_url_normalization():
     assert detect_platform("https://comic-walker.com/detail/KC_000001_S?episodeType=first") == "comicwalker"
     assert detect_platform("https://sp.manga.nicovideo.jp/comic/10001") == "nicovideo"
     assert detect_platform("https://pocket.shonenmagazine.com/title/01001/episode/100001") == "pocket"
+    assert detect_platform("https://6b-manga.com/read/01M8ZW1DNRRCMEAVY43NJYX1ZK") == "6b"
     assert detect_platform("https://example.com/manga") == "other"
 
     assert (
@@ -71,6 +72,14 @@ def test_platform_and_url_normalization():
     assert (
         normalize_source_url("https://comic-walker.com/detail/KC_000001_S?episodeType=first")
         == "https://comic-walker.com/detail/KC_000001_S"
+    )
+    assert (
+        normalize_source_url("https://6b-manga.com/w/01M8ZW1DMXKEZD3E2EN4G5TX8E/?foo=1")
+        == "https://6b-manga.com/w/01M8ZW1DMXKEZD3E2EN4G5TX8E"
+    )
+    assert (
+        normalize_source_url("https://6b-manga.com/read/01M8ZW1DNRRCMEAVY43NJYX1ZK")
+        == "https://6b-manga.com/read/01M8ZW1DNRRCMEAVY43NJYX1ZK"
     )
 
 

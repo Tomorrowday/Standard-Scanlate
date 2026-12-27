@@ -1,14 +1,48 @@
 # services/cleaner_ops/image_io.py
 # Безопасное чтение/сохранение изображений с Unicode-путями и геометрия бабла
 
+import io
 import os
 import threading
-from typing import Tuple
+from dataclasses import dataclass
+from typing import Optional, Tuple
 from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
 from scanlate.translator.logger import logger
+
+
+@dataclass
+class ImageChannelLayout:
+    """Исходная раскладка каналов скана, которую нужно сохранить в clean-файле."""
+
+    grayscale: bool = False
+    alpha: Optional[np.ndarray] = None
+
+
+def probe_image_channel_layout(image_path: str) -> ImageChannelLayout:
+    """Определяет, является ли файл градацией серого (1 канал)."""
+    try:
+        with Image.open(str(image_path)) as im:
+            mode = str(im.mode or "").upper()
+            grayscale = mode in ("1", "L", "I", "F", "I;16", "I;16B", "I;16L")
+            return ImageChannelLayout(grayscale=grayscale)
+    except Exception as e:
+        logger.debug(f"Не удалось определить цветовой режим {image_path}: {e}")
+        return ImageChannelLayout()
+
+
+def _extract_alpha(image_path: str) -> Optional[np.ndarray]:
+    try:
+        with Image.open(str(image_path)) as im:
+            if "A" in im.getbands():
+                return np.array(im.getchannel("A"), dtype=np.uint8)
+            if "transparency" in im.info:
+                return np.array(im.convert("RGBA").getchannel("A"), dtype=np.uint8)
+    except Exception as e:
+        logger.debug(f"Не удалось прочитать alpha-канал {image_path}: {e}")
+    return None
 
 
 def load_image_cv2(image_path: str) -> np.ndarray:
@@ -27,15 +61,57 @@ def load_image_cv2(image_path: str) -> np.ndarray:
     return cv2.cvtColor(rgb_arr, cv2.COLOR_RGB2BGR)
 
 
-def save_image_cv2(image_path: str, img: np.ndarray) -> bool:
-    """Безопасное сохранение изображения на Windows с не-ASCII символами в пути."""
+def load_image_cv2_with_layout(image_path: str) -> Tuple[np.ndarray, ImageChannelLayout]:
+    """Читает изображение как BGR для обработки + запоминает исходные каналы/alpha."""
+    layout = probe_image_channel_layout(image_path)
+    layout.alpha = _extract_alpha(image_path)
+    return load_image_cv2(image_path), layout
+
+
+def save_image_cv2(
+    image_path: str,
+    img: np.ndarray,
+    layout: Optional[ImageChannelLayout] = None,
+) -> bool:
+    """Безопасное сохранение изображения на Windows с не-ASCII символами в пути.
+
+    Если передан ``layout`` от исходного скана, сохраняет ту же раскладку каналов:
+    градация серого остаётся одноканальной (mode L), цветной скан остаётся RGB/BGR,
+    alpha-канал (если был в исходнике) не теряется.
+    """
     tmp_path = f"{image_path}.tmp.{threading.get_ident()}"
     try:
         Path(image_path).parent.mkdir(parents=True, exist_ok=True)
         ext = os.path.splitext(image_path)[1].lower()
         if not ext:
             ext = ".png"
-        success, encoded = cv2.imencode(ext, img)
+
+        out = img
+        if layout is not None:
+            if layout.grayscale:
+                if out.ndim == 3:
+                    out = cv2.cvtColor(
+                        out,
+                        cv2.COLOR_BGRA2GRAY if out.shape[2] == 4 else cv2.COLOR_BGR2GRAY,
+                    )
+            elif out.ndim == 2:
+                out = cv2.cvtColor(out, cv2.COLOR_GRAY2BGR)
+
+            if layout.alpha is not None and out.shape[:2] == layout.alpha.shape[:2]:
+                if out.ndim == 2:
+                    # OpenCV не умеет кодировать 2-канальный PNG — пишем через PIL.
+                    la = np.dstack([out, layout.alpha])
+                    buf = io.BytesIO()
+                    Image.fromarray(la, mode="LA").save(buf, format="PNG")
+                    encoded_bytes = buf.getvalue()
+                    with open(tmp_path, "wb") as f:
+                        f.write(encoded_bytes)
+                    os.replace(tmp_path, image_path)
+                    return True
+                if out.shape[2] == 3:
+                    out = np.dstack([out, layout.alpha])
+
+        success, encoded = cv2.imencode(ext, out)
         if success:
             # Пишем во временный файл и атомарно подменяем: параллельный
             # GET /clean-image не прочитает обрезанный PNG, а сбой записи

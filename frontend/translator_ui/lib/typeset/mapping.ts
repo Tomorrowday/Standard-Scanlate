@@ -14,6 +14,7 @@ import {
   MAX_BUBBLE_PADDING_BASE,
   normalizePaddingMode,
 } from "./layout/bubble-padding"
+import { normalizeTextColor } from "./text-color"
 
 /** Разбор `original_ink_box` из БД/API: JSON-массив [x,y,w,h] в долях рамки. */
 export function parseOriginalInkBox(raw: unknown): OriginalInkBox | undefined {
@@ -144,7 +145,10 @@ export function mapDbBlockToTextBlock(dbBlock: any): TextBlock {
     isItalic: Boolean(dbBlock.is_italic),
     isUppercase: Boolean(dbBlock.is_uppercase),
     hasStroke: Boolean(dbBlock.has_stroke),
-    textColor: (dbBlock.text_color || "black") as TextColor,
+    textColor:
+      (normalizeTextColor(dbBlock.text_color) || "black") as TextColor,
+    strokeColor:
+      (normalizeTextColor(dbBlock.stroke_color) || undefined) as TextColor | undefined,
     shape: (dbBlock.shape || "rect") as BlockShape,
     paddingMode: normalizePaddingMode(dbBlock.padding_mode),
     paddingX: parsePadding(dbBlock.padding_x),

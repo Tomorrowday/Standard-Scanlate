@@ -7,6 +7,7 @@
 from scanlate.translator.services.chapter_service_ops import (
     CLASS_ID_TO_TYPE,
     apply_font_size_to_chapter_service,
+    apply_hyphenation_to_chapter_service,
     build_chapter_export_payloads,
     export_chapter_dialogue_to_folder,
     find_latest_dialogue_json_in_folder,
@@ -23,5 +24,6 @@ __all__ = [
     "get_chapter_raw_folder_path",
     "find_latest_dialogue_json_in_folder",
     "apply_font_size_to_chapter_service",
+    "apply_hyphenation_to_chapter_service",
     "import_chapter_dialogue_payload",
 ]

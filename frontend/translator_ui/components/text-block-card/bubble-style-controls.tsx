@@ -12,7 +12,6 @@ import {
   Square,
   CircleDot,
   WrapText,
-  Palette,
   Quote,
 } from "lucide-react"
 import { useMangaFonts, withCurrentFontOption } from "@/lib/manga-fonts"
@@ -35,6 +34,7 @@ import {
   MIN_BUBBLE_PADDING_BASE,
   resolveBubblePaddingValues,
 } from "@/lib/typeset/layout/bubble-padding"
+import { TextColorPicker } from "@/components/text-block-card/text-color-picker"
 
 export interface BubbleStyleControlsProps {
   block: TextBlock
@@ -81,7 +81,6 @@ export function BubbleStyleControls({
         : "глобальный"
   const isEllipse = block.shape === "ellipse"
   const isMinHyphens = block.minHyphens !== false
-  const isWhiteText = block.textColor === "white"
   const isManual = block.fontSize !== undefined
   // Шаг +/- и фиксация идут от реально отрисованного кегля, поэтому каждое
   // нажатие «−» сразу меняет картинку, а не ждёт, пока ручной потолок
@@ -128,11 +127,11 @@ export function BubbleStyleControls({
               className="rounded bg-slate-800/70 px-1 py-0.5 text-[9px] text-slate-400"
               title={
                 resolvedPadding.originX === "original"
-                  ? "Автоматически подобран по границам текста оригинала в бабле. Потяните синюю рамку на скане или ползунки, чтобы переопределить."
+                  ? "Автоматически задана безопасная внутренняя область бабла (84%, зазор 8% от краёв) под перевод. Потяните синюю рамку на скане или ползунки, чтобы переопределить."
                   : "Глобальный отступ из настроек (оригинальный текст ещё не замерен)."
               }
             >
-              {resolvedPadding.originX === "original" ? "по оригиналу" : "глобальный"}
+              {resolvedPadding.originX === "original" ? "по баблу" : "глобальный"}
             </span>
           )}
           <label
@@ -257,25 +256,15 @@ export function BubbleStyleControls({
 
         {/* Форма, отступ, режим переносов, цвет и начертание */}
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => onChange({ textColor: isWhiteText ? "black" : "white" })}
-            className={[
-              "flex items-center gap-1 px-1.5 h-6 rounded text-[10px] font-bold border transition-colors",
-              isWhiteText
-                ? "border-slate-300 bg-white text-slate-950 shadow-sm"
-                : "border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800",
-            ].join(" ")}
-            title={
-              (isWhiteText
-                ? "Цвет текста: Белый (обводка черная)"
-                : "Цвет текста: Чёрный (обводка белая)") +
-              ` [${hotkeys.toggleTextColor.label}]`
+          <TextColorPicker
+            value={block.textColor}
+            onChange={(textColor) => onChange({ textColor: textColor as TextBlock["textColor"] })}
+            strokeColor={block.strokeColor}
+            onStrokeColorChange={(strokeColor) =>
+              onChange({ strokeColor: strokeColor as TextBlock["strokeColor"] })
             }
-          >
-            <Palette className="h-3 w-3" />
-            {isWhiteText ? "White" : "Black"}
-          </button>
+            hotkeyLabel={hotkeys.toggleTextColor.label}
+          />
 
           <button
             type="button"

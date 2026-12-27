@@ -15,6 +15,12 @@ import {
   MAX_HANGING_PUNCTUATION_MAX_CHARS,
   MIN_HANGING_PUNCTUATION_MAX_CHARS,
 } from "@/lib/typeset/layout/hanging-punctuation"
+import {
+  clampLineHeightRatio,
+  DEFAULT_LINE_HEIGHT_RATIO,
+  MAX_LINE_HEIGHT_RATIO,
+  MIN_LINE_HEIGHT_RATIO,
+} from "@/lib/typeset/line-height"
 
 const TEXT_ANTIALIASING_OPTIONS: Array<{
   value: TextAntialiasingMode
@@ -34,7 +40,7 @@ const TEXT_ANTIALIASING_OPTIONS: Array<{
   {
     value: "crisp",
     label: "Чёткое (Crisp)",
-    hint: "Ровный ясный контур без лишнего размытия по краям.",
+    hint: "Ровный ясный контур; лёгкое утоньшение краёв для совпадения с Photoshop.",
   },
   {
     value: "strong",
@@ -156,6 +162,8 @@ export interface SettingsTogglesTabProps {
   onDefaultStrokeChange: (value: boolean) => void
   strokeWidth: number
   onStrokeWidthChange: (value: number) => void
+  lineHeight: number
+  onLineHeightChange: (value: number) => void
   textAntialiasing: TextAntialiasingMode
   onTextAntialiasingChange: (value: TextAntialiasingMode) => void
   exportFormat: ExportFormat
@@ -203,6 +211,8 @@ export function SettingsTogglesTab({
   onDefaultStrokeChange,
   strokeWidth,
   onStrokeWidthChange,
+  lineHeight,
+  onLineHeightChange,
   textAntialiasing,
   onTextAntialiasingChange,
   exportFormat,
@@ -376,7 +386,8 @@ export function SettingsTogglesTab({
             </label>
           </div>
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            В норме для каждого бабла синяя зона текста подбирается автоматически по границам текста оригинала (0–45%, с каждой стороны).
+            В норме для каждого измеренного бабла синяя зона текста сразу получает безопасную внутреннюю область (84% бабла, зазор 8% с каждой стороны),
+            чтобы перевод помещался в Auto-режиме и не зажимался в узкую колонку из-за вертикального оригинала.
             Это значение используется как запасное — если оригинал ещё не замерен или у блока нет bbox текста.
             Отступ можно переопределить у каждого бабла в его карточке или потянуть синюю рамку текста прямо на скане.
             Для овала текст плавно сужается по форме эллипса, для прямоугольника — по рамке.
@@ -429,7 +440,10 @@ export function SettingsTogglesTab({
           </div>
           <p className="text-[11px] text-slate-400 leading-relaxed">
             <strong>С переносами:</strong> переносит слова по слогам орфографии при необходимости.<br />
-            <strong>Без переносов:</strong> переносит на новую строку только целые слова без дефисов.
+            <strong>Без переносов:</strong> переносит на новую строку только целые слова без дефисов.<br />
+            <span className="text-slate-500">
+              При изменении и сохранении режим принудительно применяется ко всем баблам текущей главы.
+            </span>
           </p>
         </div>
 
@@ -604,6 +618,69 @@ export function SettingsTogglesTab({
 
           <p className="text-[10px] leading-relaxed text-slate-500">
             Применяется к превью и запеканию для всех блоков с включённой обводкой, масштабируется вместе со страницей.
+          </p>
+        </div>
+      </div>
+
+      {/* Карточка: межстрочный интервал текста */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="flex items-center gap-2">
+          <Type className="h-4 w-4 text-emerald-400" />
+          <label className="text-xs font-semibold text-slate-200">
+            Межстрочный интервал (Line Height)
+          </label>
+        </div>
+        <p className="mt-1 text-[11px] text-slate-400 leading-relaxed">
+          Множитель высоты строки относительно кегля. Применяется к превью и запечённым
+          страницам. Значение по умолчанию — <strong>{DEFAULT_LINE_HEIGHT_RATIO.toFixed(2)}×</strong>,
+          как было в приложении раньше.
+        </p>
+
+        <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium text-slate-300">Высота строки</span>
+            <span className="rounded bg-slate-950 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
+              {clampLineHeightRatio(lineHeight).toFixed(2)}×
+            </span>
+          </div>
+
+          <input
+            type="range"
+            min={MIN_LINE_HEIGHT_RATIO}
+            max={MAX_LINE_HEIGHT_RATIO}
+            step={0.05}
+            value={clampLineHeightRatio(lineHeight)}
+            onChange={(e) => onLineHeightChange(clampLineHeightRatio(Number(e.target.value)))}
+            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-700 accent-emerald-500"
+            aria-label="Межстрочный интервал"
+          />
+
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { label: "Плотный 1.00", value: 1.0 },
+              { label: "По умолчанию 1.15", value: DEFAULT_LINE_HEIGHT_RATIO },
+              { label: "Свободный 1.30", value: 1.3 },
+              { label: "Широкий 1.50", value: 1.5 },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => onLineHeightChange(preset.value)}
+                className={[
+                  "rounded px-2 py-0.5 text-[10px] font-semibold transition-colors",
+                  Math.abs(clampLineHeightRatio(lineHeight) - preset.value) < 0.005
+                    ? "bg-emerald-600 text-white"
+                    : "bg-slate-800 text-slate-400 hover:text-slate-200",
+                ].join(" ")}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <p className="text-[10px] leading-relaxed text-slate-500">
+            Меньше 1.00 — строки ближе друг к другу, больше 1.15 — воздушнее. При изменении
+            вёрстка и авто-подбор кегля сразу пересчитываются.
           </p>
         </div>
       </div>

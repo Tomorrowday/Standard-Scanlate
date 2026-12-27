@@ -26,6 +26,10 @@ import { openUiLayer } from "@/lib/ui-layer-store"
 import { notifyError } from "@/lib/ui-feedback"
 import { DEFAULT_STROKE_WIDTH, clampStrokeWidth } from "@/lib/typeset/stroke"
 import {
+  DEFAULT_LINE_HEIGHT_RATIO,
+  clampLineHeightRatio,
+} from "@/lib/typeset/line-height"
+import {
   DEFAULT_TEXT_ANTIALIASING_MODE,
   normalizeTextAntialiasingMode,
 } from "@/lib/typeset/text-antialiasing"
@@ -33,7 +37,7 @@ import type { TextAntialiasingMode } from "@/lib/types"
 
 export interface SettingsModalProps {
   onClose: () => void
-  onSettingsUpdated?: (newSettings: Partial<TitleSettings>) => void
+  onSettingsUpdated?: (newSettings: Partial<TitleSettings>) => void | Promise<void>
 }
 
 export function SettingsModal({
@@ -73,6 +77,7 @@ export function SettingsModal({
   )
   const [defaultStroke, setDefaultStroke] = useState<boolean>(false)
   const [strokeWidth, setStrokeWidth] = useState<number>(DEFAULT_STROKE_WIDTH)
+  const [lineHeight, setLineHeight] = useState<number>(DEFAULT_LINE_HEIGHT_RATIO)
   const [textAntialiasing, setTextAntialiasing] = useState<TextAntialiasingMode>(
     DEFAULT_TEXT_ANTIALIASING_MODE
   )
@@ -169,6 +174,9 @@ export function SettingsModal({
           }
           if (s.default_stroke !== undefined) setDefaultStroke(Boolean(s.default_stroke))
           if (s.stroke_width !== undefined) setStrokeWidth(clampStrokeWidth(s.stroke_width))
+          if (s.line_height !== undefined) {
+            setLineHeight(clampLineHeightRatio(s.line_height))
+          }
           if (s.text_antialiasing !== undefined) {
             setTextAntialiasing(normalizeTextAntialiasingMode(s.text_antialiasing))
           }
@@ -227,6 +235,7 @@ export function SettingsModal({
         hanging_punctuation_max_chars: clampHangingPunctuationMaxChars(hangingPunctuationMaxChars),
         default_stroke: defaultStroke,
         stroke_width: clampStrokeWidth(strokeWidth),
+        line_height: clampLineHeightRatio(lineHeight),
         text_antialiasing: textAntialiasing,
         lama_downscale: lamaDownscale,
         show_sfx: showSfx,
@@ -250,8 +259,8 @@ export function SettingsModal({
       const res = await updateGlobalSettings(payload)
       if (res.success) {
         clearDictionaryAnalyzeCache()
+        await onSettingsUpdated?.(payload)
         setSavedSuccess(true)
-        onSettingsUpdated?.(payload)
         setTimeout(() => setSavedSuccess(false), 2000)
       }
     } catch (err) {
@@ -354,6 +363,8 @@ export function SettingsModal({
               onDefaultStrokeChange={setDefaultStroke}
               strokeWidth={strokeWidth}
               onStrokeWidthChange={setStrokeWidth}
+              lineHeight={lineHeight}
+              onLineHeightChange={setLineHeight}
               textAntialiasing={textAntialiasing}
               onTextAntialiasingChange={setTextAntialiasing}
               exportFormat={exportFormat}

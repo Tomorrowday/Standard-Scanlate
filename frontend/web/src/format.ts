@@ -9,6 +9,7 @@ export const PLATFORM_NAMES: Record<Platform, string> = {
   webry: "Sunday Webry",
   kuragebunch: "Kurage Bunch",
   championcross: "Champion Cross",
+  "6b": "6B Manga",
   other: "Другое",
 };
 
@@ -21,6 +22,7 @@ export const PLATFORM_OPTIONS: Array<{ value: Platform; label: string }> = [
   { value: "webry", label: "Sunday Webry" },
   { value: "kuragebunch", label: "Kurage Bunch" },
   { value: "championcross", label: "Champion Cross" },
+  { value: "6b", label: "6B Manga" },
   { value: "other", label: "Другое (без мониторинга)" },
 ];
 
@@ -41,6 +43,7 @@ export function detectPlatformCode(url: string): Platform | null {
     if (host.endsWith("sunday-webry.com")) return "webry";
     if (host.endsWith("kuragebunch.com")) return "kuragebunch";
     if (host.endsWith("championcross.jp")) return "championcross";
+    if (host === "6b-manga.com" || host.endsWith(".6b-manga.com")) return "6b";
     return null;
   } catch {
     return null;

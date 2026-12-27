@@ -25,18 +25,27 @@ describe("text antialiasing helpers", () => {
   it("transforms alpha channel per mode", () => {
     expect(transformTextAntialiasingAlpha("none", NONE_ALPHA_THRESHOLD - 1)).toBe(0)
     expect(transformTextAntialiasingAlpha("none", NONE_ALPHA_THRESHOLD)).toBe(255)
-    expect(transformTextAntialiasingAlpha("crisp", 127)).toBe(127)
+    // Crisp слегка утоньшает полупрозрачные края, полная заливка остаётся 255.
+    expect(transformTextAntialiasingAlpha("crisp", 127)).toBeLessThan(127)
+    expect(transformTextAntialiasingAlpha("crisp", 127)).toBeGreaterThan(0)
+    expect(transformTextAntialiasingAlpha("crisp", 255)).toBe(255)
     // Sharp усиливает контраст: полупрозрачные пиксели становятся прозрачнее.
     expect(transformTextAntialiasingAlpha("sharp", 128)).toBeLessThan(128)
     expect(transformTextAntialiasingAlpha("sharp", 255)).toBe(255)
     expect(transformTextAntialiasingAlpha("smooth", 128)).toBe(128)
   })
 
-  it("applies alpha post-processing only to none/sharp image data", () => {
+  it("applies alpha post-processing to none/crisp/sharp image data", () => {
     const crisp = new Uint8ClampedArray([0, 0, 0, 90, 0, 0, 0, 200])
-    const crispCopy = new Uint8ClampedArray(crisp)
     applyTextAntialiasingToImageData(crisp, "crisp")
-    expect(Array.from(crisp)).toEqual(Array.from(crispCopy))
+    // Crisp слегка утоньшает полупрозрачные края, не трогая полную заливку.
+    expect(crisp[3]).toBeGreaterThan(0)
+    expect(crisp[3]).toBeLessThan(90)
+    expect(crisp[7]).toBeLessThan(200)
+
+    const strong = new Uint8ClampedArray([0, 0, 0, 90, 0, 0, 0, 200])
+    applyTextAntialiasingToImageData(strong, "strong")
+    expect(Array.from(strong)).toEqual([0, 0, 0, 90, 0, 0, 0, 200])
 
     const none = new Uint8ClampedArray([0, 0, 0, 90, 0, 0, 0, 200])
     applyTextAntialiasingToImageData(none, "none")
@@ -62,7 +71,7 @@ describe("text antialiasing helpers", () => {
     expect(sharp.filter).toContain("scanlate-text-aa-sharp")
 
     const crisp = resolveTextAntialiasingCss("crisp", { fontSizePx: 20 })
-    expect(crisp).toEqual({})
+    expect(crisp.filter).toContain("scanlate-text-aa-crisp")
 
     const strong = resolveTextAntialiasingCss("strong", {
       fontSizePx: 20,

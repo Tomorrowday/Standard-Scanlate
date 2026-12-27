@@ -4,7 +4,13 @@ from fastapi import HTTPException
 from scanlate.translator.database import get_db, db_session
 from scanlate.translator.schemas import SpotCleanRequest
 from scanlate.translator.routers.pages_handlers.common import _backup_clean_file_if_exists, page_clean_lock
-from scanlate.translator.services.cleaner import spot_clean_region, load_image_cv2, save_image_cv2, release_vram
+from scanlate.translator.services.cleaner import (
+    spot_clean_region,
+    load_image_cv2_with_layout,
+    probe_image_channel_layout,
+    save_image_cv2,
+    release_vram,
+)
 from scanlate.translator.services.page_service import get_active_global_settings
 from scanlate.translator.services.page_service_ops.active_settings import get_clean_use_lama_by_class
 from scanlate.translator.services.page_service_ops.page_status import resolve_clean_status
@@ -50,7 +56,9 @@ def _spot_clean_page_locked(page_id: int, req: SpotCleanRequest):
         raise HTTPException(status_code=404, detail="Исходный файл страницы не найден")
 
     try:
-        image = load_image_cv2(source_path)
+        image, channel_layout = load_image_cv2_with_layout(source_path)
+        if orig_path != source_path:
+            channel_layout.grayscale = probe_image_channel_layout(orig_path).grayscale
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Не удалось открыть изображение: {e}")
 
@@ -92,7 +100,7 @@ def _spot_clean_page_locked(page_id: int, req: SpotCleanRequest):
     final_clean_path = str(page_clean_path(orig_path))
     os.makedirs(os.path.dirname(final_clean_path), exist_ok=True)
 
-    if not save_image_cv2(final_clean_path, image):
+    if not save_image_cv2(final_clean_path, image, channel_layout):
         raise HTTPException(status_code=500, detail="Не удалось сохранить заклиненный файл")
 
     new_status = resolve_clean_status(page_row["status"])

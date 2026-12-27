@@ -18,6 +18,12 @@ export const DEFAULT_TEXT_ANTIALIASING_MODE: TextAntialiasingMode = "crisp"
 
 /** Порог альфа-канала для режима «Не показывать» (None). */
 export const NONE_ALPHA_THRESHOLD = 128
+/**
+ * Показатель гаммы альфа-канала для режима «Чёткое» (Crisp).
+ * Лёгкое утоньшение краёв компенсирует более плотный синтез браузера
+ * относительно Photoshop при том же размере и сглаживании.
+ */
+export const CRISP_ALPHA_EXPONENT = 1.35
 /** Показатель гаммы альфа-канала для режима «Резкое» (Sharp). */
 export const SHARP_ALPHA_EXPONENT = 1.8
 /** Базовый радиус размытия «Плавное» (Smooth) в px для страницы высотой 1200 px. */
@@ -29,6 +35,7 @@ export const STRONG_MIN_STROKE_PX = 0.2
 
 export const TEXT_ANTIALIASING_FILTER_IDS = {
   none: "scanlate-text-aa-none",
+  crisp: "scanlate-text-aa-crisp",
   sharp: "scanlate-text-aa-sharp",
 } as const
 
@@ -82,6 +89,11 @@ export function resolveTextAntialiasingCss(
       WebkitFontSmoothing: "none",
     }
   }
+  if (normalized === "crisp") {
+    return {
+      filter: `url(#${TEXT_ANTIALIASING_FILTER_IDS.crisp})`,
+    }
+  }
   if (normalized === "sharp") {
     return {
       filter: `url(#${TEXT_ANTIALIASING_FILTER_IDS.sharp})`,
@@ -113,6 +125,9 @@ export function transformTextAntialiasingAlpha(
   if (normalized === "none") {
     return a >= NONE_ALPHA_THRESHOLD ? 255 : 0
   }
+  if (normalized === "crisp") {
+    return Math.round(255 * Math.pow(a / 255, CRISP_ALPHA_EXPONENT))
+  }
   if (normalized === "sharp") {
     return Math.round(255 * Math.pow(a / 255, SHARP_ALPHA_EXPONENT))
   }
@@ -120,15 +135,15 @@ export function transformTextAntialiasingAlpha(
 }
 
 /**
- * Постобработка альфа-канала текстового слоя Canvas для режимов None и Sharp.
- * Crisp, Strong и Smooth обрабатываются на этапе рисования/композитинга.
+ * Постобработка альфа-канала текстового слоя Canvas для режимов None, Crisp и Sharp.
+ * Strong и Smooth обрабатываются на этапе рисования/композитинга.
  */
 export function applyTextAntialiasingToImageData(
   data: Uint8ClampedArray,
   mode: TextAntialiasingMode
 ): void {
   const normalized = normalizeTextAntialiasingMode(mode)
-  if (normalized !== "none" && normalized !== "sharp") return
+  if (normalized !== "none" && normalized !== "crisp" && normalized !== "sharp") return
   const lut = new Uint8ClampedArray(256)
   for (let i = 0; i < 256; i += 1) {
     lut[i] = transformTextAntialiasingAlpha(normalized, i)

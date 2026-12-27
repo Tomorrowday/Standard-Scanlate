@@ -1208,6 +1208,7 @@ img {
 .platform-webry { background: rgba(242, 180, 95, 0.16); color: #f6c177; }
 .platform-kuragebunch { background: rgba(96, 165, 250, 0.16); color: #93c5fd; }
 .platform-championcross { background: rgba(255, 112, 112, 0.16); color: #ff9c9c; }
+.platform-6b { background: rgba(125, 211, 252, 0.16); color: #7dd3fc; }
 .platform-other { background: rgba(148, 163, 184, 0.14); color: #a8b3c5; }
 
 .status-chip {

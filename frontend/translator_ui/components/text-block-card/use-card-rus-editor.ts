@@ -17,6 +17,7 @@ import {
   reshapeFreeTextBox,
   resolveBubbleRenderSize,
   useBubblePaddingSettings,
+  useLineHeightSettings,
   FORCED_SINGLE_LINE_MARKER,
 } from "@/lib/typeset"
 
@@ -71,6 +72,7 @@ export function useCardRusEditor({
   // при этом очищаются, а renderedLines пересчитывается.
   const fontsEpoch = useFontsEpoch()
   const bubblePadding = useBubblePaddingSettings()
+  const lineHeightSettings = useLineHeightSettings()
 
   const imageMetrics = usePageImageMetrics()
   const { naturalW, naturalH } = imageMetrics
@@ -114,7 +116,8 @@ export function useCardRusEditor({
       undefined,
       autoFontScaleWithBase,
       bubblePadding.x,
-      bubblePadding.y
+      bubblePadding.y,
+      lineHeightSettings.ratio
     )
 
     // Маркер однострочности НЕ добавляем: в textarea должен быть только
@@ -143,6 +146,7 @@ export function useCardRusEditor({
     autoFontScaleWithBase,
     bubblePadding.x,
     bubblePadding.y,
+    lineHeightSettings.ratio,
     naturalW,
     naturalH,
     fontsEpoch,
@@ -159,7 +163,8 @@ export function useCardRusEditor({
         undefined,
         undefined,
         bubblePadding.x,
-        bubblePadding.y
+        bubblePadding.y,
+        lineHeightSettings.ratio
       ),
     // fontsEpoch: после догрузки шрифта метрики могли измениться.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -187,6 +192,7 @@ export function useCardRusEditor({
       autoFontScaleWithBase,
       bubblePadding.x,
       bubblePadding.y,
+      lineHeightSettings.ratio,
       naturalW,
       naturalH,
       fontsEpoch,

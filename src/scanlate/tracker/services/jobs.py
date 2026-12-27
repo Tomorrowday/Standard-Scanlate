@@ -31,6 +31,7 @@ CHECK_PLATFORMS = {
     "webry",
     "kuragebunch",
     "championcross",
+    "6b",
 }
 ACTIVE_JOB_STATUSES = ("queued", "running")
 

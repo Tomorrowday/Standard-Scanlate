@@ -55,6 +55,7 @@ describe("mapDbBlockToTextBlock", () => {
       is_uppercase: 1,
       has_stroke: 1,
       text_color: "white",
+      stroke_color: "#ff0000",
       shape: "ellipse",
       padding_mode: "fit",
       min_hyphens: 0,
@@ -68,6 +69,7 @@ describe("mapDbBlockToTextBlock", () => {
     expect(mapped.rusText).toBe("Привет")
     expect(mapped.isBold).toBe(true)
     expect(mapped.textColor).toBe("white")
+    expect(mapped.strokeColor).toBe("#ff0000")
     expect(mapped.shape).toBe("ellipse")
     // Старое значение БД fit нормализуется в новый режим tight.
     expect(mapped.paddingMode).toBe("tight")

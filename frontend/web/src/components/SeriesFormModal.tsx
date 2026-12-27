@@ -190,7 +190,7 @@ export function SeriesFormModal({ open, initial, draft, onClose, onSaved }: Seri
           <small>
             {detected && !form.platform
               ? `По ссылке определяется: ${detected}.`
-              : "Мониторинг и скачивание работают для YanMaga, ComicWalker, NicoNico Manga, Magazine Pocket, Sunday Webry, Kurage Bunch и Champion Cross."}
+              : "Мониторинг и скачивание работают для YanMaga, ComicWalker, NicoNico Manga, Magazine Pocket, Sunday Webry, Kurage Bunch, Champion Cross и 6B Manga."}
           </small>
         </label>
         <label className="field span-2">
@@ -213,8 +213,8 @@ export function SeriesFormModal({ open, initial, draft, onClose, onSaved }: Seri
           {initial ? (
             <small>
               Для Magazine Pocket и NicoNico ссылка автоматически приводится к странице тайтла. Для Sunday Webry и Kurage
-              Bunch укажите ссылку на любую главу вида /episode/&lt;id&gt;. Смена ссылки сбрасывает анонс и время
-              последней проверки.
+              Bunch укажите ссылку на любую главу вида /episode/&lt;id&gt;. Для 6B Manga подойдёт ссылка на тайтл
+              /w/&lt;id&gt; или на главу /read/&lt;id&gt;. Смена ссылки сбрасывает анонс и время последней проверки.
             </small>
           ) : null}
         </label>

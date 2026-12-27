@@ -7,10 +7,11 @@
 
 import type { ChangeEvent, RefObject } from "react"
 import type { PageItem, PageStatus, TextAntialiasingMode } from "@/lib/types"
-import { Wand2, Sparkles, Download, Loader2, Layers3, Check, FileDown, FileUp, FolderOpen } from "lucide-react"
+import { Wand2, Sparkles, Download, Loader2, Layers3, Check, FileDown, FileUp, FolderOpen, ChevronDown } from "lucide-react"
 import { useBatchChapterActions } from "@/hooks/use-batch-chapter-actions"
 
 export type BatchAction = "detect" | "clean" | "export" | "script-export" | "script-import"
+export type ChapterCleanMode = "auto" | "lama" | "white"
 
 export interface BatchProgress {
   action: BatchAction
@@ -31,7 +32,7 @@ export interface BatchChapterActionsController {
   isRunning: boolean
   percent: number
   detectAll: () => void
-  cleanChapter: () => void
+  cleanChapter: (mode?: ChapterCleanMode) => void
   exportAll: () => Promise<void>
   handleExportScript: () => Promise<void>
   handleImportClick: () => Promise<void>
@@ -46,6 +47,7 @@ export interface BatchChapterActionsProps {
   titleAutoFontScaleWithBase?: boolean
   titleStrokeWidth?: number
   titleTextAntialiasing?: TextAntialiasingMode
+  titleLineHeight?: number
   onSaveCurrentPage?: () => Promise<void>
   onPageStatusUpdate?: (pageId: number, status: PageStatus, cleanPath?: string) => void
   onRefreshCurrent: (action?: BatchAction) => void
@@ -77,11 +79,23 @@ function BatchChapterActionsView({ pages, controller }: BatchChapterActionsViewP
 
   const buttons: Array<{ key: BatchAction; label: string; icon: typeof Wand2; onClick: () => void; accent: string }> = [
     { key: "detect", label: "Detect & OCR All", icon: Wand2, onClick: detectAll, accent: "text-indigo-400" },
-    { key: "clean", label: "Smart Clean Chapter", icon: Sparkles, onClick: cleanChapter, accent: "text-purple-400" },
+    { key: "clean", label: "Smart Clean Chapter", icon: Sparkles, onClick: () => cleanChapter("auto"), accent: "text-purple-400" },
     { key: "export", label: "Export All", icon: Download, onClick: exportAll, accent: "text-amber-400" },
   ]
 
   const disabled = pages.length === 0
+  const isCleanActive = progress?.action === "clean"
+  const isCleanDone = justFinished === "clean"
+  const cleanModes: Array<{
+    mode: ChapterCleanMode
+    label: string
+    hint: string
+    accent?: string
+  }> = [
+    { mode: "auto", label: "Clean Auto", hint: "Smart [Alt+C]" },
+    { mode: "white", label: "Clean White", hint: "White" },
+    { mode: "lama", label: "Clean LaMa", hint: "LaMa", accent: "text-purple-300 hover:bg-purple-950/60 hover:text-purple-100" },
+  ]
 
   return (
     <div className="flex items-center gap-3 border-b border-slate-800 bg-slate-950/40 px-6 py-2">
@@ -95,6 +109,54 @@ function BatchChapterActionsView({ pages, controller }: BatchChapterActionsViewP
 
       <div className="flex flex-wrap items-center gap-1.5">
         {buttons.map(({ key, label, icon: Icon, onClick, accent }) => {
+          if (key === "clean") {
+            return (
+              <div key={key} className="relative group/chapter-clean flex items-center">
+                <button
+                  type="button"
+                  onClick={onClick}
+                  disabled={disabled || isRunning}
+                  title={
+                    disabled
+                      ? "Open a chapter from the explorer first"
+                      : "Smart Clean Chapter (Auto). Наведите, чтобы выбрать White / LaMa для всей главы"
+                  }
+                  className="flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isCleanActive ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : isCleanDone ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : (
+                    <Icon className={`h-3.5 w-3.5 ${accent}`} />
+                  )}
+                  {label}
+                  <ChevronDown className="h-3 w-3 text-slate-400 opacity-60 transition-opacity group-hover/chapter-clean:opacity-100" />
+                </button>
+
+                {!disabled && !isRunning && (
+                  <div className="absolute left-0 top-full z-50 hidden flex-col pt-1 group-hover/chapter-clean:flex animate-in fade-in zoom-in-95 duration-100">
+                    <div className="flex min-w-[170px] flex-col space-y-0.5 rounded-md border border-slate-700 bg-slate-900/95 p-1 shadow-2xl backdrop-blur-md">
+                      {cleanModes.map(({ mode, label: modeLabel, hint, accent: modeAccent }) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => cleanChapter(mode)}
+                          className={`flex items-center justify-between rounded px-2 py-1 text-left text-[11px] transition-colors ${
+                            modeAccent || "text-slate-200 hover:bg-slate-800 hover:text-white"
+                          }`}
+                        >
+                          <span className="font-medium">{modeLabel}</span>
+                          <span className="ml-3 font-mono text-[9px] text-slate-400">{hint}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          }
+
           const active = progress?.action === key
           const done = justFinished === key
           return (

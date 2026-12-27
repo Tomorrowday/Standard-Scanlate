@@ -7,6 +7,7 @@ export type Platform =
   | "webry"
   | "kuragebunch"
   | "championcross"
+  | "6b"
   | "other";
 export type SeriesStatus = "ongoing" | "completed" | "hiatus";
 

@@ -52,7 +52,9 @@ class TextBlockItem(BaseModel):
     is_italic: Optional[bool] = False
     is_uppercase: Optional[bool] = False
     has_stroke: Optional[bool] = False
-    text_color: Optional[str] = "black"  # "black" | "white"
+    text_color: Optional[str] = "black"  # "black" | "white" | "#rrggbb"
+    # Цвет обводки: None — не менять (для старых клиентов), "" — авто-контраст.
+    stroke_color: Optional[str] = None  # "black" | "white" | "#rrggbb" | ""
     shape: Optional[str] = "rect"
     padding_mode: Optional[str] = "auto"
     padding_x: Optional[float] = None

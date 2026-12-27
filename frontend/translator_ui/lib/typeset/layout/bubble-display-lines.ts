@@ -21,6 +21,12 @@ import {
 import { FORCED_SINGLE_LINE_MARKER, projectLinesToOriginalCase } from "./manual-reflow"
 import { registerLayoutCacheClearer } from "./fonts-epoch"
 import { resolveEffectiveFontFamily } from "../../font-registry"
+import {
+  clampLineHeightRatio,
+  DEFAULT_LINE_HEIGHT_RATIO,
+  resolveLineHeightPx,
+} from "../line-height"
+import { getLineHeightSettings } from "../line-height-settings"
 
 export interface BubbleDisplayMetrics {
   naturalW: number
@@ -63,7 +69,8 @@ function buildCacheKey(
   boxH: number,
   scaleWithBase: boolean,
   bubblePaddingXBase: number,
-  bubblePaddingYBase: number
+  bubblePaddingYBase: number,
+  lineHeightRatio: number
 ): string {
   return [
     block.rusText || "",
@@ -85,6 +92,7 @@ function buildCacheKey(
     metrics.naturalH,
     boxW,
     boxH,
+    lineHeightRatio,
   ].join("\u0000")
 }
 
@@ -104,7 +112,8 @@ export function computeBubbleDisplayLines(
   ctx?: CanvasRenderingContext2D | null,
   scaleWithBase: boolean = true,
   bubblePaddingXBase: number = DEFAULT_BUBBLE_PADDING_BASE,
-  bubblePaddingYBase: number = bubblePaddingXBase
+  bubblePaddingYBase: number = bubblePaddingXBase,
+  lineHeightRatio?: number
 ): BubbleDisplayLines {
   const resolvedPadding = resolveBubblePaddingValues(
     block,
@@ -113,6 +122,12 @@ export function computeBubbleDisplayLines(
   )
   const effectivePaddingX = resolvedPadding.x
   const effectivePaddingY = resolvedPadding.y
+  const effectiveLineHeightRatio =
+    lineHeightRatio !== undefined && lineHeightRatio !== null
+      ? clampLineHeightRatio(lineHeightRatio)
+      : clampLineHeightRatio(
+          getLineHeightSettings().ratio ?? DEFAULT_LINE_HEIGHT_RATIO
+        )
   const key = buildCacheKey(
     block,
     metrics,
@@ -121,7 +136,8 @@ export function computeBubbleDisplayLines(
     boxH,
     scaleWithBase,
     effectivePaddingX,
-    effectivePaddingY
+    effectivePaddingY,
+    effectiveLineHeightRatio
   )
   const cached = cache.get(key)
   if (cached) return cached
@@ -144,6 +160,7 @@ export function computeBubbleDisplayLines(
     classId: block.class_id ?? 0,
     pageScale,
     autoSize: block.fontSize === undefined,
+    lineHeightRatio: effectiveLineHeightRatio,
   }
 
   const raw = block.rusText || ""
@@ -155,7 +172,7 @@ export function computeBubbleDisplayLines(
       screenLines: [],
       editableLines: [],
       actualFontSize: masterFontSize,
-      lineHeight: Math.round(masterFontSize * 1.15),
+      lineHeight: resolveLineHeightPx(masterFontSize, effectiveLineHeightRatio),
       fitLimited: false,
     }
     return fallback
@@ -240,7 +257,8 @@ export function resolveBubbleRenderSize(
   boxH?: number,
   ctx?: CanvasRenderingContext2D | null,
   bubblePaddingXBase: number = DEFAULT_BUBBLE_PADDING_BASE,
-  bubblePaddingYBase: number = bubblePaddingXBase
+  bubblePaddingYBase: number = bubblePaddingXBase,
+  lineHeightRatio?: number
 ): BubbleRenderSizeInfo {
   const display = computeBubbleDisplayLines(
     block,
@@ -251,7 +269,8 @@ export function resolveBubbleRenderSize(
     ctx,
     scaleWithBase,
     bubblePaddingXBase,
-    bubblePaddingYBase
+    bubblePaddingYBase,
+    lineHeightRatio
   )
   const pageH = metrics.naturalH > 0 ? metrics.naturalH : BASE_PAGE_HEIGHT
   return {

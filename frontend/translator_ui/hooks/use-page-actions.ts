@@ -3,27 +3,22 @@
 
 import { useCallback } from "react"
 import type { PageItem, PageStatus, TextBlock, TitleSettings } from "@/lib/types"
-import { resetChapterBubbleFonts, runBrushClean, runOcr } from "@/lib/api"
+import { runBrushClean, runOcr } from "@/lib/api"
 import type { BrushMaskRect } from "@/lib/api/pages"
-import { confirmAction, notifyError, notifySuccess } from "@/lib/ui-feedback"
+import { notifyError } from "@/lib/ui-feedback"
 
 export interface UsePageActionsProps {
   currentPage: PageItem | null
-  chapterPages: PageItem[]
-  titleFontSize: number
   globalSettings: TitleSettings
   selectedId: string | null
   textBlocksRef: React.MutableRefObject<TextBlock[]>
-  saveBlocks: (refreshSpeakers?: boolean) => Promise<void>
   isCurrentPage: (pageId: number) => boolean
   updateBlock: (id: string, patch: Partial<TextBlock>) => void
-  setTextBlocks: React.Dispatch<React.SetStateAction<TextBlock[]>>
   setViewMode: React.Dispatch<React.SetStateAction<"original" | "clean">>
   setCleanCacheBuster: (value: number) => void
   setShowTypeset: React.Dispatch<React.SetStateAction<boolean>>
   setShowJapOverlay: React.Dispatch<React.SetStateAction<boolean>>
   setBrushSize: React.Dispatch<React.SetStateAction<number>>
-  setIsApplyingChapterFont: React.Dispatch<React.SetStateAction<boolean>>
   recordCleanAction: () => void
   discardLastSnapshot: () => void
   handlePageStatusUpdate: (pageId: number, status: PageStatus, cleanPath?: string) => void
@@ -37,7 +32,6 @@ export interface UsePageActionsReturn {
   ) => Promise<void>
   handleOcrSingleBlock: (block: TextBlock) => Promise<void>
   handleSetBlockClass: (classId: number) => void
-  handleApplyFontSizeToChapter: () => Promise<void>
   handleBrushResize: (delta: number) => void
   handleToggleViewMode: () => void
   handleToggleTypeset: () => void
@@ -46,21 +40,16 @@ export interface UsePageActionsReturn {
 
 export function usePageActions({
   currentPage,
-  chapterPages,
-  titleFontSize,
   globalSettings,
   selectedId,
   textBlocksRef,
-  saveBlocks,
   isCurrentPage,
   updateBlock,
-  setTextBlocks,
   setViewMode,
   setCleanCacheBuster,
   setShowTypeset,
   setShowJapOverlay,
   setBrushSize,
-  setIsApplyingChapterFont,
   recordCleanAction,
   discardLastSnapshot,
   handlePageStatusUpdate,
@@ -144,42 +133,6 @@ export function usePageActions({
     [selectedId, globalSettings, updateBlock, textBlocksRef]
   )
 
-  const handleApplyFontSizeToChapter = useCallback(async () => {
-    const chId = currentPage?.chapter_id || chapterPages[0]?.chapter_id
-    if (!chId) return
-    const targetPageId = currentPage?.id
-
-    const ok = await confirmAction({
-      title: "Сбросить размер шрифта?",
-      message: "Сбросить все баблы текущей главы в режим Auto (подгонка по баблу и оригиналу)?",
-      confirmLabel: "Сбросить",
-      tone: "danger",
-    })
-    if (!ok) return
-
-    setIsApplyingChapterFont(true)
-    try {
-      // Сохраняем текущую страницу до сброса кеглей в БД, чтобы не потерять
-      // несохранённые текстовые правки.
-      await saveBlocks()
-      await resetChapterBubbleFonts(chId)
-      // Если пользователь переключился на другую страницу/главу, не трогаем
-      // её блоки в памяти — в БД сброс уже применён к целевой главе.
-      if (targetPageId != null && !isCurrentPage(targetPageId)) {
-        notifySuccess(`Все баблы главы успешно переведены в режим Auto (размер по оригиналу)!`)
-        return
-      }
-      const next = textBlocksRef.current.map((b) => ({ ...b, fontSize: undefined }))
-      textBlocksRef.current = next
-      setTextBlocks(next)
-      notifySuccess(`Все баблы главы успешно переведены в режим Auto (размер по оригиналу)!`)
-    } catch (err) {
-      notifyError("Ошибка применения к главе: " + String(err))
-    } finally {
-      setIsApplyingChapterFont(false)
-    }
-  }, [currentPage?.chapter_id, currentPage?.id, chapterPages, globalSettings.auto_font_scale_with_base, saveBlocks, isCurrentPage, textBlocksRef, setTextBlocks, setIsApplyingChapterFont])
-
   const handleBrushResize = useCallback((delta: number) => {
     setBrushSize((prev) => Math.max(6, Math.min(160, prev + delta)))
   }, [setBrushSize])
@@ -202,7 +155,6 @@ export function usePageActions({
     handleBrushClean,
     handleOcrSingleBlock,
     handleSetBlockClass,
-    handleApplyFontSizeToChapter,
     handleBrushResize,
     handleToggleViewMode,
     handleToggleTypeset,

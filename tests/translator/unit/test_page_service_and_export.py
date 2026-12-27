@@ -111,6 +111,36 @@ def test_save_blocks_clamps_coordinates_and_normalizes_rotation(make_page):
         rot = conn.execute("SELECT rotation FROM text_blocks WHERE id = 'b2'").fetchone()[0]
     assert rot == pytest.approx(160.0)
 
+    # Пользовательский HEX-цвет сохраняется, короткая запись нормализуется.
+    save_page_blocks_service(
+        page_id,
+        [
+            _block("b3", text_color="#F00", stroke_color="#00FF00"),
+            _block("b4", text_color="#12abEF", stroke_color="#123"),
+        ],
+    )
+    with get_db() as conn:
+        colors = {
+            row["id"]: (row["text_color"], row["stroke_color"])
+            for row in conn.execute(
+                "SELECT id, text_color, stroke_color FROM text_blocks WHERE id IN ('b3', 'b4')"
+            ).fetchall()
+        }
+    assert colors == {
+        "b3": ("#ff0000", "#00ff00"),
+        "b4": ("#12abef", "#112233"),
+    }
+
+    # Пустая строка сбрасывает цвет обводки на авто (NULL).
+    save_page_blocks_service(
+        page_id, [_block("b3", text_color="#F00", stroke_color="")]
+    )
+    with get_db() as conn:
+        reset_stroke = conn.execute(
+            "SELECT stroke_color FROM text_blocks WHERE id = 'b3'"
+        ).fetchone()[0]
+    assert reset_stroke is None
+
 
 def test_save_blocks_recalculates_page_status(make_page, tmp_path):
     page_id = make_page(page_number=1)
@@ -166,6 +196,26 @@ def test_clean_empty_page_is_skipped_and_keeps_existing_clean_path(make_page, tm
     assert status == "cleaned"
     assert stats == {"white": 0, "inpaint": 0, "skipped": 1}
     assert reshaped_boxes == []
+
+
+def test_clean_page_preserves_grayscale_channel_layout(make_page):
+    page_id = make_page(page_number=1)
+    with get_db() as conn:
+        orig_path = conn.execute(
+            "SELECT file_path FROM pages WHERE id = ?", (page_id,)
+        ).fetchone()["file_path"]
+    # Исходный скан в градации серого.
+    Image.new("L", (180, 240), 255).save(orig_path)
+    save_page_blocks_service(
+        page_id,
+        [_block("gray1", x=0.2, y=0.2, width=0.5, height=0.4, class_id=0)],
+    )
+
+    clean_path, _status, _stats, _reshaped = clean_page_bubbles_service(page_id, clean_mode="white")
+
+    assert clean_path is not None
+    with Image.open(clean_path) as cleaned:
+        assert cleaned.mode == "L"
 
 
 def _png_bytes(color: str = "white") -> bytes:

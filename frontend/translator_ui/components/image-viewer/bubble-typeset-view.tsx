@@ -8,7 +8,9 @@ import type { TextBlock } from "@/lib/types"
 import type { EditAction } from "@/hooks/use-box-transform"
 import { fontFamilyCssStack } from "@/lib/font-registry"
 import {
+  resolveBoldStrokeWidthPx,
   resolveCssFontWeight,
+  resolveStrongStrokeWidthPx,
   resolveTextAntialiasingCss,
   splitHangingPunctuation,
   useHangingPunctuationSettings,
@@ -22,6 +24,8 @@ export interface BubbleTypesetViewProps {
   screenLines: string[]
   isEllipse: boolean
   isWhiteText: boolean
+  textFillColor: string
+  textStrokeColor: string
   isSelected: boolean
   showJapOverlay: boolean
   currentX: number
@@ -44,6 +48,8 @@ export function BubbleTypesetView({
   screenLines,
   isEllipse,
   isWhiteText,
+  textFillColor,
+  textStrokeColor,
   isSelected,
   showJapOverlay,
   currentX,
@@ -63,11 +69,28 @@ export function BubbleTypesetView({
   const hangingEnabled = hangingSettings.enabled && box.hangingPunctuation !== false
   const textAntialiasing = useTextAntialiasingSettings()
   const pageMetrics = usePageImageMetrics()
-  const textAntialiasingStyle = resolveTextAntialiasingCss(textAntialiasing.mode, {
+  const baseTextStyle = resolveTextAntialiasingCss(textAntialiasing.mode, {
     fontSizePx: finalScreenFontSize,
     pageHeightPx: pageMetrics.clientH,
-    textColor: isWhiteText ? "#ffffff" : "#000000",
+    textColor: textFillColor,
   })
+  const strongStrokeWidth =
+    textAntialiasing.mode === "strong"
+      ? resolveStrongStrokeWidthPx(finalScreenFontSize)
+      : 0
+  const boldStrokeWidth = box.isBold
+    ? resolveBoldStrokeWidthPx(finalScreenFontSize)
+    : 0
+  const thickenStrokeWidth = strongStrokeWidth + boldStrokeWidth
+  const textAntialiasingStyle: React.CSSProperties =
+    thickenStrokeWidth > 0
+      ? {
+          ...baseTextStyle,
+          WebkitTextStrokeWidth: `${thickenStrokeWidth.toFixed(2)}px`,
+          WebkitTextStrokeColor: textFillColor,
+          paintOrder: "stroke fill",
+        }
+      : baseTextStyle
 
   return (
     <div
@@ -76,7 +99,6 @@ export function BubbleTypesetView({
       onDoubleClick={onDoubleClick}
       className={[
         "group absolute flex flex-col items-center justify-center select-none cursor-move bg-transparent",
-        isWhiteText ? "text-white" : "text-black",
         box.isItalic ? "italic" : "not-italic",
         isSelected ? "z-30" : showJapOverlay ? "hover:z-30 z-10" : "z-10",
         !isEllipse &&
@@ -95,13 +117,14 @@ export function BubbleTypesetView({
         transformOrigin: "center center",
         fontFamily: fontFamilyCssStack(currentFont),
         fontWeight: resolveCssFontWeight(box.isBold),
+        color: textFillColor,
         fontSize: `${finalScreenFontSize}px`,
         lineHeight: `${finalScreenLineHeight}px`,
         ...(box.hasStroke
           ? {
               textShadow: buildTextStrokeShadow(
                 finalScreenStrokeWidth,
-                isWhiteText ? "#000" : "#fff"
+                textStrokeColor
               ),
             }
           : {}),

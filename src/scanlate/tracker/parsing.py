@@ -16,6 +16,7 @@ PLATFORM_NAMES = {
     "webry": "Sunday Webry",
     "kuragebunch": "Kurage Bunch",
     "championcross": "Champion Cross",
+    "6b": "6B Manga",
     "other": "Другое",
 }
 
@@ -143,6 +144,8 @@ def detect_platform(url: str) -> str:
         return "kuragebunch"
     if host.endswith("championcross.jp"):
         return "championcross"
+    if host == "6b-manga.com" or host.endswith(".6b-manga.com"):
+        return "6b"
     return "other"
 
 
@@ -166,6 +169,12 @@ def normalize_source_url(url: str, platform: str | None = None) -> str:
         match = re.search(r"/series/([0-9a-zA-Z]+)", parts.path)
         if match:
             return f"https://championcross.jp/series/{match.group(1)}"
+        return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/") or "/", "", ""))
+    if platform == "6b":
+        match = re.search(r"/(?:w|read)/([0-9A-HJKMNP-TV-Za-z]{26})", parts.path)
+        if match:
+            kind = "read" if "/read/" in parts.path else "w"
+            return f"https://6b-manga.com/{kind}/{match.group(1)}"
         return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/") or "/", "", ""))
     return raw
 

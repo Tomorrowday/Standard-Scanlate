@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback, useRef } from "react"
 import type { TitleSettings } from "@/lib/types"
 import { getGlobalSettings, updateTitleSettings } from "@/lib/api"
 import { DEFAULT_STROKE_WIDTH } from "@/lib/typeset/stroke"
+import { DEFAULT_LINE_HEIGHT_RATIO } from "@/lib/typeset/line-height"
 import { DEFAULT_TEXT_ANTIALIASING_MODE } from "@/lib/typeset/text-antialiasing"
 
 const DEFAULT_GLOBAL_SETTINGS: TitleSettings = {
@@ -18,6 +19,7 @@ const DEFAULT_GLOBAL_SETTINGS: TitleSettings = {
   hanging_punctuation_max_chars: 1,
   default_stroke: false,
   stroke_width: DEFAULT_STROKE_WIDTH,
+  line_height: DEFAULT_LINE_HEIGHT_RATIO,
   text_antialiasing: DEFAULT_TEXT_ANTIALIASING_MODE,
   font_bubble: "v_CCFaceFront",
   font_thought: "v_CCFaceFront",
@@ -45,8 +47,6 @@ export interface UseMangaSettingsReturn {
   setTitleFontSize: React.Dispatch<React.SetStateAction<number>>
   autoFontScaleWithBase: boolean
   setAutoFontScaleWithBase: React.Dispatch<React.SetStateAction<boolean>>
-  isApplyingChapterFont: boolean
-  setIsApplyingChapterFont: React.Dispatch<React.SetStateAction<boolean>>
   handleTitleFontSizeChange: (newSize: number) => void
   handleAutoFontScaleWithBaseChange: (enabled: boolean) => void
   handleTitleSelected: (
@@ -62,7 +62,6 @@ export function useMangaSettings(): UseMangaSettingsReturn {
   const [titleFontSize, setTitleFontSize] = useState<number>(14)
   // Переключатель «умножать Auto-кегль на базовый кегль тайтла».
   const [autoFontScaleWithBase, setAutoFontScaleWithBase] = useState<boolean>(true)
-  const [isApplyingChapterFont, setIsApplyingChapterFont] = useState(false)
 
   // Глобальные настройки приложения
   const [globalSettings, setGlobalSettings] = useState<TitleSettings>(DEFAULT_GLOBAL_SETTINGS)
@@ -147,8 +146,6 @@ export function useMangaSettings(): UseMangaSettingsReturn {
     setTitleFontSize,
     autoFontScaleWithBase,
     setAutoFontScaleWithBase,
-    isApplyingChapterFont,
-    setIsApplyingChapterFont,
     handleTitleFontSizeChange,
     handleAutoFontScaleWithBaseChange,
     handleTitleSelected,

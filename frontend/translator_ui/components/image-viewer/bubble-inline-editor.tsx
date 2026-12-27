@@ -9,7 +9,11 @@ import type { ReflowOptions } from "@/lib/typeset"
 import type { BubbleReflowedState } from "./use-bubble-screen-layout"
 import { useBubbleInlineEditor } from "./use-bubble-inline-editor"
 import { fontFamilyCssStack } from "@/lib/font-registry"
-import { resolveCssFontWeight } from "@/lib/typeset"
+import {
+  resolveBoldStrokeWidthPx,
+  resolveCssFontWeight,
+  resolveTextFillColor,
+} from "@/lib/typeset"
 
 export interface BubbleInlineEditorProps {
   box: TextBlock
@@ -128,6 +132,15 @@ export function BubbleInlineEditor({
             fontWeight: resolveCssFontWeight(box.isBold),
             fontSize: `${Math.max(11, finalScreenFontSize)}px`,
             lineHeight: `${Math.max(13, finalScreenLineHeight)}px`,
+            ...(box.isBold
+              ? {
+                  WebkitTextStrokeWidth: `${resolveBoldStrokeWidthPx(
+                    Math.max(11, finalScreenFontSize)
+                  ).toFixed(2)}px`,
+                  WebkitTextStrokeColor: isWhiteText ? "#ffffff" : "#000000",
+                  paintOrder: "stroke fill",
+                }
+              : {}),
           }}
         />
       </div>
