@@ -14,6 +14,7 @@ import {
   getProjectTree,
   scanProjectFolder,
   rescanProject,
+  syncChapterFiles,
   addChapterToProject,
   deleteChapter,
   deleteProject,
@@ -23,7 +24,18 @@ import { SidebarModals } from "@/components/sidebar/sidebar-modals"
 import { SidebarTitleControls } from "@/components/sidebar/sidebar-title-controls"
 import { SidebarChapterTree } from "@/components/sidebar/sidebar-chapter-tree"
 import { currentTranslatorDeepLink } from "@/lib/deep-link"
-import { confirmAction, notifyError, notifySuccess } from "@/lib/ui-feedback"
+import { confirmAction, notifyError, notifySuccess, notifyWarning } from "@/lib/ui-feedback"
+
+function notifySyncExtras(orphanFiles: string[], warnings: string[]) {
+  if (orphanFiles.length > 0) {
+    const shown = orphanFiles.slice(0, 6).join(", ")
+    const rest = orphanFiles.length > 6 ? ` и ещё ${orphanFiles.length - 6}` : ""
+    notifyWarning(`Остались файлы без страниц (не удалялись): ${shown}${rest}.`, 9000)
+  }
+  if (warnings.length > 0) {
+    notifyWarning(warnings.join(" "), 9000)
+  }
+}
 
 export interface SidebarProps {
   currentPageId: number | null
@@ -31,6 +43,8 @@ export interface SidebarProps {
   refreshTrigger?: number
   onSelectPage: (page: PageItem, chapterPages?: PageItem[]) => void
   onChapterDeleted?: (chapterId: number) => void
+  /** Дерево перечитано после сверки с диском: обновить открытую страницу/главу. */
+  onDiskSynced?: (tree: ProjectTree | null) => void
   onTitleSelected?: (
     titleId: number,
     defaultFontSize?: number,
@@ -45,6 +59,7 @@ export function Sidebar({
   refreshTrigger,
   onSelectPage,
   onChapterDeleted,
+  onDiskSynced,
   onTitleSelected,
   onTitleDeleted,
 }: SidebarProps) {
@@ -56,6 +71,7 @@ export function Sidebar({
 
   const [loadingTree, setLoadingTree] = useState(false)
   const [isRescanning, setIsRescanning] = useState(false)
+  const [syncingChapterId, setSyncingChapterId] = useState<number | null>(null)
 
   const [showScanModal, setShowScanModal] = useState(false)
   const [showAddChapterModal, setShowAddChapterModal] = useState(false)
@@ -105,7 +121,7 @@ export function Sidebar({
   // Отсекает устаревший ответ дерева при быстром переключении тайтлов.
   const treeReqSeqRef = useRef(0)
 
-  const loadTree = useCallback(async (titleId: number) => {
+  const loadTree = useCallback(async (titleId: number): Promise<ProjectTree | null> => {
     const seq = ++treeReqSeqRef.current
     const isFirstLoadOrSwitch = loadedTitleIdRef.current !== titleId
     if (isFirstLoadOrSwitch) {
@@ -115,7 +131,7 @@ export function Sidebar({
     try {
       const tree = await getProjectTree(titleId)
       // Пока шёл запрос, пользователь мог выбрать другой тайтл.
-      if (seq !== treeReqSeqRef.current) return
+      if (seq !== treeReqSeqRef.current) return null
       setProjectTree(tree)
       loadedTitleIdRef.current = titleId
       onTitleSelected?.(
@@ -150,12 +166,14 @@ export function Sidebar({
           })
         }
       }
+      return tree
     } catch (e) {
-      if (seq !== treeReqSeqRef.current) return
+      if (seq !== treeReqSeqRef.current) return null
       console.error("Ошибка загрузки глав:", e)
       // Тайтл мог быть удалён: не оставляем чужое/устаревшее дерево в UI.
       loadedTitleIdRef.current = null
       setProjectTree(null)
+      return null
     } finally {
       if (isFirstLoadOrSwitch && seq === treeReqSeqRef.current) setLoadingTree(false)
     }
@@ -233,12 +251,40 @@ export function Sidebar({
     setIsRescanning(true)
     try {
       const res = await rescanProject(selectedTitleId)
-      notifySuccess(res.message || "Сканирование завершено!")
-      await loadTree(selectedTitleId)
+      notifySuccess(res.message || "Сверка завершена!")
+      notifySyncExtras(res.orphan_files || [], res.warnings || [])
+      const tree = await loadTree(selectedTitleId)
+      onDiskSynced?.(tree)
     } catch (err) {
-      notifyError("Ошибка повторного сканирования: " + String(err))
+      notifyError("Ошибка сверки с диском: " + String(err))
     } finally {
       setIsRescanning(false)
+    }
+  }
+
+  const handleSyncChapter = async (
+    e: React.MouseEvent,
+    chapterId: number,
+    chapterNumber: string
+  ) => {
+    e.stopPropagation()
+    if (syncingChapterId !== null) return
+    setSyncingChapterId(chapterId)
+    try {
+      const res = await syncChapterFiles(chapterId)
+      notifySuccess(res.message || `Глава ${chapterNumber}: сверка завершена`)
+      const orphans = (res.orphan_files || []).map(
+        (path) => `Глава ${chapterNumber}: ${path}`
+      )
+      notifySyncExtras(orphans, res.warnings || [])
+      if (selectedTitleId) {
+        const tree = await loadTree(selectedTitleId)
+        onDiskSynced?.(tree)
+      }
+    } catch (err) {
+      notifyError("Ошибка сверки главы с диском: " + String(err))
+    } finally {
+      setSyncingChapterId(null)
     }
   }
 
@@ -342,8 +388,10 @@ export function Sidebar({
         loadingTree={loadingTree}
         expandedChapters={expandedChapters}
         currentPageId={currentPageId}
+        syncingChapterId={syncingChapterId}
         onToggleChapter={toggleChapter}
         onDeleteChapter={handleDeleteChapter}
+        onSyncChapter={handleSyncChapter}
         onSelectPage={onSelectPage}
       />
 

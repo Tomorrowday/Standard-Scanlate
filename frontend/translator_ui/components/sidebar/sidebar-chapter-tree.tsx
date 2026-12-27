@@ -8,6 +8,7 @@ import {
   FileImage,
   Folder,
   Loader2,
+  RefreshCw,
 } from "lucide-react"
 import type { ProjectTree, PageItem, PageStatus, ChapterItem } from "@/lib/types"
 
@@ -25,8 +26,10 @@ export interface SidebarChapterTreeProps {
   loadingTree: boolean
   expandedChapters: Record<number, boolean>
   currentPageId: number | null
+  syncingChapterId?: number | null
   onToggleChapter: (chapterId: number) => void
   onDeleteChapter: (e: React.MouseEvent, chapterId: number, chapterNum: string) => void
+  onSyncChapter?: (e: React.MouseEvent, chapterId: number, chapterNum: string) => void
   onSelectPage: (page: PageItem, chapterPages: PageItem[]) => void
 }
 
@@ -35,8 +38,10 @@ export function SidebarChapterTree({
   loadingTree,
   expandedChapters,
   currentPageId,
+  syncingChapterId = null,
   onToggleChapter,
   onDeleteChapter,
+  onSyncChapter,
   onSelectPage,
 }: SidebarChapterTreeProps) {
   return (
@@ -70,13 +75,29 @@ export function SidebarChapterTree({
                     <span className="ml-1 text-[10px] text-slate-600">({ch.pages.length}p)</span>
                   </button>
 
-                  <button
-                    onClick={(e) => onDeleteChapter(e, ch.id, ch.chapter_number)}
-                    className="rounded p-1 text-slate-600 opacity-0 group-hover/ch:opacity-100 hover:bg-slate-800 hover:text-rose-400 transition-all"
-                    title="Удалить только эту главу"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
+                  <div className="flex items-center gap-0.5">
+                    {onSyncChapter && (
+                      <button
+                        onClick={(e) => onSyncChapter(e, ch.id, ch.chapter_number)}
+                        disabled={syncingChapterId !== null}
+                        className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-sky-300 transition-colors disabled:opacity-50"
+                        title="Сверить главу с диском: удалённые/новые страницы, заменённые raw/clean"
+                      >
+                        {syncingChapterId === ch.id ? (
+                          <Loader2 className="h-3 w-3 animate-spin text-sky-400" />
+                        ) : (
+                          <RefreshCw className="h-3 w-3" />
+                        )}
+                      </button>
+                    )}
+                    <button
+                      onClick={(e) => onDeleteChapter(e, ch.id, ch.chapter_number)}
+                      className="rounded p-1 text-slate-600 opacity-0 group-hover/ch:opacity-100 hover:bg-slate-800 hover:text-rose-400 transition-all"
+                      title="Удалить только эту главу"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
 
                 {isExpanded && (

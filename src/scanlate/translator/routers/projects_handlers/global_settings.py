@@ -10,6 +10,11 @@ from scanlate.translator.config import (
 from scanlate.translator.logger import logger
 from scanlate.translator.services.page_service_ops.active_settings import invalidate_global_settings_cache
 from scanlate.translator.services.page_service_ops.free_text_reshape import clamp_free_text_aspect_ratio
+from scanlate.translator.services.clean_history import (
+    DEFAULT_CLEAN_UNDO_STEPS,
+    normalize_clean_undo_steps,
+    trim_clean_histories_to_limit,
+)
 
 STROKE_WIDTH_DEFAULT = 2.0
 STROKE_WIDTH_MIN = 0.5
@@ -123,6 +128,7 @@ def get_global_settings_endpoint():
         "clean_lama_thought": 0,
         "clean_lama_free_text": 1,
         "clean_lama_sfx": 1,
+        "clean_undo_steps": DEFAULT_CLEAN_UNDO_STEPS,
     }
 
     settings["auto_oval_bubble"] = bool(settings.get("auto_oval_bubble", 1))
@@ -198,6 +204,9 @@ def get_global_settings_endpoint():
     settings["clean_lama_thought"] = bool(settings.get("clean_lama_thought", 0))
     settings["clean_lama_free_text"] = bool(settings.get("clean_lama_free_text", 1))
     settings["clean_lama_sfx"] = bool(settings.get("clean_lama_sfx", 1))
+    settings["clean_undo_steps"] = normalize_clean_undo_steps(
+        settings.get("clean_undo_steps", DEFAULT_CLEAN_UNDO_STEPS)
+    )
 
     return {"success": True, "settings": settings}
 
@@ -405,6 +414,12 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
         raw = current.get("clean_lama_sfx")
         clean_lama_sfx_val = int(raw) if raw is not None else 1
 
+    clean_undo_steps_val = normalize_clean_undo_steps(
+        req.clean_undo_steps
+        if req.clean_undo_steps is not None
+        else current.get("clean_undo_steps", DEFAULT_CLEAN_UNDO_STEPS)
+    )
+
     with db_session() as cur:
         cur.execute(
             """
@@ -416,8 +431,9 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 export_format, brush_model, brush_threshold, brush_extra_dilate, brush_max_side, default_stroke,
                 stroke_width, line_height, text_antialiasing, auto_reshape_free_text, free_text_aspect_ratio,
                 auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx,
-                clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx
-            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx,
+                clean_undo_steps
+            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 detector_model = excluded.detector_model,
                 ocr_model = excluded.ocr_model,
@@ -454,9 +470,10 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 clean_lama_bubble = excluded.clean_lama_bubble,
                 clean_lama_thought = excluded.clean_lama_thought,
                 clean_lama_free_text = excluded.clean_lama_free_text,
-                clean_lama_sfx = excluded.clean_lama_sfx
+                clean_lama_sfx = excluded.clean_lama_sfx,
+                clean_undo_steps = excluded.clean_undo_steps
             """,
-            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, hanging_punctuation_val, hanging_punctuation_max_chars_val, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, line_height_val, text_antialiasing_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val)
+            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, hanging_punctuation_val, hanging_punctuation_max_chars_val, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, line_height_val, text_antialiasing_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val, clean_undo_steps_val)
         )
 
         cur.execute("SELECT show_sfx FROM global_settings WHERE id = 1")
@@ -465,6 +482,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
 
     # Настройки изменились — следующий читатель обязан увидеть новые значения.
     invalidate_global_settings_cache()
+    trim_clean_histories_to_limit(clean_undo_steps_val)
 
     logger.info(f"Глобальные настройки обновлены: сжатие={bool(downscale)}, show_sfx={actual_show_sfx}.")
     return {
@@ -506,6 +524,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
             "clean_lama_thought": bool(clean_lama_thought_val),
             "clean_lama_free_text": bool(clean_lama_free_text_val),
             "clean_lama_sfx": bool(clean_lama_sfx_val),
+            "clean_undo_steps": clean_undo_steps_val,
         }
     }
 

@@ -90,12 +90,37 @@ export function toPageBlocksPayload(blocks: TextBlock[]): PageBlockPayload[] {
   }))
 }
 
-export function getPageImageUrl(pageId: number): string {
-  return `${API_BASE_URL}/api/pages/${pageId}/image`
+function pageImageUrl(
+  pageId: number,
+  suffix: "image" | "clean-image",
+  version?: string | number | null,
+  cacheBuster?: string | number | null
+): string {
+  const params = new URLSearchParams()
+  if (version !== undefined && version !== null && String(version) !== "") {
+    params.set("v", String(version))
+  }
+  if (cacheBuster !== undefined && cacheBuster !== null && String(cacheBuster) !== "") {
+    params.set("t", String(cacheBuster))
+  }
+  const query = params.toString()
+  return `${API_BASE_URL}/api/pages/${pageId}/${suffix}${query ? `?${query}` : ""}`
 }
 
-export function getPageCleanImageUrl(pageId: number): string {
-  return `${API_BASE_URL}/api/pages/${pageId}/clean-image`
+export function getPageImageUrl(
+  pageId: number,
+  version?: string | number | null,
+  cacheBuster?: string | number | null
+): string {
+  return pageImageUrl(pageId, "image", version, cacheBuster)
+}
+
+export function getPageCleanImageUrl(
+  pageId: number,
+  version?: string | number | null,
+  cacheBuster?: string | number | null
+): string {
+  return pageImageUrl(pageId, "clean-image", version, cacheBuster)
 }
 
 export async function releaseVram() {

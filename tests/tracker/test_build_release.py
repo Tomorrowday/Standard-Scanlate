@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,3 +65,26 @@ def test_collect_files_keeps_src_packages_with_runtime_names(tmp_path):
         assert relative in got
     for relative in excluded:
         assert relative not in got
+
+
+def test_build_release_adds_base_prompt_to_user_data_path(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    prompt_source = root / build_release.RELEASE_PROMPT_SOURCE
+    prompt_source.parent.mkdir(parents=True)
+    prompt_source.write_text("base prompt\n", encoding="utf-8")
+    for relative in (
+        "frontend/web/dist/index.html",
+        "frontend/translator_ui/out/index.html",
+    ):
+        _touch(root / relative)
+    monkeypatch.setattr(build_release, "ROOT", root)
+
+    archive, _checksum = build_release.build_release(tmp_path / "out", "1.0.0")
+
+    with zipfile.ZipFile(archive) as zf:
+        names = set(zf.namelist())
+        assert build_release.RELEASE_PROMPT_ARCHIVE_PATH in names
+        assert (
+            zf.read(build_release.RELEASE_PROMPT_ARCHIVE_PATH)
+            == prompt_source.read_bytes()
+        )

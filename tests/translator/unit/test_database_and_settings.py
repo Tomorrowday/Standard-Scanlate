@@ -85,6 +85,7 @@ def test_safe_migration_adds_missing_columns(tmp_path, monkeypatch):
         "clean_lama_thought",
         "clean_lama_free_text",
         "clean_lama_sfx",
+        "clean_undo_steps",
         "stroke_width",
         "line_height",
         "text_antialiasing",
@@ -315,6 +316,28 @@ def test_text_antialiasing_default_normalize_and_partial_update():
     update_global_settings_endpoint(UpdateTitleSettingsRequest(font_bubble="Betina Script"))
     final = get_active_global_settings()
     assert final["text_antialiasing"] == "sharp"
+
+
+def test_clean_undo_steps_setting_is_clamped_and_returned():
+    from scanlate.translator.routers.projects_handlers.global_settings import (
+        get_global_settings_endpoint,
+        update_global_settings_endpoint,
+    )
+
+    invalidate_global_settings_cache()
+    defaults = get_global_settings_endpoint()["settings"]
+    assert defaults["clean_undo_steps"] == 5
+
+    res = update_global_settings_endpoint(UpdateTitleSettingsRequest(clean_undo_steps=7))
+    assert res["settings"]["clean_undo_steps"] == 7
+    assert get_active_global_settings()["clean_undo_steps"] == 7
+
+    res = update_global_settings_endpoint(UpdateTitleSettingsRequest(clean_undo_steps=99))
+    assert res["settings"]["clean_undo_steps"] == 20
+
+    res = update_global_settings_endpoint(UpdateTitleSettingsRequest(clean_undo_steps=-3))
+    assert res["settings"]["clean_undo_steps"] == 0
+    assert get_global_settings_endpoint()["settings"]["clean_undo_steps"] == 0
 
 
 def test_get_active_global_settings_reads_database_and_caches():

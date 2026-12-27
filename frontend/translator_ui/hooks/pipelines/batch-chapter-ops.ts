@@ -61,8 +61,8 @@ export async function exportBakePageOp(ctx: BatchChapterOpsContext, page: PageIt
   }
 
   const baseImgUrl = cleanPath
-    ? `${getPageCleanImageUrl(page.id)}?t=${Date.now()}`
-    : getPageImageUrl(page.id)
+    ? getPageCleanImageUrl(page.id, fresh.clean_version, Date.now())
+    : getPageImageUrl(page.id, fresh.source_version, Date.now())
 
   const baseImg = await loadImage(baseImgUrl)
   const blob = await bakePageBlob(

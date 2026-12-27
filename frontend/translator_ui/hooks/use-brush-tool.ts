@@ -1,12 +1,31 @@
 // manga_ui/hooks/use-brush-tool.ts
 /**
  * Хук кисти ретуши и очистки (холст, мазки, экспорт маски).
+ *
+ * Два режима нанесения:
+ * - instant  — текущее поведение: мазок сразу уходит на очистку;
+ * - deferred — мазки копятся в маске, ластик корректирует её, а отправка
+ *   на очистку происходит по кнопке «Применить».
  */
 
 import { useRef, useState, useCallback, useEffect } from "react"
 import type { BrushMaskRect } from "@/lib/api/pages"
+import { notifyError, notifyWarning } from "@/lib/ui-feedback"
+import {
+  MASK_OVERLAY_COLOR,
+  clientToImagePoint,
+  drawMaskDot,
+  drawMaskSegment,
+  redrawMaskCanvas,
+  renderMaskExport,
+  type BrushPaintTool,
+  type BrushWorkflow,
+  type MaskPoint,
+  type MaskStroke,
+} from "@/lib/brush-mask"
 
 export type BrushMode = "lama" | "white" | "black"
+export type { BrushPaintTool, BrushWorkflow }
 
 export type BrushWheelModifier = "shift" | "ctrl" | "alt"
 
@@ -29,6 +48,9 @@ export const BRUSH_WHEEL_MODIFIER_LABEL = brushWheelModifierLabel(BRUSH_WHEEL_MO
 /** Шаг изменения размера кисти за один «щелчок» колеса, px. */
 const BRUSH_WHEEL_STEP = 4
 
+/** Прозрачность накопленной маски на экране (цвет непрозрачный, чтобы не было швов). */
+const DEFERRED_OVERLAY_OPACITY = "0.62"
+
 function isBrushWheelModifierPressed(e: WheelEvent, modifier: BrushWheelModifier): boolean {
   if (modifier === "ctrl") return e.ctrlKey || e.metaKey
   if (modifier === "alt") return e.altKey
@@ -37,43 +59,75 @@ function isBrushWheelModifierPressed(e: WheelEvent, modifier: BrushWheelModifier
 
 export interface UseBrushToolProps {
   imgRef: React.RefObject<HTMLImageElement | null>
+  /** id открытой страницы: при смене недорисованная маска сбрасывается. */
+  pageId?: number | null
   brushSize: number
   brushMode: BrushMode
+  brushWorkflow: BrushWorkflow
+  brushTool: BrushPaintTool
   imageSrc: string | null
-  onBrushClean?: (maskBase64: string, mode: BrushMode, maskRect?: BrushMaskRect) => Promise<void>
+  /** Увеличивается родителем, когда нужно принудительно сбросить накопленную маску. */
+  maskResetKey?: number
+  /** true — маска применена успешно; false — запрос не удался и маску нужно сохранить. */
+  onBrushClean?: (maskBase64: string, mode: BrushMode, maskRect?: BrushMaskRect) => Promise<boolean | void>
   /** Изменение размера кисти (вызывается колесом мыши с зажатым модификатором). */
   onBrushResize?: (delta: number) => void
+  /** Сообщает родителю, есть ли непустой набросок маски. */
+  onDraftChange?: (hasDraft: boolean) => void
 }
 
 export interface UseBrushToolReturn {
   brushCanvasRef: React.RefObject<HTMLCanvasElement | null>
   cursorRef: React.RefObject<HTMLDivElement | null>
   isBrushProcessing: boolean
+  /** Количество мазков в накопленной маске. */
+  maskStrokeCount: number
   handleBrushMouseDown: (e: React.MouseEvent<HTMLCanvasElement>) => void
   handleBrushMouseMove: (e: React.MouseEvent<HTMLCanvasElement>) => void
   handleBrushMouseUp: () => Promise<void>
   handleBrushMouseLeave: () => void
+  handleApplyMask: () => Promise<boolean>
+  handleClearMask: () => void
 }
 
 export function useBrushTool({
   imgRef,
+  pageId = null,
   brushSize,
   brushMode,
+  brushWorkflow,
+  brushTool,
   imageSrc,
+  maskResetKey = 0,
   onBrushClean,
   onBrushResize,
+  onDraftChange,
 }: UseBrushToolProps): UseBrushToolReturn {
   const brushCanvasRef = useRef<HTMLCanvasElement>(null)
   const cursorRef = useRef<HTMLDivElement>(null)
 
-  const [isBrushPainting, setIsBrushPainting] = useState<boolean>(false)
   const [isBrushProcessing, setIsBrushProcessing] = useState<boolean>(false)
+  const [maskStrokeCount, setMaskStrokeCount] = useState<number>(0)
 
   // Пока идёт мазок, ResizeObserver/resize не должны перезаписывать размер
   // холста: это мгновенно стирает рисуемый мазок.
   const isBrushPaintingRef = useRef(false)
+  const isBrushProcessingRef = useRef(false)
 
-  // Bounding box текущего мазка в координатах экранного канваса.
+  // Накопленная маска (только для deferred). Мазки хранятся в координатах
+  // страницы, поэтому переживают изменение размера окна/панелей.
+  const strokesRef = useRef<MaskStroke[]>([])
+  const activeStrokeRef = useRef<MaskStroke | null>(null)
+  const lastScreenPointRef = useRef<{ x: number; y: number } | null>(null)
+
+  const pageIdRef = useRef(pageId)
+  pageIdRef.current = pageId
+  const workflowRef = useRef(brushWorkflow)
+  workflowRef.current = brushWorkflow
+  const toolRef = useRef(brushTool)
+  toolRef.current = brushTool
+
+  // Bounding box текущего мазка в координатах экранного канваса (instant).
   // Позволяет отправлять на бэкенд только кроп маски, а не полноразмерный PNG.
   const strokeBoundsRef = useRef<{
     minX: number
@@ -98,6 +152,35 @@ export function useBrushTool({
     [brushSize]
   )
 
+  const clearCanvas = useCallback(() => {
+    const canvas = brushCanvasRef.current
+    const ctx = canvas?.getContext("2d")
+    if (!canvas || !ctx) return
+    ctx.save()
+    ctx.globalCompositeOperation = "source-over"
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.restore()
+  }, [])
+
+  const redrawStoredMask = useCallback(() => {
+    const canvas = brushCanvasRef.current
+    if (!canvas) return
+    canvas.style.opacity = workflowRef.current === "deferred" ? DEFERRED_OVERLAY_OPACITY : "1"
+    if (workflowRef.current === "deferred") {
+      redrawMaskCanvas(canvas, strokesRef.current)
+    } else {
+      clearCanvas()
+    }
+  }, [clearCanvas])
+
+  const dropDraft = useCallback(() => {
+    strokesRef.current = []
+    activeStrokeRef.current = null
+    lastScreenPointRef.current = null
+    setMaskStrokeCount(0)
+    redrawStoredMask()
+  }, [redrawStoredMask])
+
   const syncBrushCanvasSize = useCallback(() => {
     const canvas = brushCanvasRef.current
     const img = imgRef.current
@@ -109,7 +192,9 @@ export function useBrushTool({
         canvas.height = img.clientHeight
       }
     }
-  }, [imgRef])
+    // Размер canvas сбрасывает bitmap — восстанавливаем накопленную маску.
+    redrawStoredMask()
+  }, [imgRef, redrawStoredMask])
 
   useEffect(() => {
     syncBrushCanvasSize()
@@ -130,6 +215,55 @@ export function useBrushTool({
     }
   }, [syncBrushCanvasSize, imageSrc, imgRef])
 
+  // Переключение режима нанесения: сразу приводим холст к нужному виду.
+  useEffect(() => {
+    const canvas = brushCanvasRef.current
+    if (!canvas) return
+    canvas.style.opacity = brushWorkflow === "deferred" ? DEFERRED_OVERLAY_OPACITY : "1"
+    if (brushWorkflow === "deferred") {
+      redrawMaskCanvas(canvas, strokesRef.current)
+    } else {
+      clearCanvas()
+    }
+  }, [brushWorkflow, clearCanvas])
+
+  // Принудительный сброс маски родителем (подтверждённая смена инструмента/страницы).
+  const lastResetKeyRef = useRef(maskResetKey)
+  useEffect(() => {
+    if (lastResetKeyRef.current === maskResetKey) return
+    lastResetKeyRef.current = maskResetKey
+    dropDraft()
+  }, [maskResetKey, dropDraft])
+
+  // Смена страницы без явного сброса: предупреждаем о потере наброска.
+  const prevPageIdRef = useRef(pageId)
+  useEffect(() => {
+    if (prevPageIdRef.current === pageId) return
+    prevPageIdRef.current = pageId
+    const hadDraft = strokesRef.current.length > 0
+    dropDraft()
+    if (hadDraft) {
+      notifyWarning("Неприменённая маска сброшена при переходе на другую страницу")
+    }
+  }, [pageId, dropDraft])
+
+  // Внешнее изменение изображения (очистка/откат) делает старую маску неактуальной.
+  const prevImageSrcRef = useRef(imageSrc)
+  useEffect(() => {
+    if (prevImageSrcRef.current === imageSrc) return
+    prevImageSrcRef.current = imageSrc
+    if (isBrushProcessingRef.current) return
+    if (strokesRef.current.length > 0) {
+      dropDraft()
+      notifyWarning("Изображение изменилось — неприменённая маска сброшена")
+    }
+  }, [imageSrc, dropDraft])
+
+  const hasDraft = maskStrokeCount > 0
+  useEffect(() => {
+    onDraftChange?.(hasDraft)
+  }, [hasDraft, onDraftChange])
+
   // Колесо мыши с зажатым модификатором меняет размер кисти. Слушатель нативный:
   // React-обёртка onWheel пассивная и не может отменить прокрутку/зум страницы.
   // Канвас существует только в режиме кисти, поэтому в Box колесо не вмешивается.
@@ -148,10 +282,11 @@ export function useBrushTool({
   }, [onBrushResize, imageSrc])
 
   const getBrushStrokeStyle = useCallback(() => {
+    if (brushWorkflow === "deferred") return MASK_OVERLAY_COLOR
     if (brushMode === "white") return "rgba(255, 255, 255, 0.95)"
     if (brushMode === "black") return "rgba(0, 0, 0, 0.95)"
     return "rgba(236, 72, 153, 0.65)"
-  }, [brushMode])
+  }, [brushMode, brushWorkflow])
 
   const getCanvasCoords = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = brushCanvasRef.current
@@ -167,7 +302,7 @@ export function useBrushTool({
     (e: React.MouseEvent<HTMLCanvasElement>) => {
       // Рисуем кистью только левой кнопкой.
       if (e.button !== 0) return
-      if (isBrushProcessing || !onBrushClean) return
+      if (isBrushProcessingRef.current || !onBrushClean) return
       syncBrushCanvasSize()
       const canvas = brushCanvasRef.current
       if (!canvas) return
@@ -175,7 +310,6 @@ export function useBrushTool({
       if (!ctx) return
 
       isBrushPaintingRef.current = true
-      setIsBrushPainting(true)
       const { x, y } = getCanvasCoords(e)
       strokeBoundsRef.current = null
       extendStrokeBounds(x, y)
@@ -185,6 +319,18 @@ export function useBrushTool({
         cursorRef.current.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`
       }
 
+      if (brushWorkflow === "deferred") {
+        const rect = canvas.getBoundingClientRect()
+        const point = clientToImagePoint(e.clientX, e.clientY, rect)
+        const size = rect.width > 0 ? brushSize / rect.width : 0.01
+        const erase = brushTool === "eraser"
+        activeStrokeRef.current = { points: [point], size, erase }
+        lastScreenPointRef.current = { x, y }
+        drawMaskDot(ctx, x, y, brushSize, erase)
+        return
+      }
+
+      ctx.globalCompositeOperation = "source-over"
       const color = getBrushStrokeStyle()
       ctx.strokeStyle = color
       ctx.fillStyle = color
@@ -199,7 +345,16 @@ export function useBrushTool({
       ctx.beginPath()
       ctx.moveTo(x, y)
     },
-    [isBrushProcessing, onBrushClean, syncBrushCanvasSize, getCanvasCoords, getBrushStrokeStyle, brushSize, extendStrokeBounds]
+    [
+      onBrushClean,
+      syncBrushCanvasSize,
+      getCanvasCoords,
+      extendStrokeBounds,
+      brushWorkflow,
+      brushSize,
+      brushTool,
+      getBrushStrokeStyle,
+    ]
   )
 
   const handleBrushMouseMove = useCallback(
@@ -211,28 +366,59 @@ export function useBrushTool({
         cursorRef.current.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`
       }
 
-      if (isBrushPainting) {
-        const canvas = brushCanvasRef.current
-        if (!canvas) return
-        const ctx = canvas.getContext("2d")
-        if (!ctx) return
+      if (!isBrushPaintingRef.current) return
+      const canvas = brushCanvasRef.current
+      if (!canvas) return
+      const ctx = canvas.getContext("2d")
+      if (!ctx) return
 
-        ctx.lineTo(x, y)
-        ctx.stroke()
-        extendStrokeBounds(x, y)
+      if (workflowRef.current === "deferred") {
+        const stroke = activeStrokeRef.current
+        if (!stroke) return
+        const rect = canvas.getBoundingClientRect()
+        const point = clientToImagePoint(e.clientX, e.clientY, rect)
+        const prev = stroke.points[stroke.points.length - 1]
+        // Не копим микродвижения мыши на одном месте.
+        if (Math.abs(point.x - prev.x) + Math.abs(point.y - prev.y) > 0.00005) {
+          stroke.points.push(point)
+        }
+        const prevScreen = lastScreenPointRef.current ?? { x, y }
+        drawMaskSegment(ctx, prevScreen, { x, y }, brushSize, stroke.erase)
+        lastScreenPointRef.current = { x, y }
+        return
       }
+
+      ctx.lineTo(x, y)
+      ctx.stroke()
+      extendStrokeBounds(x, y)
     },
-    [getCanvasCoords, isBrushPainting, extendStrokeBounds]
+    [getCanvasCoords, extendStrokeBounds, brushSize]
   )
 
+  const finishDeferredStroke = useCallback(() => {
+    const stroke = activeStrokeRef.current
+    activeStrokeRef.current = null
+    lastScreenPointRef.current = null
+    if (stroke && stroke.points.length > 0) {
+      strokesRef.current = [...strokesRef.current, stroke]
+      setMaskStrokeCount(strokesRef.current.length)
+    }
+  }, [])
+
   const handleBrushMouseUp = useCallback(async () => {
-    if (!isBrushPainting) return
-    setIsBrushPainting(false)
+    if (!isBrushPaintingRef.current) return
+    isBrushPaintingRef.current = false
 
     const screenCanvas = brushCanvasRef.current
     const img = imgRef.current
     if (!screenCanvas || !img || !onBrushClean) {
-      isBrushPaintingRef.current = false
+      activeStrokeRef.current = null
+      return
+    }
+
+    if (workflowRef.current === "deferred") {
+      // В режиме маски отпускание мыши лишь фиксирует мазок — запрос не отправляем.
+      finishDeferredStroke()
       return
     }
 
@@ -244,10 +430,10 @@ export function useBrushTool({
       img.naturalHeight <= 0
     ) {
       console.warn("Кисть: канвас или изображение ещё не готовы")
-      isBrushPaintingRef.current = false
       return
     }
 
+    isBrushProcessingRef.current = true
     setIsBrushProcessing(true)
 
     try {
@@ -255,7 +441,6 @@ export function useBrushTool({
       const scaleY = img.naturalHeight / screenCanvas.height
       if (!Number.isFinite(scaleX) || !Number.isFinite(scaleY)) {
         console.warn("Кисть: некорректный масштаб канваса", { scaleX, scaleY })
-        setIsBrushProcessing(false)
         return
       }
 
@@ -304,8 +489,7 @@ export function useBrushTool({
         oCtx.putImageData(imgData, 0, 0)
 
         const maskBase64 = offscreen.toDataURL("image/png")
-        const sCtx = screenCanvas.getContext("2d")
-        sCtx?.clearRect(0, 0, screenCanvas.width, screenCanvas.height)
+        clearCanvas()
 
         await onBrushClean(maskBase64, brushMode, {
           x: natX,
@@ -317,27 +501,73 @@ export function useBrushTool({
     } catch (err) {
       console.error("Ошибка применения кисти:", err)
     } finally {
-      isBrushPaintingRef.current = false
+      isBrushProcessingRef.current = false
       setIsBrushProcessing(false)
     }
-  }, [isBrushPainting, imgRef, onBrushClean, brushMode])
+  }, [imgRef, onBrushClean, brushMode, clearCanvas, finishDeferredStroke])
 
   const handleBrushMouseLeave = useCallback(() => {
     if (cursorRef.current) {
       cursorRef.current.style.display = "none"
     }
-    if (isBrushPainting) {
-      handleBrushMouseUp()
+    if (isBrushPaintingRef.current) {
+      void handleBrushMouseUp()
     }
-  }, [isBrushPainting, handleBrushMouseUp])
+  }, [handleBrushMouseUp])
+
+  const handleApplyMask = useCallback(async (): Promise<boolean> => {
+    if (isBrushProcessingRef.current || !onBrushClean) return false
+    if (workflowRef.current !== "deferred") return false
+    if (strokesRef.current.length === 0) {
+      notifyWarning("Маска пуста — закрасьте область кистью")
+      return false
+    }
+    const img = imgRef.current
+    if (!img || img.naturalWidth <= 0 || img.naturalHeight <= 0) return false
+
+    const targetPageId = pageIdRef.current
+    const strokes = strokesRef.current
+    isBrushProcessingRef.current = true
+    setIsBrushProcessing(true)
+
+    try {
+      const exported = renderMaskExport(strokes, img.naturalWidth, img.naturalHeight)
+      if (!exported) {
+        notifyWarning("Маска пуста — все области стёрты ластиком")
+        dropDraft()
+        return false
+      }
+
+      const ok = await onBrushClean(exported.maskBase64, brushMode, exported.maskRect)
+      if (ok === true && pageIdRef.current === targetPageId) {
+        dropDraft()
+      }
+      return ok === true
+    } catch (err) {
+      console.error("Ошибка применения маски:", err)
+      notifyError("Не удалось подготовить маску: " + String(err))
+      return false
+    } finally {
+      isBrushProcessingRef.current = false
+      setIsBrushProcessing(false)
+    }
+  }, [imgRef, onBrushClean, brushMode, dropDraft])
+
+  const handleClearMask = useCallback(() => {
+    if (isBrushProcessingRef.current) return
+    dropDraft()
+  }, [dropDraft])
 
   return {
     brushCanvasRef,
     cursorRef,
     isBrushProcessing,
+    maskStrokeCount,
     handleBrushMouseDown,
     handleBrushMouseMove,
     handleBrushMouseUp,
     handleBrushMouseLeave,
+    handleApplyMask,
+    handleClearMask,
   }
 }

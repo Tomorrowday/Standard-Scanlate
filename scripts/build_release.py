@@ -104,6 +104,12 @@ INCLUDED_BUILD_DIRS = {
     "frontend/web/dist",
     "frontend/translator_ui/out",
 }
+# Базовый редактируемый промпт кладём в data/prompts/: в свежей распаковке
+# файл сразу на месте, а апдейтер не перезаписывает data/ (правки сохраняются).
+RELEASE_PROMPT_SOURCE = (
+    "src/scanlate/translator/services/prompt_templates/translation_instructions.txt"
+)
+RELEASE_PROMPT_ARCHIVE_PATH = "data/prompts/translation_instructions.txt"
 
 
 def _is_excluded_dir(relative: str, name: str) -> bool:
@@ -175,6 +181,9 @@ def build_release(output_dir: Path, version: str, *, allow_missing_frontends: bo
         for path in files:
             relative = path.relative_to(root).as_posix()
             zf.write(path, relative)
+        prompt_source = root / RELEASE_PROMPT_SOURCE
+        if prompt_source.is_file():
+            zf.write(prompt_source, RELEASE_PROMPT_ARCHIVE_PATH)
     temp_path.replace(archive_path)
 
     digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()

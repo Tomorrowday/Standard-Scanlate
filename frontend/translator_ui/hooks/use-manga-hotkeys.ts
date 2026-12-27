@@ -39,6 +39,11 @@ export interface UseMangaHotkeysProps {
   onSpotClean?: (block: TextBlock, method: "auto" | "lama" | "white") => Promise<void>
   onBrushResize?: (delta: number) => void
   onToggleToolMode?: () => void
+  onBrushTool?: () => void
+  onBrushEraser?: () => void
+  onBrushModeLama?: () => void
+  onBrushModeWhite?: () => void
+  onBrushModeBlack?: () => void
   onChapterDetectAll?: () => void
   onChapterCleanAll?: () => void
   onChapterExportAll?: () => void
@@ -83,6 +88,11 @@ export function useMangaHotkeys(props: UseMangaHotkeysProps): void {
         onSpotClean: p.onSpotClean,
         onBrushResize: p.onBrushResize,
         onToggleToolMode: p.onToggleToolMode,
+        onBrushTool: p.onBrushTool,
+        onBrushEraser: p.onBrushEraser,
+        onBrushModeLama: p.onBrushModeLama,
+        onBrushModeWhite: p.onBrushModeWhite,
+        onBrushModeBlack: p.onBrushModeBlack,
         onChapterDetectAll: p.onChapterDetectAll,
         onChapterCleanAll: p.onChapterCleanAll,
         onChapterExportAll: p.onChapterExportAll,

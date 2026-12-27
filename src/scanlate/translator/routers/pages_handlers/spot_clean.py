@@ -3,7 +3,12 @@ import time
 from fastapi import HTTPException
 from scanlate.translator.database import get_db, db_session
 from scanlate.translator.schemas import SpotCleanRequest
-from scanlate.translator.routers.pages_handlers.common import _backup_clean_file_if_exists, page_clean_lock
+from scanlate.translator.routers.pages_handlers.common import clear_legacy_clean_backups, page_clean_lock
+from scanlate.translator.services.clean_history import (
+    capture_clean_baseline,
+    record_clean_step,
+    resolve_existing_clean_path,
+)
 from scanlate.translator.services.cleaner import (
     spot_clean_region,
     load_image_cv2_with_layout,
@@ -39,16 +44,8 @@ def _spot_clean_page_locked(page_id: int, req: SpotCleanRequest):
         raise HTTPException(status_code=404, detail="Страница не найдена")
 
     orig_path = str(page_row["file_path"])
-    from scanlate.library.paths import clean_path_matches_source
-
-    existing_clean = (
-        str(page_row["clean_path"])
-        if page_row["clean_path"]
-        and os.path.exists(page_row["clean_path"])
-        and clean_path_matches_source(page_row["clean_path"], orig_path)
-        else None
-    )
-    _backup_clean_file_if_exists(orig_path, existing_clean)
+    existing_clean = resolve_existing_clean_path(orig_path, page_row["clean_path"])
+    baseline = capture_clean_baseline(existing_clean)
 
     source_path = existing_clean if existing_clean else orig_path
 
@@ -107,6 +104,9 @@ def _spot_clean_page_locked(page_id: int, req: SpotCleanRequest):
 
     with db_session() as cur:
         cur.execute("UPDATE pages SET clean_path = ?, status = ? WHERE id = ?", (final_clean_path, new_status, page_id))
+
+    record_clean_step(page_id, orig_path, final_clean_path, baseline)
+    clear_legacy_clean_backups(orig_path)
 
     return {
         "success": True,

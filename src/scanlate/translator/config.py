@@ -45,6 +45,18 @@ DB_PATH = Path(os.getenv("MANGA_SCANLATE_DB_PATH", str(PROJECT_ROOT / "data" / "
 # алгоритма старые замеры сбрасываются в init_db и пересчитываются при открытии.
 ORIGINAL_FONT_SIZE_METRIC_VERSION = 3
 
+# 1.0. Папка с пользовательскими промптами для внешних LLM.
+# Файлы создаются из встроенных шаблонов и не перезаписываются обновлениями.
+_prompts_env = (os.getenv("MANGA_PROMPTS_DIR") or "").strip()
+PROMPTS_DIR = (
+    Path(_prompts_env).expanduser()
+    if _prompts_env
+    else PROJECT_ROOT / "data" / "prompts"
+)
+if not PROMPTS_DIR.is_absolute():
+    PROMPTS_DIR = (PROJECT_ROOT / PROMPTS_DIR).resolve()
+PROMPTS_DIR.mkdir(parents=True, exist_ok=True)
+
 # 1.1. Отдельная база данных японско-русского словаря и исходники словарей
 JP_DICT_DB_PATH = DATA_DIR / "jp_dict.sqlite"
 DICT_SOURCES_DIR = DATA_DIR / "dictionaries"

@@ -25,6 +25,7 @@ from scanlate.translator.routers.chapters_handlers.chapter_stats import (
     count_words_in_text,
     recalculate_chapter_stats,
 )
+from scanlate.translator.routers.chapters_handlers.sync_files import sync_chapter_files
 
 __all__ = [
     "delete_chapter",
@@ -44,4 +45,5 @@ __all__ = [
     "WORD_REGEX",
     "count_words_in_text",
     "recalculate_chapter_stats",
+    "sync_chapter_files",
 ]

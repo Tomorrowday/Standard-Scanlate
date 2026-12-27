@@ -541,8 +541,17 @@ def rescan_library_project(title_id: int) -> Dict[str, Any]:
             existing=sidecar,
         )
         write_json_atomic(item["chapter_dir"] / "chapter.json", payload, root)
+    # Сверяем страницы всех глав с файлами на диске: ручные удаления,
+    # добавления и замены raw/clean подхватываются этой же кнопкой рескана.
+    from scanlate.translator.services.library_sync import reconcile_title_pages
+
+    pages_result = reconcile_title_pages(title_id)
     return {
         "added_chapters": len(new_chapters),
-        "added_pages": pages_added,
+        "added_pages": pages_added + pages_result["added_pages"],
+        "removed_pages": pages_result["removed_pages"],
+        "updated_pages": pages_result["updated_pages"],
+        "orphan_files": pages_result["orphan_files"],
+        "warnings": pages_result["warnings"],
         "skipped_chapters": skipped,
     }

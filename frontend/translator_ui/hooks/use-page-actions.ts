@@ -29,7 +29,7 @@ export interface UsePageActionsReturn {
     maskBase64: string,
     mode?: "lama" | "white" | "black",
     maskRect?: BrushMaskRect
-  ) => Promise<void>
+  ) => Promise<boolean>
   handleOcrSingleBlock: (block: TextBlock) => Promise<void>
   handleSetBlockClass: (classId: number) => void
   handleBrushResize: (delta: number) => void
@@ -59,8 +59,8 @@ export function usePageActions({
       maskBase64: string,
       mode: "lama" | "white" | "black" = "lama",
       maskRect?: BrushMaskRect
-    ) => {
-      if (!currentPage) return
+    ): Promise<boolean> => {
+      if (!currentPage) return false
       const targetPageId = currentPage.id
       try {
         recordCleanAction()
@@ -72,14 +72,17 @@ export function usePageActions({
             setViewMode("clean")
             setCleanCacheBuster(Date.now())
           }
+          return true
         } else {
           if (isCurrentPage(targetPageId)) discardLastSnapshot()
           notifyError("Ошибка кисти: " + (res.error || "Неизвестная ошибка"))
+          return false
         }
       } catch (e) {
         if (isCurrentPage(targetPageId)) discardLastSnapshot()
         console.error("Ошибка применения кисти:", e)
         notifyError("Ошибка кисти: " + String(e))
+        return false
       }
     },
     [currentPage, isCurrentPage, handlePageStatusUpdate, recordCleanAction, discardLastSnapshot, setViewMode, setCleanCacheBuster]

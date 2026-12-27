@@ -17,6 +17,7 @@ import {
   DEFAULT_HOTKEYS,
   FONT_HOTKEY_PREFIX,
   HOTKEYS_UPDATED_EVENT,
+  UNASSIGNED_HOTKEY_LABEL,
   getDefaultHotkeys,
   isFontHotkeyActionId,
   loadHotkeys,
@@ -84,7 +85,7 @@ export function useHotkeysConfig(): UseHotkeysConfigReturn {
       const font = fontId ? getMangaFonts().find((item) => item.id === fontId) : undefined
       const fallback: HotkeyBinding = {
         code: "",
-        label: "—",
+        label: UNASSIGNED_HOTKEY_LABEL,
         name: fontId ? `Шрифт: ${font?.label ?? fontId}` : action,
         category: fontId ? "font" : "tools",
       }

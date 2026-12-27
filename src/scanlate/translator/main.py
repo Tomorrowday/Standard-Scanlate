@@ -20,6 +20,7 @@ from scanlate.translator import database
 from scanlate.translator.ml.models import load_ml_models
 from scanlate.translator.routers import ai, projects, pages, chapters, dictionary, fonts
 from scanlate.translator.services.library_paths import validate_paths_on_startup
+from scanlate.translator.services.prompts import ensure_editable_prompt
 
 # Регистрация поддержки форматов AVIF и HEIF в Pillow
 pillow_heif.register_heif_opener()
@@ -41,6 +42,11 @@ async def lifespan(_app: FastAPI):
             f"(например, {first['table']} #{first['id']}: {first['path']})"
         )
     print("[1/3] База данных SQLite подключена.")
+    try:
+        prompt_path = ensure_editable_prompt()
+        print(f"[Prompt] Инструкция для LLM: {prompt_path}")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[Prompt] Не удалось подготовить файл инструкции: {exc}")
 
     load_ml_models()
     print("[2/3] Модели MangaOCR и YOLO загружены.")

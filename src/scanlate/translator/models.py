@@ -236,4 +236,5 @@ class GlobalSettings(Base):
     clean_lama_thought = Column(Integer, default=0)
     clean_lama_free_text = Column(Integer, default=1)
     clean_lama_sfx = Column(Integer, default=1)
+    clean_undo_steps = Column(Integer, default=5)
     font_size_metric_version = Column(Integer, default=0)

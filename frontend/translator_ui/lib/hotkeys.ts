@@ -50,6 +50,11 @@ export type HotkeyActionId =
   | "brushSizeUp"
   | "brushSizeDown"
   | "toggleToolMode"
+  | "brushTool"
+  | "brushEraser"
+  | "brushModeLama"
+  | "brushModeWhite"
+  | "brushModeBlack"
   | "chapterDetectAll"
   | "chapterCleanAll"
   | "chapterExportAll"
@@ -74,6 +79,22 @@ export const HOTKEYS_UPDATED_EVENT = "hotkeys-updated"
 
 export const FONT_HOTKEY_PREFIX = "font:"
 
+/** Подпись действия без назначенной клавиши (вместо непонятного «—»). */
+export const UNASSIGNED_HOTKEY_LABEL = "Не задано"
+
+/** Назначена ли у действия реальная клавиша. Пустой code = «Не задано». */
+export function isHotkeyAssigned(binding?: Pick<HotkeyBinding, "code"> | null): boolean {
+  return Boolean(binding?.code)
+}
+
+/** Подпись назначенной клавиши или null, если хоткей пустой. */
+export function assignedHotkeyLabel(
+  binding?: Pick<HotkeyBinding, "code" | "label"> | null
+): string | null {
+  if (!binding?.code) return null
+  return binding.label || binding.code
+}
+
 export function fontHotkeyActionId(fontId: string): FontHotkeyActionId {
   return `${FONT_HOTKEY_PREFIX}${fontId}`
 }
@@ -90,7 +111,7 @@ export function createDefaultFontHotkey(font: MangaFontOption): HotkeyBinding {
   const digit = fontHotkeyDigit(font.index)
   return {
     code: digit ? `Digit${digit}` : "",
-    label: digit ?? "—",
+    label: digit ?? UNASSIGNED_HOTKEY_LABEL,
     name: `Шрифт: ${font.label}`,
     category: "font",
   }
@@ -139,7 +160,7 @@ export function mergeFontHotkeys(
     } else {
       // Для шрифтов без свободной цифры (или при конфликте с другим биндом)
       // клавиша не назначается — её можно задать в окне горячих клавиш.
-      binding = { ...fallback, code: "", label: "—" }
+      binding = { ...fallback, code: "", label: UNASSIGNED_HOTKEY_LABEL }
     }
 
     next[actionId] = binding
@@ -153,6 +174,18 @@ export function getDefaultHotkeys(fonts: MangaFontOption[] = getMangaFonts()): H
   return mergeFontHotkeys(BASE_HOTKEYS, fonts)
 }
 
+/**
+ * ВАЖНО при добавлении новых или изменении существующих биндов:
+ * 1. Сохранённые настройки пользователя (localStorage) всегда главнее базы:
+ *    loadHotkeys накладывает их поверх BASE_HOTKEYS и никогда не перезаписывает
+ *    сохранённое действие «дефолтом».
+ * 2. Новые действия добавляйте с пустым code — пользователь сам назначит клавишу.
+ *    Это гарантирует, что обновление не отнимет клавишу у его старых биндов.
+ * 3. Если новому действию всё же нужен дефолт, проверяйте занятость клавиши
+ *    не только по BASE_HOTKEYS, но и по объединённому конфигу (база + настройки
+ *    пользователя) — см. проверку newBrushActions в loadHotkeys. При конфликте
+ *    новый бинд остаётся пустым, пользовательский не трогаем.
+ */
 const BASE_HOTKEYS: HotkeyConfig = {
   // Навигация и просмотр
   prevPage: { code: "KeyQ", label: "Q", name: "Предыдущая страница", category: "navigation" },
@@ -197,6 +230,13 @@ const BASE_HOTKEYS: HotkeyConfig = {
   brushSizeUp: { code: "ArrowUp", label: "↑", name: "Кисть: увеличить", category: "tools" },
   brushSizeDown: { code: "ArrowDown", label: "↓", name: "Кисть: уменьшить", category: "tools" },
   toggleToolMode: { code: "KeyV", label: "V", name: "Инструмент: Box / Brush", category: "tools" },
+  // Новые инструменты кисти по умолчанию без клавиш: пользователь назначает
+  // их сам, а обновление не конфликтует с уже настроенными хоткеями.
+  brushTool: { code: "", label: UNASSIGNED_HOTKEY_LABEL, name: "Кисть: инструмент «Кисть»", category: "tools" },
+  brushEraser: { code: "", label: UNASSIGNED_HOTKEY_LABEL, name: "Кисть: инструмент «Ластик» (режим Маска)", category: "tools" },
+  brushModeLama: { code: "", label: UNASSIGNED_HOTKEY_LABEL, name: "Кисть: режим LaMa", category: "tools" },
+  brushModeWhite: { code: "", label: UNASSIGNED_HOTKEY_LABEL, name: "Кисть: заливка белым", category: "tools" },
+  brushModeBlack: { code: "", label: UNASSIGNED_HOTKEY_LABEL, name: "Кисть: заливка чёрным", category: "tools" },
 
   // Действия с главой
   chapterDetectAll: { code: "KeyD", alt: true, label: "Alt+D", name: "Глава: Detect & OCR", category: "chapter" },
@@ -340,6 +380,30 @@ export function loadHotkeys(fonts: MangaFontOption[] = getMangaFonts()): HotkeyC
       const bold = merged.toggleBold
       if (bold && bold.code === "KeyB" && !bold.ctrl && !bold.shift && !bold.alt) {
         merged.toggleBold = { ...DEFAULT_HOTKEYS.toggleBold }
+      }
+    }
+
+    // Новые хоткеи кисти не должны отбирать клавиши у действий, которые
+    // пользователь уже переназначил в старом сохранённом конфиге. Проверяем
+    // именно merged (BASE_HOTKEYS + сохранённые настройки), а не только базу.
+    const newBrushActions: HotkeyActionId[] = [
+      "brushTool",
+      "brushEraser",
+      "brushModeLama",
+      "brushModeWhite",
+      "brushModeBlack",
+    ]
+    for (const action of newBrushActions) {
+      if (parsed[action]) continue
+      const fallback = BASE_HOTKEYS[action]
+      if (!fallback?.code) continue
+      const signature = bindingSignature(fallback)
+      const hasConflict = Object.entries(merged).some(
+        ([key, binding]) =>
+          key !== action && Boolean(binding?.code) && bindingSignature(binding) === signature
+      )
+      if (hasConflict) {
+        merged[action] = { ...fallback, code: "", label: UNASSIGNED_HOTKEY_LABEL }
       }
     }
 

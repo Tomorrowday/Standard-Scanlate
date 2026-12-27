@@ -40,6 +40,11 @@ export interface HotkeyDispatchContext {
   onSpotClean?: (block: TextBlock, method: "auto" | "lama" | "white") => Promise<void>
   onBrushResize?: (delta: number) => void
   onToggleToolMode?: () => void
+  onBrushTool?: () => void
+  onBrushEraser?: () => void
+  onBrushModeLama?: () => void
+  onBrushModeWhite?: () => void
+  onBrushModeBlack?: () => void
   onChapterDetectAll?: () => void
   onChapterCleanAll?: () => void
   onChapterExportAll?: () => void
@@ -141,6 +146,43 @@ export function dispatchMangaHotkey(e: KeyboardEvent, ctx: HotkeyDispatchContext
     if (ctx.onToggleToolMode) {
       e.preventDefault()
       ctx.onToggleToolMode()
+      return true
+    }
+  }
+
+  // 5.2. Кисть: инструмент, ластик и заливки White/Black
+  if (matchHotkey(e, hotkeys.brushTool)) {
+    if (ctx.onBrushTool) {
+      e.preventDefault()
+      ctx.onBrushTool()
+      return true
+    }
+  }
+  if (matchHotkey(e, hotkeys.brushEraser)) {
+    if (ctx.onBrushEraser) {
+      e.preventDefault()
+      ctx.onBrushEraser()
+      return true
+    }
+  }
+  if (matchHotkey(e, hotkeys.brushModeLama)) {
+    if (ctx.onBrushModeLama) {
+      e.preventDefault()
+      ctx.onBrushModeLama()
+      return true
+    }
+  }
+  if (matchHotkey(e, hotkeys.brushModeWhite)) {
+    if (ctx.onBrushModeWhite) {
+      e.preventDefault()
+      ctx.onBrushModeWhite()
+      return true
+    }
+  }
+  if (matchHotkey(e, hotkeys.brushModeBlack)) {
+    if (ctx.onBrushModeBlack) {
+      e.preventDefault()
+      ctx.onBrushModeBlack()
       return true
     }
   }

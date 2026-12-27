@@ -112,3 +112,9 @@ def stop_chapter_timer(chapter_id: int):
 def recalculate_chapter_stats(chapter_id: int):
     """Принудительно пересчитать количество переведённых реплик и русских слов главы."""
     return _h.recalculate_chapter_stats(chapter_id)
+
+
+@router.post("/{chapter_id}/sync-files")
+def sync_chapter_files(chapter_id: int):
+    """Сверить страницы главы с файлами raw/clean на диске."""
+    return _h.sync_chapter_files(chapter_id)

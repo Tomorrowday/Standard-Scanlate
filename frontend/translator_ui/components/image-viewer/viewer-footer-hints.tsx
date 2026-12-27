@@ -4,23 +4,55 @@
 "use client"
 
 import { MousePointerSquareDashed } from "lucide-react"
-import { BRUSH_WHEEL_MODIFIER_LABEL, type BrushMode } from "@/hooks/use-brush-tool"
-import type { HotkeyConfig } from "@/lib/hotkeys"
+import {
+  BRUSH_WHEEL_MODIFIER_LABEL,
+  type BrushMode,
+  type BrushPaintTool,
+  type BrushWorkflow,
+} from "@/hooks/use-brush-tool"
+import { assignedHotkeyLabel, type HotkeyConfig } from "@/lib/hotkeys"
 
 export interface ViewerFooterHintsProps {
   activeTool: "box" | "brush"
   brushMode: BrushMode
+  brushWorkflow: BrushWorkflow
+  brushTool: BrushPaintTool
   hotkeys: HotkeyConfig
 }
 
-export function ViewerFooterHints({ activeTool, brushMode, hotkeys }: ViewerFooterHintsProps) {
+export function ViewerFooterHints({
+  activeTool,
+  brushMode,
+  brushWorkflow,
+  brushTool,
+  hotkeys,
+}: ViewerFooterHintsProps) {
+  const applyLabel =
+    brushMode === "white" ? "Залить белым" : brushMode === "black" ? "Залить чёрным" : "Очистить LaMa"
+  const brushHotkeyEntries = [
+    { action: "brushModeLama", text: "LaMa", color: "text-pink-300" },
+    { action: "brushModeWhite", text: "White", color: "text-slate-200" },
+    { action: "brushModeBlack", text: "Black", color: "text-slate-200" },
+    { action: "brushTool", text: "кисть", color: "text-pink-300" },
+    { action: "brushEraser", text: "ластик", color: "text-amber-300" },
+  ]
+    .map((entry) => ({
+      ...entry,
+      keyLabel: assignedHotkeyLabel(hotkeys[entry.action]),
+    }))
+    .filter((entry) => Boolean(entry.keyLabel))
+
   return (
     <footer className="flex items-center justify-between border-t border-slate-800 px-5 py-2 text-xs text-slate-400 bg-slate-950/60 shrink-0">
       <div className="flex items-center gap-2 truncate pr-2">
         <MousePointerSquareDashed className="h-3.5 w-3.5 text-slate-500 shrink-0" />
         {activeTool === "brush" ? (
           <span className="text-pink-300 font-medium truncate">
-            Режим кисти: {brushMode.toUpperCase()} | Закрасьте область и отпустите мышь.
+            {brushWorkflow === "deferred"
+              ? brushTool === "eraser"
+                ? `Маска: ластик | Стирайте лишние участки, затем «${applyLabel}».`
+                : `Маска: кисть | Закрасьте области, поправьте ластиком и нажмите «${applyLabel}».`
+              : `Режим кисти: ${brushMode.toUpperCase()} | Закрасьте область и отпустите мышь.`}
           </span>
         ) : (
           <span className="truncate">8 точек для размера. Двойной клик — редактирование текста.</span>
@@ -40,10 +72,18 @@ export function ViewerFooterHints({ activeTool, brushMode, hotkeys }: ViewerFoot
             </kbd>
             меньше
             <span className="mx-1 text-slate-700">|</span>
-            <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-pink-300 border border-slate-700">
-              {BRUSH_WHEEL_MODIFIER_LABEL} + колесо
-            </kbd>
-            размер
+            {brushHotkeyEntries.length > 0 ? (
+              brushHotkeyEntries.map((entry) => (
+                <span key={entry.action} className="inline-flex items-center gap-1">
+                  <kbd className={`rounded bg-slate-800 px-1.5 py-0.5 font-mono border border-slate-700 ${entry.color}`}>
+                    {entry.keyLabel}
+                  </kbd>
+                  {entry.text}
+                </span>
+              ))
+            ) : (
+              <span>Хоткеи кисти не заданы — можно задать в настройках</span>
+            )}
           </>
         ) : (
           <>

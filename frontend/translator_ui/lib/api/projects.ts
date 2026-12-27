@@ -39,7 +39,19 @@ export async function scanProjectFolder(name: string, folder_path: string): Prom
   return handleApiResponse(res, "Ошибка сканирования папки")
 }
 
-export async function rescanProject(titleId: number): Promise<{ success: boolean; message: string }> {
+export interface ProjectRescanResult {
+  success: boolean
+  message: string
+  added_chapters?: number
+  skipped_chapters?: number
+  added_pages?: number
+  removed_pages?: number
+  updated_pages?: number
+  orphan_files?: string[]
+  warnings?: string[]
+}
+
+export async function rescanProject(titleId: number): Promise<ProjectRescanResult> {
   const res = await fetch(`${API_BASE_URL}/api/projects/${titleId}/rescan`, {
     method: "POST",
   })

@@ -11,17 +11,25 @@ import { FolderOpen, Loader2 } from "lucide-react"
 import type { TextBlock } from "@/lib/types"
 import { DEFAULT_STROKE_WIDTH, setPageImageMetrics, usePageImageMetrics } from "@/lib/typeset"
 import { releaseVram, type BrushMaskRect } from "@/lib/api/pages"
+import { notifyInfo } from "@/lib/ui-feedback"
 import { useHotkeysConfig } from "@/hooks/use-manga-hotkeys"
 import { useBoxTransform, type DrawRect } from "@/hooks/use-box-transform"
-import { useBrushTool, type BrushMode } from "@/hooks/use-brush-tool"
+import {
+  useBrushTool,
+  type BrushMode,
+  type BrushPaintTool,
+  type BrushWorkflow,
+} from "@/hooks/use-brush-tool"
 import { BubbleOverlayItem } from "@/components/image-viewer/bubble-overlay-item"
 import { TextAntialiasingDefs } from "@/components/image-viewer/text-antialiasing-defs"
 import { computeJapPlatePlacements } from "@/components/image-viewer/jap-overlay-placement"
 import { ViewerHeaderToolbar } from "@/components/image-viewer/viewer-header-toolbar"
 import { ViewerFooterHints } from "@/components/image-viewer/viewer-footer-hints"
+import { BrushMaskToolbar } from "@/components/image-viewer/brush-mask-toolbar"
 
 export interface ImageViewerProps {
   imageSrc: string | null
+  pageId?: number | null
   textBlocks: TextBlock[]
   selectedId: string | null
   titleId?: number | null
@@ -41,7 +49,16 @@ export interface ImageViewerProps {
   /** Толщина обводки текста в px базовой страницы 1200px. */
   strokeWidth?: number
   brushSize: number
+  brushMode: BrushMode
+  brushWorkflow: BrushWorkflow
+  brushTool: BrushPaintTool
+  /** Сбрасывает накопленную маску (после подтверждённой смены инструмента/страницы). */
+  brushMaskResetKey?: number
   onBrushResize: (delta: number) => void
+  onBrushModeChange: (mode: BrushMode) => void
+  onBrushWorkflowChange: (workflow: BrushWorkflow) => void
+  onBrushToolChange: (tool: BrushPaintTool) => void
+  onBrushDraftChange?: (hasDraft: boolean) => void
   activeTool: "box" | "brush"
   onToolChange: (tool: "box" | "brush") => void
   onToggleViewMode: () => void
@@ -55,7 +72,7 @@ export interface ImageViewerProps {
     maskBase64: string,
     mode: BrushMode,
     maskRect?: BrushMaskRect
-  ) => Promise<void>
+  ) => Promise<boolean | void>
 }
 
 function normalize(a: number, b: number) {
@@ -64,6 +81,7 @@ function normalize(a: number, b: number) {
 
 export function ImageViewer({
   imageSrc,
+  pageId = null,
   textBlocks,
   selectedId,
   titleId,
@@ -79,7 +97,15 @@ export function ImageViewer({
   freeTextAspectRatio = 1.5,
   strokeWidth = DEFAULT_STROKE_WIDTH,
   brushSize,
+  brushMode,
+  brushWorkflow,
+  brushTool,
+  brushMaskResetKey = 0,
   onBrushResize,
+  onBrushModeChange,
+  onBrushWorkflowChange,
+  onBrushToolChange,
+  onBrushDraftChange,
   activeTool,
   onToolChange,
   onToggleViewMode,
@@ -100,8 +126,6 @@ export function ImageViewer({
     setImgEl(el)
   }, [])
   const { hotkeys } = useHotkeysConfig()
-
-  const [brushMode, setBrushMode] = useState<BrushMode>("lama")
 
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null)
   const [draft, setDraft] = useState<DrawRect | null>(null)
@@ -180,22 +204,42 @@ export function ImageViewer({
     brushCanvasRef,
     cursorRef,
     isBrushProcessing,
+    maskStrokeCount,
     handleBrushMouseDown,
     handleBrushMouseMove,
     handleBrushMouseUp,
     handleBrushMouseLeave,
+    handleApplyMask,
+    handleClearMask,
   } = useBrushTool({
     imgRef,
+    pageId,
     brushSize,
     brushMode,
+    brushWorkflow,
+    brushTool,
     imageSrc,
+    maskResetKey: brushMaskResetKey,
     onBrushClean,
     onBrushResize,
+    onDraftChange: onBrushDraftChange,
   })
 
   const handleToolChange = (tool: "box" | "brush") => {
     onToolChange(tool)
     if (tool === "box" && cursorRef.current) cursorRef.current.style.display = "none"
+  }
+
+  // В режиме маски применять её к Cleaned, если она есть, а рисовать можно
+  // было бы поверх Original — при первом мазке переключаем просмотр на Cleaned.
+  // Сам мазок не начинаем: изображение под курсором успеет смениться.
+  const handleCanvasBrushMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (brushWorkflow === "deferred" && hasCleanScan && viewMode !== "clean") {
+      onToggleViewMode()
+      notifyInfo("Маска применяется к очищенной версии — переключил на Cleaned. Нарисуйте область ещё раз.")
+      return
+    }
+    handleBrushMouseDown(e)
   }
 
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -281,15 +325,32 @@ export function ImageViewer({
         imageSrc={imageSrc}
         activeTool={activeTool}
         brushMode={brushMode}
+        brushWorkflow={brushWorkflow}
+        brushTool={brushTool}
+        brushBusy={isBrushProcessing}
         brushSize={brushSize}
         viewMode={viewMode}
         hasCleanScan={hasCleanScan}
         hotkeys={hotkeys}
         onToolChange={handleToolChange}
-        onBrushModeChange={setBrushMode}
+        onBrushModeChange={onBrushModeChange}
+        onBrushWorkflowChange={onBrushWorkflowChange}
         onBrushResize={onBrushResize}
         onToggleViewMode={onToggleViewMode}
       />
+
+      {activeTool === "brush" && imageSrc && brushWorkflow === "deferred" && (
+        <BrushMaskToolbar
+          brushMode={brushMode}
+          brushTool={brushTool}
+          isProcessing={isBrushProcessing}
+          maskStrokeCount={maskStrokeCount}
+          hotkeys={hotkeys}
+          onBrushToolChange={onBrushToolChange}
+          onClearMask={handleClearMask}
+          onApplyMask={() => void handleApplyMask()}
+        />
+      )}
 
       <div className="min-h-0 flex-1 overflow-auto p-5">
         {!imageSrc ? (
@@ -327,7 +388,7 @@ export function ImageViewer({
 
             <canvas
               ref={brushCanvasRef}
-              onMouseDown={handleBrushMouseDown}
+              onMouseDown={handleCanvasBrushMouseDown}
               onMouseMove={handleBrushMouseMove}
               onMouseUp={handleBrushMouseUp}
               onMouseLeave={handleBrushMouseLeave}
@@ -340,14 +401,26 @@ export function ImageViewer({
             {activeTool === "brush" && (
               <div
                 ref={cursorRef}
-                className="pointer-events-none absolute left-0 top-0 z-50 rounded-full border border-white shadow-[0_0_0_1.5px_rgba(0,0,0,0.85)] will-change-transform"
+                className={[
+                  "pointer-events-none absolute left-0 top-0 z-50 rounded-full border-2 shadow-[0_0_0_1.5px_rgba(0,0,0,0.85)] will-change-transform",
+                  brushWorkflow === "deferred" && brushTool === "eraser"
+                    ? "border-amber-400 bg-amber-400/10"
+                    : "border-white",
+                ].join(" ")}
                 style={{
                   width: brushSize,
                   height: brushSize,
                   display: "none",
                 }}
               >
-                <div className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.9)]" />
+                <div
+                  className={[
+                    "absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_0_1px_rgba(0,0,0,0.9)]",
+                    brushWorkflow === "deferred" && brushTool === "eraser"
+                      ? "bg-amber-400"
+                      : "bg-white",
+                  ].join(" ")}
+                />
               </div>
             )}
 
@@ -355,7 +428,13 @@ export function ImageViewer({
               <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/40 backdrop-blur-[1px] rounded-lg">
                 <div className="flex items-center gap-2 rounded-lg border border-pink-500/50 bg-slate-950/90 px-3 py-2 text-xs font-medium text-pink-300 shadow-2xl">
                   <Loader2 className="h-4 w-4 animate-spin text-pink-400" />
-                  {brushMode === "lama" ? "LaMa Inpainting..." : "Applying fill..."}
+                  {brushWorkflow === "deferred"
+                    ? brushMode === "lama"
+                      ? "Очистка маски (LaMa)..."
+                      : "Применение заливки..."
+                    : brushMode === "lama"
+                      ? "LaMa Inpainting..."
+                      : "Applying fill..."}
                 </div>
               </div>
             )}
@@ -400,7 +479,15 @@ export function ImageViewer({
         )}
       </div>
 
-      {imageSrc && <ViewerFooterHints activeTool={activeTool} brushMode={brushMode} hotkeys={hotkeys} />}
+      {imageSrc && (
+        <ViewerFooterHints
+          activeTool={activeTool}
+          brushMode={brushMode}
+          brushWorkflow={brushWorkflow}
+          brushTool={brushTool}
+          hotkeys={hotkeys}
+        />
+      )}
     </section>
   )
 }

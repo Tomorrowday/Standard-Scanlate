@@ -48,8 +48,8 @@ export async function executeExportPage(ctx: PagePipelineContext): Promise<void>
     }
 
     const baseImgUrl = cleanPath
-      ? `${getPageCleanImageUrl(targetPageId)}?t=${Date.now()}`
-      : getPageImageUrl(targetPageId)
+      ? getPageCleanImageUrl(targetPageId, currentPage.clean_version, Date.now())
+      : getPageImageUrl(targetPageId, currentPage.source_version, Date.now())
 
     const baseImg = await loadImage(baseImgUrl)
     const blob = await bakePageBlob(
@@ -178,7 +178,7 @@ export async function executeFullAuto(
 
     if (isCurrentPage(targetPageId)) setShowTypeset(true)
 
-    const cleanImgUrl = `${getPageCleanImageUrl(targetPageId)}?t=${Date.now()}`
+    const cleanImgUrl = getPageCleanImageUrl(targetPageId, null, Date.now())
     const cleanImg = await loadImage(cleanImgUrl)
     const blob = await bakePageBlob(
       cleanImg,

@@ -48,6 +48,7 @@ def isolated_manga_db(tmp_path, monkeypatch):
     именно атрибут `database.DB_PATH` (и для полноты — `config.DB_PATH`).
     """
     from scanlate.translator.services.page_service_ops.active_settings import invalidate_global_settings_cache
+    from scanlate.translator.services.clean_history import clear_all_clean_histories
 
     temp_db = tmp_path / "manga_db.sqlite"
     _assert_not_live_db(temp_db)
@@ -56,9 +57,12 @@ def isolated_manga_db(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DB_PATH", temp_db)
     # Библиотечный режим в тестах пишет только во временный корень.
     monkeypatch.setattr(config, "LIBRARY_ROOT", tmp_path / "library")
+    # Редактируемые промпты тоже не должны создаваться в живом data/prompts.
+    monkeypatch.setattr(config, "PROMPTS_DIR", tmp_path / "prompts")
 
     # Кэш настроек мог прогреться предыдущим тестом — начинаем с чистого листа.
     invalidate_global_settings_cache()
+    clear_all_clean_histories()
     _assert_not_live_db(database.DB_PATH)
     _assert_not_live_db(config.DB_PATH)
 
@@ -76,6 +80,7 @@ def isolated_manga_db(tmp_path, monkeypatch):
 
     yield
 
+    clear_all_clean_histories()
     invalidate_global_settings_cache()
     _assert_not_live_db(database.DB_PATH)
 

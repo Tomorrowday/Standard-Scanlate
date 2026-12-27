@@ -69,6 +69,9 @@ export interface PageItem {
   page_number: number
   file_path: string
   clean_path?: string
+  /** Версия файла raw/clean для cache-busting URL (mtime-размер). */
+  source_version?: string | null
+  clean_version?: string | null
   status: PageStatus
 }
 
@@ -129,6 +132,8 @@ export interface TitleSettings {
   clean_lama_thought?: boolean
   clean_lama_free_text?: boolean
   clean_lama_sfx?: boolean
+  /** Сколько последних шагов клина можно откатить по Ctrl+Z (0 — отключено). */
+  clean_undo_steps?: number
   available_detectors?: Record<string, string>
   available_ocr_models?: Record<string, string>
   available_cleaners?: Record<string, string>

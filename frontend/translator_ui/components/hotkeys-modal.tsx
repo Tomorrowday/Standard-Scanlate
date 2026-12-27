@@ -21,6 +21,7 @@ import {
 import {
   type HotkeyActionId,
   type HotkeyCategory,
+  UNASSIGNED_HOTKEY_LABEL,
   createDefaultFontHotkey,
   fontHotkeyActionId,
   formatKeyEvent,
@@ -82,6 +83,8 @@ export function HotkeysModal({ onClose }: HotkeysModalProps) {
       const formatted = formatKeyEvent(e)
       if (!formatted) return
 
+      // Проверяем занятость клавиши по всему текущему конфигу (база + сохранённые
+      // настройки пользователя), а не только по дефолтной раскладке.
       const existingConflict = (Object.keys(hotkeys) as HotkeyActionId[]).find((key) => {
         if (key === recordingAction) return false
         const b = hotkeys[key]
@@ -104,7 +107,7 @@ export function HotkeysModal({ onClose }: HotkeysModalProps) {
           ctrl: false,
           shift: false,
           alt: false,
-          label: "—",
+          label: UNASSIGNED_HOTKEY_LABEL,
         })
       }
 
@@ -169,7 +172,9 @@ export function HotkeysModal({ onClose }: HotkeysModalProps) {
             </div>
             <div>
               <h3 className="text-sm font-semibold text-white">Горячие клавиши</h3>
-              <p className="text-xs text-slate-400">Кликните на кнопку клавиши, чтобы переназначить её</p>
+              <p className="text-xs text-slate-400">
+                Кликните на клавишу, чтобы назначить или переназначить её. «{UNASSIGNED_HOTKEY_LABEL}» — хоткей не назначен.
+              </p>
             </div>
           </div>
 
@@ -230,13 +235,13 @@ export function HotkeysModal({ onClose }: HotkeysModalProps) {
                             type="button"
                             onClick={() => setRecordingAction(actKey)}
                             className={[
-                              "min-w-[70px] rounded px-2.5 py-1 text-center font-mono text-xs font-bold transition-all border",
+                              "min-w-[92px] rounded px-2.5 py-1 text-center font-mono text-xs font-bold transition-all border",
                               isRec
                                 ? "bg-amber-500 text-slate-950 border-amber-400 animate-pulse ring-2 ring-amber-400/40"
                                 : "bg-slate-800 border-slate-700 text-indigo-300 hover:bg-slate-700 hover:text-white",
                             ].join(" ")}
                           >
-                            {isRec ? "Нажмите..." : item.label}
+                            {isRec ? "Нажмите..." : item.code ? item.label : UNASSIGNED_HOTKEY_LABEL}
                           </button>
                         </div>
                       )
@@ -313,7 +318,7 @@ export function HotkeysModal({ onClose }: HotkeysModalProps) {
                                       : "bg-slate-800 border-slate-700 text-indigo-300 hover:bg-slate-700 hover:text-white",
                                   ].join(" ")}
                                 >
-                                  {isRec ? "Нажмите..." : binding.label}
+                                  {isRec ? "Нажмите..." : binding.code ? binding.label : UNASSIGNED_HOTKEY_LABEL}
                                 </button>
                               </div>
                             )

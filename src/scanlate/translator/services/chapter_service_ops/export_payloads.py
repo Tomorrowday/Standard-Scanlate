@@ -6,7 +6,7 @@ import json
 import re
 from typing import Dict, Any, Tuple, Optional, List
 from scanlate.translator.database import get_db
-from scanlate.translator.services.prompts import CLAUDE_CHATGPT_EXPORT_INSTRUCTIONS
+from scanlate.translator.services.prompts import get_export_instructions
 from scanlate.translator.services.chapter_service_ops.folder_finder import scripts_dir_for_chapter_folder
 from scanlate.translator.logger import logger
 
@@ -93,7 +93,7 @@ def build_chapter_export_payloads(chapter_id: int) -> Tuple[str, str, str, str, 
         dialogues.append(item)
 
     context_payload = {
-        "instructions": CLAUDE_CHATGPT_EXPORT_INSTRUCTIONS,
+        "instructions": get_export_instructions(),
         "synopsis": title_description,
         "glossary": glossary_items
     }

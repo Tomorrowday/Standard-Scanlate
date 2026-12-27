@@ -140,6 +140,7 @@ def init_db():
             "clean_lama_thought INTEGER DEFAULT 0",
             "clean_lama_free_text INTEGER DEFAULT 1",
             "clean_lama_sfx INTEGER DEFAULT 1",
+            "clean_undo_steps INTEGER DEFAULT 5",
             "font_size_metric_version INTEGER DEFAULT 0",
             "bubble_padding_x REAL DEFAULT 4.0",
             "bubble_padding_y REAL DEFAULT 4.0",
@@ -171,6 +172,9 @@ def init_db():
         )
         cursor.execute(
             "UPDATE global_settings SET line_height = 1.15 WHERE id = 1 AND line_height IS NULL"
+        )
+        cursor.execute(
+            "UPDATE global_settings SET clean_undo_steps = 5 WHERE id = 1 AND clean_undo_steps IS NULL"
         )
         # Старые два режима отступа заменены тремя: safe → auto, fit → tight.
         cursor.execute(

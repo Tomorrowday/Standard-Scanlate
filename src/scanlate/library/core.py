@@ -2179,7 +2179,7 @@ def _stage_delete_warnings(
         if removed_likely and not to_trash:
             warnings.append("Файлы этапа будут удалены безвозвратно (без корзины).")
         warnings.append(
-            "Папка clean (включая *_undo_backup_*) и пути clean_path у страниц будут очищены, "
+            "Папка clean (включая устаревшие *_undo_backup_*) и пути clean_path у страниц будут очищены, "
             "статусы страниц пересчитаны. Тексты, translated и JSON сохранятся."
         )
     elif stage == "translation_translated":

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   DEFAULT_HOTKEYS,
   HOTKEYS_STORAGE_KEY,
+  UNASSIGNED_HOTKEY_LABEL,
   fontHotkeyActionId,
   formatKeyEvent,
   loadHotkeys,
@@ -374,5 +375,101 @@ describe("dispatchMangaHotkey", () => {
     expect(dispatchMangaHotkey(keyEvent({ code: "KeyE" }), ctx)).toBe(true)
     expect(onPrevPage).toHaveBeenCalledTimes(1)
     expect(onNextPage).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("хоткеи инструментов кисти", () => {
+  it("новые действия кисти по умолчанию пустые и не занимают клавиши", () => {
+    for (const action of [
+      "brushTool",
+      "brushEraser",
+      "brushModeLama",
+      "brushModeWhite",
+      "brushModeBlack",
+    ] as const) {
+      expect(DEFAULT_HOTKEYS[action].code).toBe("")
+      expect(DEFAULT_HOTKEYS[action].label).toBe(UNASSIGNED_HOTKEY_LABEL)
+    }
+  })
+
+  it("диспетчеризует пользовательские бинды кисти, ластика, LaMa, White и Black", () => {
+    const onBrushTool = vi.fn()
+    const onBrushEraser = vi.fn()
+    const onBrushModeLama = vi.fn()
+    const onBrushModeWhite = vi.fn()
+    const onBrushModeBlack = vi.fn()
+    const hotkeys: HotkeyConfig = {
+      ...DEFAULT_HOTKEYS,
+      brushTool: { ...DEFAULT_HOTKEYS.brushTool, code: "KeyP", label: "P" },
+      brushEraser: { ...DEFAULT_HOTKEYS.brushEraser, code: "KeyX", label: "X" },
+      brushModeLama: { ...DEFAULT_HOTKEYS.brushModeLama, code: "KeyM", label: "M" },
+      brushModeWhite: {
+        ...DEFAULT_HOTKEYS.brushModeWhite,
+        code: "KeyW",
+        shift: true,
+        label: "Shift+W",
+      },
+      brushModeBlack: { ...DEFAULT_HOTKEYS.brushModeBlack, code: "KeyK", label: "K" },
+    }
+    const ctx: HotkeyDispatchContext = {
+      hotkeys,
+      selectedId: null,
+      textBlocks: [],
+      defaultFontSize: 14,
+      onPrevPage: vi.fn(),
+      onNextPage: vi.fn(),
+      onSave: vi.fn(),
+      onDeleteBlock: vi.fn(),
+      onMoveBlock: vi.fn(),
+      onUpdateBlock: vi.fn(),
+      onBrushTool,
+      onBrushEraser,
+      onBrushModeLama,
+      onBrushModeWhite,
+      onBrushModeBlack,
+    }
+
+    expect(dispatchMangaHotkey(keyEvent({ code: "KeyP" }), ctx)).toBe(true)
+    expect(dispatchMangaHotkey(keyEvent({ code: "KeyX" }), ctx)).toBe(true)
+    expect(dispatchMangaHotkey(keyEvent({ code: "KeyM" }), ctx)).toBe(true)
+    expect(dispatchMangaHotkey(keyEvent({ code: "KeyW", shiftKey: true }), ctx)).toBe(true)
+    expect(dispatchMangaHotkey(keyEvent({ code: "KeyK" }), ctx)).toBe(true)
+
+    expect(onBrushTool).toHaveBeenCalledTimes(1)
+    expect(onBrushEraser).toHaveBeenCalledTimes(1)
+    expect(onBrushModeLama).toHaveBeenCalledTimes(1)
+    expect(onBrushModeWhite).toHaveBeenCalledTimes(1)
+    expect(onBrushModeBlack).toHaveBeenCalledTimes(1)
+  })
+
+  it("сохраняет пользовательские бинды и не сбрасывает их новыми пустыми дефолтами", () => {
+    const storage = new Map<string, string>()
+    ;(globalThis as any).window = {}
+    ;(globalThis as any).localStorage = {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    }
+    storage.set(
+      HOTKEYS_STORAGE_KEY,
+      JSON.stringify({
+        cleanPage: { code: "KeyX", label: "X", name: "Клин", category: "cleaning" },
+        brushEraser: {
+          code: "Minus",
+          label: "-",
+          name: "Кисть: инструмент «Ластик» (режим Маска)",
+          category: "tools",
+        },
+      })
+    )
+
+    const loaded = loadHotkeys()
+    expect(loaded.cleanPage.code).toBe("KeyX")
+    expect(loaded.brushEraser.code).toBe("Minus")
+    expect(loaded.brushEraser.label).toBe("-")
+    expect(loaded.brushTool.code).toBe("")
+    expect(loaded.brushTool.label).toBe(UNASSIGNED_HOTKEY_LABEL)
+
+    delete (globalThis as any).window
+    delete (globalThis as any).localStorage
   })
 })

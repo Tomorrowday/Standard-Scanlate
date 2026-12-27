@@ -14,7 +14,7 @@ def get_page_image(page_id: int) -> Response:
     if not row or not os.path.exists(row["file_path"]):
         raise HTTPException(status_code=404, detail="Файл страницы не найден на диске")
 
-    return serve_image_file_safely(row["file_path"])
+    return serve_image_file_safely(row["file_path"], no_cache=True)
 
 
 def get_page_clean_image(page_id: int) -> Response:

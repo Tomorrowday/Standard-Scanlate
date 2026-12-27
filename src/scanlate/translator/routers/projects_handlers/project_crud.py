@@ -67,9 +67,19 @@ def get_project_tree(title_id: int):
                 f"SELECT * FROM pages WHERE chapter_id IN ({placeholders}) ORDER BY page_number ASC",
                 chapter_ids
             )
+            from scanlate.library.paths import file_version_token
+
             pages_by_chapter: Dict[int, List[Dict[str, Any]]] = {}
             for p_row in cursor.fetchall():
                 p_dict = dict(p_row)
+                # Версия файла в URL картинок: после замены raw/clean на диске
+                # браузер получает новый URL и не показывает старый кэш.
+                p_dict["source_version"] = file_version_token(p_dict.get("file_path"))
+                p_dict["clean_version"] = (
+                    file_version_token(p_dict.get("clean_path"))
+                    if p_dict.get("clean_path")
+                    else None
+                )
                 pages_by_chapter.setdefault(p_dict["chapter_id"], []).append(p_dict)
 
             for chapter in chapters:

@@ -1,6 +1,4 @@
 from scanlate.translator.routers.pages_handlers.common import (
-    _get_clean_backup_path,
-    _backup_clean_file_if_exists,
     cleanup_other_pages_clean_backups,
     serve_image_file_safely,
 )
@@ -24,8 +22,6 @@ from scanlate.translator.routers.pages_handlers.brush_clean import brush_clean_p
 from scanlate.translator.routers.pages_handlers.translated_export import save_translated_page, open_translated_folder
 
 __all__ = [
-    "_get_clean_backup_path",
-    "_backup_clean_file_if_exists",
     "cleanup_other_pages_clean_backups",
     "serve_image_file_safely",
     "release_vram_endpoint",

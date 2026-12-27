@@ -3,7 +3,7 @@
 
 "use client"
 
-import { Volume2, Layers, CircleDot, Maximize2, WrapText, FileImage, Paintbrush, ArrowLeftRight, RotateCw, Sparkles, Quote, Type } from "lucide-react"
+import { Volume2, Layers, CircleDot, Maximize2, WrapText, FileImage, Paintbrush, ArrowLeftRight, RotateCw, Sparkles, Quote, Type, History } from "lucide-react"
 import type { ExportFormat, TextAntialiasingMode } from "@/lib/types"
 import {
   clampBubblePaddingBase,
@@ -188,6 +188,8 @@ export interface SettingsTogglesTabProps {
   onCleanLamaFreeTextChange: (value: boolean) => void
   cleanLamaSfx: boolean
   onCleanLamaSfxChange: (value: boolean) => void
+  cleanUndoSteps: number
+  onCleanUndoStepsChange: (value: number) => void
 }
 
 export function SettingsTogglesTab({
@@ -237,6 +239,8 @@ export function SettingsTogglesTab({
   onCleanLamaFreeTextChange,
   cleanLamaSfx,
   onCleanLamaSfxChange,
+  cleanUndoSteps,
+  onCleanUndoStepsChange,
 }: SettingsTogglesTabProps) {
   return (
     <div className="space-y-4">
@@ -848,6 +852,56 @@ export function SettingsTogglesTab({
             dotClass="bg-orange-500"
             activeBgClass="bg-pink-600"
           />
+        </div>
+      </div>
+
+      {/* Карточка: количество шагов отмены клина (Ctrl+Z) */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="flex items-center gap-2">
+          <History className="h-4 w-4 text-amber-400" />
+          <label className="text-xs font-semibold text-slate-200">
+            Шагов отмены клина (Ctrl+Z)
+          </label>
+        </div>
+        <p className="mt-1 text-[11px] text-slate-400 leading-relaxed">
+          Сколько последних шагов клина (авто, точечный, кисть) можно откатить по Ctrl+Z.
+          История хранится только в оперативной памяти и очищается при переходе на другую страницу.
+          <strong> 0</strong> — отключить отмену клина.
+        </p>
+        <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium text-slate-300">Глубина истории</span>
+            <span className="rounded bg-slate-950 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-300">
+              {Math.max(0, Math.min(20, Math.round(cleanUndoSteps)))}
+            </span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={20}
+            step={1}
+            value={Math.max(0, Math.min(20, Math.round(cleanUndoSteps)))}
+            onChange={(e) => onCleanUndoStepsChange(Number(e.target.value))}
+            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-700 accent-amber-500"
+            aria-label="Количество шагов отмены клина"
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {[0, 3, 5, 10, 20].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => onCleanUndoStepsChange(preset)}
+                className={[
+                  "rounded px-2 py-0.5 text-[10px] font-semibold transition-colors",
+                  Math.round(cleanUndoSteps) === preset
+                    ? "bg-amber-600 text-white"
+                    : "bg-slate-800 text-slate-400 hover:text-slate-200",
+                ].join(" ")}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

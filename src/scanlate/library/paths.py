@@ -399,6 +399,18 @@ def chapter_summary_stage_presence(chapter_dir: str | Path) -> dict[str, bool]:
     }
 
 
+def file_version_token(path: str | Path | None) -> str | None:
+    """Версия файла для cache-busting URL: mtime + размер. ``None`` если файла нет."""
+    if not path:
+        return None
+    try:
+        st = os.stat(str(path))
+    except OSError:
+        return None
+    mtime_ns = getattr(st, "st_mtime_ns", int(st.st_mtime * 1_000_000_000))
+    return f"{mtime_ns}-{st.st_size}"
+
+
 def file_fingerprint(folder: str | Path) -> str | None:
     base = Path(folder)
     if not base.is_dir():
@@ -458,6 +470,7 @@ __all__ = [
     "chapter_translation_dir",
     "clean_path_matches_source",
     "file_fingerprint",
+    "file_version_token",
     "find_chapter_root",
     "has_any_sources",
     "has_canonical_sources",

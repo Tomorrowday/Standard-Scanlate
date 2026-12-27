@@ -219,11 +219,15 @@ def rescan_project(title_id: int):
 
     try:
         result = rescan_library_project(title_id)
+        added_pages = int(result.get("added_pages", 0))
+        removed_pages = int(result.get("removed_pages", 0))
+        updated_pages = int(result.get("updated_pages", 0))
         return {
             "success": True,
             "message": (
-                f"Скан завершён. Добавлено: {result['added_chapters']} глав. "
-                f"Пропущено: {result['skipped_chapters']}."
+                f"Сверка завершена. Глав добавлено: {result['added_chapters']} "
+                f"(пропущено: {result['skipped_chapters']}). "
+                f"Страницы: +{added_pages} / −{removed_pages} / обновлено {updated_pages}."
             ),
             **result,
         }

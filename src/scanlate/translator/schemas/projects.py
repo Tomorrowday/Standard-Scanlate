@@ -53,6 +53,7 @@ class UpdateTitleSettingsRequest(BaseModel):
     clean_lama_thought: Optional[bool] = None
     clean_lama_free_text: Optional[bool] = None
     clean_lama_sfx: Optional[bool] = None
+    clean_undo_steps: Optional[int] = None
 
 
 class GlossaryItemCreate(BaseModel):

@@ -35,8 +35,8 @@ export async function executeCleanPage(
   setIsCleaning(true)
   try {
     await saveBlocks(true)
-    // Бэкенд делает бэкап скана (одна ступень) — добавляем шаг в Undo-стек,
-    // чтобы Ctrl+Z откатил и файл клина, а не только разметку.
+    // Бэкенд хранит компактную дельту клина в RAM (глубина из настроек) —
+    // добавляем шаг в Undo-стек, чтобы Ctrl+Z откатил и файл клина, а не только разметку.
     recordCleanAction()
     const res = await runCleanPage(targetPageId, mode)
     if (res.success) {

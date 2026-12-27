@@ -26,6 +26,8 @@ export interface UsePageNavigationProps {
   setSelectedId: (id: string | null) => void
   onPageStatusUpdate: (pageId: number, status: PageStatus, cleanPath?: string) => void
   onRefreshSpeakers: (pageId: number) => Promise<void>
+  /** Вызывается перед переходом на другую страницу; false отменяет переход. */
+  beforePageChange?: () => Promise<boolean>
 }
 
 export interface UsePageNavigationReturn {
@@ -55,6 +57,7 @@ export function usePageNavigation({
   setSelectedId,
   onPageStatusUpdate,
   onRefreshSpeakers,
+  beforePageChange,
 }: UsePageNavigationProps): UsePageNavigationReturn {
   const chapterPagesRef = useRef<PageItem[]>([])
   chapterPagesRef.current = chapterPages
@@ -75,6 +78,15 @@ export function usePageNavigation({
       isSwitchingPageRef.current = true
 
       try {
+        if (
+          beforePageChange &&
+          currentPageRef.current &&
+          currentPageRef.current.id !== page.id
+        ) {
+          const allowed = await beforePageChange()
+          if (!allowed) return
+        }
+
         // Список страниц новой главы переключаем только после защиты от гонки:
         // иначе шапка и пакетные действия уедут на другую главу, а на экране
         // останется страница старой.
@@ -192,6 +204,7 @@ export function usePageNavigation({
       }
     },
     [
+      beforePageChange,
       clearBlocks,
       isDirtyRef,
       onPageStatusUpdate,

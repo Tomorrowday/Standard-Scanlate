@@ -2,6 +2,7 @@ import os
 from fastapi import HTTPException
 from scanlate.translator.database import get_db
 from scanlate.translator.routers.pages_handlers.common import cleanup_other_pages_clean_backups
+from scanlate.translator.services.clean_history import clear_other_clean_histories
 
 
 def get_page_details(page_id: int, cleanup_backups: bool = True):
@@ -26,8 +27,11 @@ def get_page_details(page_id: int, cleanup_backups: bool = True):
     page_data = dict(row)
     # Пакетный экспорт запрашивает детали каждой страницы и не должен
     # удалять undo-бэкап клина открытой сейчас страницы.
-    if cleanup_backups and page_data.get("file_path"):
-        cleanup_other_pages_clean_backups(str(page_data["file_path"]))
+    if cleanup_backups:
+        # RAM-история отката клина живёт только у активной страницы.
+        clear_other_clean_histories(int(page_data["id"]))
+        if page_data.get("file_path"):
+            cleanup_other_pages_clean_backups(str(page_data["file_path"]))
 
     # У каждой страницы есть источник и текущая версия (canonical/legacy).
     from scanlate.library.paths import (
@@ -79,5 +83,13 @@ def get_page_details(page_id: int, cleanup_backups: bool = True):
     page_data["source_path"] = source_path
     page_data["current_path"] = current_path
     page_data["translated_path"] = translated_path
+    from scanlate.library.paths import file_version_token
+
+    page_data["source_version"] = file_version_token(source_path)
+    page_data["clean_version"] = (
+        file_version_token(page_data.get("clean_path"))
+        if page_data.get("clean_path")
+        else None
+    )
 
     return {"success": True, "page": page_data}

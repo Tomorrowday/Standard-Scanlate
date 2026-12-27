@@ -140,3 +140,22 @@ export async function recalculateChapterStats(chapterId: number): Promise<{
   })
   return handleApiResponse(res, "Ошибка пересчёта статистики главы")
 }
+
+export interface ChapterSyncResult {
+  success: boolean
+  message: string
+  chapter_id: number
+  chapter_number?: string
+  added_pages: number
+  removed_pages: number
+  updated_pages: number
+  orphan_files: string[]
+  warnings: string[]
+}
+
+export async function syncChapterFiles(chapterId: number): Promise<ChapterSyncResult> {
+  const res = await fetch(`${API_BASE_URL}/api/chapters/${chapterId}/sync-files`, {
+    method: "POST",
+  })
+  return handleApiResponse(res, "Ошибка сверки главы с диском")
+}

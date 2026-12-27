@@ -110,6 +110,9 @@ export function SettingsModal({
   const [cleanLamaFreeText, setCleanLamaFreeText] = useState<boolean>(true)
   const [cleanLamaSfx, setCleanLamaSfx] = useState<boolean>(true)
 
+  // Сколько шагов клина хранить в RAM для отката по Ctrl+Z
+  const [cleanUndoSteps, setCleanUndoSteps] = useState<number>(5)
+
   // Параметры моделей и шрифтов
   const [detectorModel, setDetectorModel] = useState<string>("v3.3.pt")
   const [ocrModel, setOcrModel] = useState<string>("hayai-ocr-v2.7-supernova")
@@ -201,6 +204,12 @@ export function SettingsModal({
           if (s.clean_lama_thought !== undefined) setCleanLamaThought(Boolean(s.clean_lama_thought))
           if (s.clean_lama_free_text !== undefined) setCleanLamaFreeText(Boolean(s.clean_lama_free_text))
           if (s.clean_lama_sfx !== undefined) setCleanLamaSfx(Boolean(s.clean_lama_sfx))
+          if (s.clean_undo_steps !== undefined) {
+            const steps = Number(s.clean_undo_steps)
+            setCleanUndoSteps(
+              Number.isFinite(steps) ? Math.max(0, Math.min(20, Math.round(steps))) : 5
+            )
+          }
 
           if (s.font_bubble) setFontBubble(s.font_bubble)
           if (s.font_thought) setFontThought(s.font_thought)
@@ -251,6 +260,7 @@ export function SettingsModal({
         clean_lama_thought: cleanLamaThought,
         clean_lama_free_text: cleanLamaFreeText,
         clean_lama_sfx: cleanLamaSfx,
+        clean_undo_steps: Math.max(0, Math.min(20, Math.round(cleanUndoSteps))),
         font_bubble: fontBubble,
         font_thought: fontThought,
         font_sfx: fontSfx,
@@ -389,6 +399,8 @@ export function SettingsModal({
               onCleanLamaFreeTextChange={setCleanLamaFreeText}
               cleanLamaSfx={cleanLamaSfx}
               onCleanLamaSfxChange={setCleanLamaSfx}
+              cleanUndoSteps={cleanUndoSteps}
+              onCleanUndoStepsChange={setCleanUndoSteps}
             />
           ) : (
             <SettingsParametersTab

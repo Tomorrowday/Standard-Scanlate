@@ -14,9 +14,14 @@
  *
  */
 
-import { useState, useCallback, useMemo, useEffect } from "react"
-import type { PageItem, TitleSettings } from "@/lib/types"
+import { useState, useCallback, useMemo, useEffect, useRef } from "react"
+import type { PageItem, ProjectTree, TitleSettings } from "@/lib/types"
 import { ImageViewer } from "@/components/image-viewer"
+import type {
+  BrushMode,
+  BrushPaintTool,
+  BrushWorkflow,
+} from "@/hooks/use-brush-tool"
 import { Sidebar } from "@/components/sidebar"
 import { BatchChapterActions, type BatchAction } from "@/components/batch-chapter-actions"
 import { TranslatorHeader } from "@/components/translator-header"
@@ -33,7 +38,7 @@ import {
   preloadAllModels,
   unloadAllModels,
 } from "@/lib/api"
-import { notifyError, notifySuccess } from "@/lib/ui-feedback"
+import { confirmAction, notifyError, notifySuccess, notifyWarning } from "@/lib/ui-feedback"
 import { useMangaFonts } from "@/lib/manga-fonts"
 import { useMangaHotkeys } from "@/hooks/use-manga-hotkeys"
 import { usePageBlocks } from "@/hooks/use-page-blocks"
@@ -68,6 +73,14 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
   const [showTypeset, setShowTypeset] = useState(false)
   const [showJapOverlay, setShowJapOverlay] = useState(false)
   const [brushSize, setBrushSize] = useState<number>(32)
+  const [brushMode, setBrushMode] = useState<BrushMode>("lama")
+  // «Сразу» — мазок сразу уходит на очистку; «Маска» — копим область,
+  // правим ластиком и отправляем всё одной кнопкой.
+  const [brushWorkflow, setBrushWorkflow] = useState<BrushWorkflow>("instant")
+  const [brushTool, setBrushTool] = useState<BrushPaintTool>("brush")
+  // Счётчик принудительного сброса накопленной маски во вьювере.
+  const [brushMaskResetKey, setBrushMaskResetKey] = useState(0)
+  const hasBrushDraftRef = useRef(false)
   // Активный инструмент вьювера: рамка бабла или кисть ретуши. Живёт здесь,
   // чтобы переключаться и кнопкой в шапке, и глобальным хоткеем (V).
   const [activeTool, setActiveTool] = useState<"box" | "brush">("box")
@@ -137,6 +150,31 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     setCleanCacheBuster,
     currentPageId: currentPage?.id ?? null,
   })
+
+  const handleBrushDraftChange = useCallback((hasDraft: boolean) => {
+    hasBrushDraftRef.current = hasDraft
+  }, [])
+
+  const discardBrushDraft = useCallback(() => {
+    hasBrushDraftRef.current = false
+    setBrushMaskResetKey((prev) => prev + 1)
+  }, [])
+
+  const confirmDiscardBrushDraft = useCallback(
+    async (message = "Нанесённая маска ещё не применена. Сбросить её?") => {
+      if (!hasBrushDraftRef.current) return true
+      const ok = await confirmAction({
+        title: "Неприменённая маска",
+        message,
+        confirmLabel: "Сбросить маску",
+        cancelLabel: "Остаться",
+        tone: "danger",
+      })
+      if (ok) discardBrushDraft()
+      return ok
+    },
+    [discardBrushDraft]
+  )
 
   // Глобальные настройки с базовым кеглем текущего тайтла. useMemo сохраняет
   // ссылочную стабильность, иначе React.memo карточек не работает.
@@ -233,6 +271,10 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     setSelectedId: blocks.setSelectedId,
     onPageStatusUpdate: pageState.handlePageStatusUpdate,
     onRefreshSpeakers: pageState.refreshSpeakersList,
+    beforePageChange: () =>
+      confirmDiscardBrushDraft(
+        "Нанесённая маска ещё не применена и будет потеряна при переходе на другую страницу. Сбросить её?"
+      ),
   })
 
   const actions = usePageActions({
@@ -330,6 +372,60 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     blocks.clearBlocks,
   ])
 
+  // После принудительной сверки с диском список страниц главы в состоянии
+  // мог измениться (страницу удалили/добавили с диска), а версии файлов —
+  // обновиться. Синхронизируем открытую страницу с новым деревом.
+  const handleDiskSynced = useCallback(
+    async (tree: ProjectTree | null) => {
+      if (!currentPage || !tree) return
+      const chapter = (tree.chapters || []).find((c) => c.id === currentPage.chapter_id)
+      if (!chapter) return
+      const pages = chapter.pages || []
+      setChapterPages(pages)
+      const still = pages.find((p) => p.id === currentPage.id)
+      if (!still) {
+        if (pages.length > 0) {
+          const index = Math.min(
+            Math.max(0, (currentPage.page_number || 1) - 1),
+            pages.length - 1
+          )
+          await navigation.handleSelectPage(pages[index], true, pages)
+        } else {
+          blocks.clearBlocks()
+          setCurrentPage(null)
+          setChapterPages([])
+        }
+        return
+      }
+      if (blocks.isDirtyRef.current) {
+        // Не затираем несохранённые правки: обновляем только метаданные файлов.
+        setCurrentPage((prev) => {
+          if (!prev || prev.id !== still.id) return prev
+          return {
+            ...still,
+            title_id: prev.title_id,
+            default_font_size: prev.default_font_size,
+            auto_font_scale_with_base: prev.auto_font_scale_with_base,
+          }
+        })
+        setViewMode(still.clean_path ? "clean" : "original")
+        setCleanCacheBuster(Date.now())
+        return
+      }
+      await navigation.handleSelectPage(still, true, pages)
+      setCleanCacheBuster(Date.now())
+    },
+    [
+      currentPage,
+      navigation,
+      blocks,
+      setChapterPages,
+      setCurrentPage,
+      setViewMode,
+      setCleanCacheBuster,
+    ]
+  )
+
   // Стабильные обработчики перемещения: inline-стрелки в пропсах отключали
   // React.memo у каждой карточки бабла.
   const handleMoveBlockUp = useCallback(
@@ -371,11 +467,83 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
 
   const uiLayerOpen = useUiLayerOpen()
 
+  const handleToolChange = useCallback(
+    (next: "box" | "brush") => {
+      if (next === activeTool) return
+      if (next === "box" && hasBrushDraftRef.current) {
+        void (async () => {
+          const ok = await confirmDiscardBrushDraft(
+            "Нанесённая маска ещё не применена и будет потеряна при переходе к рамке бабла. Сбросить её?"
+          )
+          if (ok) setActiveTool("box")
+        })()
+        return
+      }
+      setActiveTool(next)
+    },
+    [activeTool, confirmDiscardBrushDraft]
+  )
+
   // Box <-> Brush по хоткею. Без открытой страницы инструменты недоступны.
   const handleToggleToolMode = useCallback(() => {
     if (!currentPage) return
-    setActiveTool((prev) => (prev === "box" ? "brush" : "box"))
-  }, [currentPage])
+    handleToolChange(activeTool === "box" ? "brush" : "box")
+  }, [activeTool, currentPage, handleToolChange])
+
+  const handleBrushWorkflowChange = useCallback(
+    (next: BrushWorkflow) => {
+      if (next === brushWorkflow) return
+      if (next === "instant" && hasBrushDraftRef.current) {
+        void (async () => {
+          const ok = await confirmDiscardBrushDraft(
+            "Нанесённая маска ещё не применена. При переходе в режим «Сразу» она будет сброшена."
+          )
+          if (ok) setBrushWorkflow("instant")
+        })()
+        return
+      }
+      setBrushWorkflow(next)
+    },
+    [brushWorkflow, confirmDiscardBrushDraft]
+  )
+
+  const handleBrushToolChange = useCallback((tool: BrushPaintTool) => {
+    setBrushTool(tool)
+  }, [])
+
+  // Хоткеи инструментов кисти (по умолчанию пустые, назначаются пользователем):
+  // ластик сразу включает режим маски.
+  const handleSelectBrushTool = useCallback(
+    (tool: BrushPaintTool) => {
+      if (!currentPage) return
+      setActiveTool("brush")
+      setBrushTool(tool)
+      if (tool === "eraser") setBrushWorkflow("deferred")
+    },
+    [currentPage]
+  )
+
+  // Хоткеи заливок White/Black сразу включают кисть с нужным цветом.
+  const handleSelectBrushMode = useCallback(
+    (mode: BrushMode) => {
+      if (!currentPage) return
+      setActiveTool("brush")
+      setBrushMode(mode)
+    },
+    [currentPage]
+  )
+
+  // Переключать Original/Cleaned можно свободно, пока маска пустая.
+  // Блокируем только непустую маску: иначе она рисовалась бы поверх одного
+  // изображения, а применялась к другому. При первом мазке в режиме маски
+  // вьювер сам переключит на Cleaned, если очищенная версия уже есть.
+  const handleToggleViewMode = useCallback(() => {
+    if (hasBrushDraftRef.current) {
+      notifyWarning("Маска уже содержит мазки. Сначала примените или сбросьте её, затем переключайте Original/Cleaned.")
+      return
+    }
+    actions.handleToggleViewMode()
+  }, [actions.handleToggleViewMode])
 
   useMangaHotkeys({
     disabled: uiLayerOpen,
@@ -388,7 +556,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     onSave: () => blocks.saveBlocks(true),
     onUndo: blocks.undo,
     onRedo: blocks.redo,
-    onToggleViewMode: actions.handleToggleViewMode,
+    onToggleViewMode: handleToggleViewMode,
     onToggleTypeset: actions.handleToggleTypeset,
     onToggleJapCheck: actions.handleToggleJapOverlay,
     onOcrBlock: actions.handleOcrSingleBlock,
@@ -400,6 +568,11 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     onSpotClean: blocks.spotCleanBlock,
     onBrushResize: actions.handleBrushResize,
     onToggleToolMode: handleToggleToolMode,
+    onBrushTool: () => handleSelectBrushTool("brush"),
+    onBrushEraser: () => handleSelectBrushTool("eraser"),
+    onBrushModeLama: () => handleSelectBrushMode("lama"),
+    onBrushModeWhite: () => handleSelectBrushMode("white"),
+    onBrushModeBlack: () => handleSelectBrushMode("black"),
     onChapterDetectAll: batchActions.detectAll,
     onChapterCleanAll: () => batchActions.cleanChapter("auto"),
     onChapterExportAll: batchActions.exportAll,
@@ -412,8 +585,8 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
 
   const activeImageSrc = currentPage
     ? viewMode === "clean" && currentPage.clean_path
-      ? `${getPageCleanImageUrl(currentPage.id)}?t=${cleanCacheBuster}`
-      : getPageImageUrl(currentPage.id)
+      ? getPageCleanImageUrl(currentPage.id, currentPage.clean_version, cleanCacheBuster)
+      : getPageImageUrl(currentPage.id, currentPage.source_version, cleanCacheBuster)
     : null
 
   return (
@@ -456,12 +629,14 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
           refreshTrigger={sidebarRefreshTrigger}
           onSelectPage={(page, pages) => navigation.handleSelectPage(page, false, pages)}
           onChapterDeleted={handleChapterDeleted}
+          onDiskSynced={handleDiskSynced}
           onTitleSelected={settings.handleTitleSelected}
           onTitleDeleted={handleTitleDeleted}
         />
 
         <ImageViewer
           imageSrc={activeImageSrc}
+          pageId={currentPage?.id ?? null}
           textBlocks={blocks.textBlocks}
           selectedId={blocks.selectedId}
           titleId={currentPage?.title_id ?? settings.currentTitleId}
@@ -477,10 +652,18 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
           freeTextAspectRatio={settings.globalSettings.free_text_aspect_ratio ?? 1.5}
           strokeWidth={settings.globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH}
           brushSize={brushSize}
+          brushMode={brushMode}
+          brushWorkflow={brushWorkflow}
+          brushTool={brushTool}
+          brushMaskResetKey={brushMaskResetKey}
           onBrushResize={actions.handleBrushResize}
+          onBrushModeChange={handleSelectBrushMode}
+          onBrushWorkflowChange={handleBrushWorkflowChange}
+          onBrushToolChange={handleBrushToolChange}
+          onBrushDraftChange={handleBrushDraftChange}
           activeTool={activeTool}
-          onToolChange={setActiveTool}
-          onToggleViewMode={actions.handleToggleViewMode}
+          onToolChange={handleToolChange}
+          onToggleViewMode={handleToggleViewMode}
           onSelect={blocks.setSelectedId}
           onDrawComplete={blocks.addOrUpdateDrawnBlock}
           onUpdateBlock={blocks.updateBlock}

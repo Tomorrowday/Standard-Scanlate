@@ -46,6 +46,7 @@ _DEFAULT_SETTINGS: Dict[str, Any] = {
     "clean_lama_thought": 0,
     "clean_lama_free_text": 1,
     "clean_lama_sfx": 1,
+    "clean_undo_steps": 5,
 }
 
 # Соответствие класса бабла настройке метода клина в умном режиме.

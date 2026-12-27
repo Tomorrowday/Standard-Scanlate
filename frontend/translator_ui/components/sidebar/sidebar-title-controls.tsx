@@ -70,14 +70,14 @@ export function SidebarTitleControls({
             onClick={onRescan}
             disabled={isRescanning}
             className="flex items-center justify-center gap-1 rounded border border-slate-800 bg-slate-900 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors disabled:opacity-50"
-            title="Проверить папку на новые главы (существующие не трогать)"
+            title="Сверить с диском: новые/удалённые главы и страницы, заменённые raw/clean"
           >
             {isRescanning ? (
               <Loader2 className="h-3 w-3 animate-spin text-sky-400" />
             ) : (
               <RefreshCw className="h-3 w-3 text-sky-400" />
             )}
-            Скан
+            Сверить
           </button>
 
           <button

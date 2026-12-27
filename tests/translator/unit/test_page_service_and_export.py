@@ -4,17 +4,26 @@
 import io
 import os
 
+import numpy as np
 import pytest
 from PIL import Image
 from starlette.datastructures import UploadFile
 from scanlate.translator.database import db_session, get_db
+from scanlate.translator.routers.pages_handlers.clean_page import _undo_last_clean_step_locked
 from scanlate.translator.routers.pages_handlers.common import (
-    MAX_CLEAN_BACKUPS,
-    _backup_clean_file_if_exists,
-    _list_clean_backups,
     cleanup_other_pages_clean_backups,
 )
 from scanlate.translator.routers.pages_handlers.translated_export import save_translated_page
+from scanlate.translator.services.clean_history import (
+    capture_clean_baseline,
+    clear_all_clean_histories,
+    clear_other_clean_histories,
+    get_clean_history_depth,
+    load_clean_image,
+    record_clean_step,
+    save_clean_image_atomic,
+    undo_clean_step,
+)
 from scanlate.translator.schemas import TextBlockItem
 from scanlate.translator.services.page_service_ops.active_settings import invalidate_global_settings_cache
 from scanlate.translator.services.page_service_ops.clean_page import clean_page_bubbles_service
@@ -259,34 +268,193 @@ def test_translated_export_replaces_old_format_and_marks_done(make_page):
     assert _page_row(page_id)["status"] == "done"
 
 
-def test_clean_backups_keep_single_step_and_cleanup_other_pages(tmp_path):
+def _write_png(path, arr, mode="RGB"):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(arr, mode=mode).save(str(path), format="PNG")
+
+
+def test_clean_history_delta_steps_undo_and_trim(tmp_path):
     orig_path = str(tmp_path / "manga" / "001.png")
+    clean_path = tmp_path / "manga" / "clean" / "001.png"
+
+    base = np.full((40, 50, 3), 255, dtype=np.uint8)
+    _write_png(clean_path, base)
+    states = [base.copy()]
+    page_id = 101
+
+    # 7 шагов при дефолтном лимите 5: старые два должны вытесниться.
+    for step in range(1, 8):
+        baseline = capture_clean_baseline(str(clean_path))
+        arr = states[-1].copy()
+        arr[5:10, 5:12] = [step * 10, 0, 0]
+        arr[20 + step : 22 + step, 30:35] = [0, step * 10, 0]
+        _write_png(clean_path, arr)
+        states.append(arr)
+        assert record_clean_step(page_id, orig_path, str(clean_path), baseline)
+        assert get_clean_history_depth(page_id) == min(step, 5)
+
+    # На диске не осталось полных бэкапов — только актуальный clean.
+    assert not list(clean_path.parent.glob("*_undo_backup*"))
+
+    # Откатываются 5 последних шагов (7 -> 2), затем история пуста.
+    for expected_index in range(6, 1, -1):
+        res = undo_clean_step(page_id, str(clean_path))
+        assert res.status == "restored"
+        restored = load_clean_image(str(clean_path))
+        assert restored.mode == "RGB"
+        assert np.array_equal(restored.array, states[expected_index])
+    assert get_clean_history_depth(page_id) == 0
+    assert undo_clean_step(page_id, str(clean_path)).status == "empty"
+
+
+def test_clean_history_respects_configured_limit(tmp_path):
+    orig_path = str(tmp_path / "manga" / "001.png")
+    clean_path = tmp_path / "manga" / "clean" / "001.png"
+    arr = np.full((20, 20, 3), 200, dtype=np.uint8)
+    _write_png(clean_path, arr)
+
+    with db_session() as cur:
+        cur.execute("UPDATE global_settings SET clean_undo_steps = 2 WHERE id = 1")
+    invalidate_global_settings_cache()
+
+    page_id = 102
+    for i in range(4):
+        baseline = capture_clean_baseline(str(clean_path))
+        arr = arr.copy()
+        arr[i, i] = 1
+        _write_png(clean_path, arr)
+        record_clean_step(page_id, orig_path, str(clean_path), baseline)
+        assert get_clean_history_depth(page_id) == min(i + 1, 2)
+
+    assert undo_clean_step(page_id, str(clean_path)).status == "restored"
+    assert undo_clean_step(page_id, str(clean_path)).status == "restored"
+    assert undo_clean_step(page_id, str(clean_path)).status == "empty"
+
+
+def test_clean_history_conflict_does_not_overwrite_external_change(tmp_path):
+    orig_path = str(tmp_path / "manga" / "001.png")
+    clean_path = tmp_path / "manga" / "clean" / "001.png"
+    arr = np.full((20, 20, 3), 255, dtype=np.uint8)
+    _write_png(clean_path, arr)
+
+    page_id = 103
+    baseline = capture_clean_baseline(str(clean_path))
+    changed = arr.copy()
+    changed[2:4, 2:4] = 10
+    _write_png(clean_path, changed)
+    record_clean_step(page_id, orig_path, str(clean_path), baseline)
+
+    external = changed.copy()
+    external[10:12, 10:12] = 99
+    _write_png(clean_path, external)
+
+    res = undo_clean_step(page_id, str(clean_path))
+    assert res.status == "conflict"
+    assert np.array_equal(load_clean_image(str(clean_path)).array, external)
+    assert get_clean_history_depth(page_id) == 1
+
+
+@pytest.mark.parametrize(
+    "mode,shape",
+    [
+        ("L", (16, 20)),
+        ("LA", (16, 20, 2)),
+        ("RGB", (16, 20, 3)),
+        ("RGBA", (16, 20, 4)),
+    ],
+)
+def test_clean_history_patch_preserves_image_mode(tmp_path, mode, shape):
+    orig_path = str(tmp_path / "manga" / "001.png")
+    clean_path = tmp_path / "manga" / "clean" / "001.png"
+    rng = np.random.default_rng(7)
+    base = rng.integers(0, 256, size=shape, dtype=np.uint8)
+    _write_png(clean_path, base, mode=mode)
+
+    page_id = 104
+    baseline = capture_clean_baseline(str(clean_path))
+    changed = base.copy()
+    changed[3:7, 4:9] = 128
+    _write_png(clean_path, changed, mode=mode)
+    record_clean_step(page_id, orig_path, str(clean_path), baseline)
+
+    assert undo_clean_step(page_id, str(clean_path)).status == "restored"
+    restored = load_clean_image(str(clean_path))
+    assert restored.mode == mode
+    assert np.array_equal(restored.array, base)
+
+
+def test_undo_clean_handler_restores_patch_then_raw(make_page, tmp_path):
+    page_id = make_page(page_number=1)
+    with get_db() as conn:
+        row = conn.execute("SELECT file_path FROM pages WHERE id = ?", (page_id,)).fetchone()
+    orig_path = str(row["file_path"])
+    clean_path = tmp_path / "manga" / "clean" / "001.png"
+
+    first = np.full((30, 30, 3), 255, dtype=np.uint8)
+    first[4:8, 4:8] = 50
+    _write_png(clean_path, first)
+    baseline_raw = capture_clean_baseline(None)
+    record_clean_step(page_id, orig_path, str(clean_path), baseline_raw)
+
+    second = first.copy()
+    second[10:15, 10:15] = 120
+    baseline_patch = capture_clean_baseline(str(clean_path))
+    save_clean_image_atomic(str(clean_path), second, "RGB")
+    record_clean_step(page_id, orig_path, str(clean_path), baseline_patch)
+
+    with db_session() as cur:
+        cur.execute(
+            "UPDATE pages SET clean_path = ?, status = 'cleaned' WHERE id = ?",
+            (str(clean_path), page_id),
+        )
+
+    res_patch = _undo_last_clean_step_locked(page_id)
+    assert res_patch["success"] and res_patch["restored_from_backup"]
+    assert res_patch["clean_path"] == str(clean_path)
+    assert np.array_equal(load_clean_image(str(clean_path)).array, first)
+    assert _page_row(page_id)["clean_path"] == str(clean_path)
+
+    res_raw = _undo_last_clean_step_locked(page_id)
+    assert res_raw["success"] and res_raw["restored_from_backup"]
+    assert res_raw["clean_path"] == ""
+    assert res_raw["page_status"] == "raw"
+    assert not clean_path.exists()
+    assert _page_row(page_id)["clean_path"] is None
+    assert get_clean_history_depth(page_id) == 0
+
+
+def test_clean_history_clear_other_pages_and_legacy_backups(tmp_path):
+    orig1 = str(tmp_path / "manga" / "001.png")
+    orig2 = str(tmp_path / "manga" / "002.png")
     clean_dir = tmp_path / "manga" / "clean"
     clean_dir.mkdir(parents=True)
-    clean_path = clean_dir / "001.png"
-    clean_path.write_bytes(b"first")
+    arr = np.full((12, 12, 3), 255, dtype=np.uint8)
+    clean1 = clean_dir / "001.png"
+    clean2 = clean_dir / "002.png"
+    _write_png(clean1, arr)
+    _write_png(clean2, arr)
 
-    _backup_clean_file_if_exists(orig_path, str(clean_path))
-    assert len(_list_clean_backups(orig_path)) == MAX_CLEAN_BACKUPS == 1
+    page1, page2 = 201, 202
+    b1 = capture_clean_baseline(str(clean1))
+    b2 = capture_clean_baseline(str(clean2))
+    changed = arr.copy()
+    changed[1, 1] = 0
+    _write_png(clean1, changed)
+    _write_png(clean2, changed)
+    record_clean_step(page1, orig1, str(clean1), b1)
+    record_clean_step(page2, orig2, str(clean2), b2)
+    assert get_clean_history_depth(page1) == 1
+    assert get_clean_history_depth(page2) == 1
 
-    clean_path.write_bytes(b"second")
-    _backup_clean_file_if_exists(orig_path, str(clean_path))
-    backups = _list_clean_backups(orig_path)
-    assert len(backups) == 1
-    assert backups[0].endswith("_undo_backup_001.png")
-    assert open(backups[0], "rb").read() == b"second"
+    clear_other_clean_histories(page1)
+    assert get_clean_history_depth(page1) == 1
+    assert get_clean_history_depth(page2) == 0
 
-    # Легаси-бэкап без индекса тоже учитывается и вытесняется.
-    legacy = clean_dir / "001_undo_backup.png"
-    legacy.write_bytes(b"legacy")
-    assert len(_list_clean_backups(orig_path)) == 2
-    _backup_clean_file_if_exists(orig_path, str(clean_path))
-    assert not legacy.exists()
-    assert len(_list_clean_backups(orig_path)) == 1
-
-    # При открытии другой страницы бэкапы прочих страниц вычищаются.
+    # Старые дисковые бэкапы других страниц при открытии страницы чистятся.
+    (clean_dir / "001_undo_backup.png").write_bytes(b"legacy")
     (clean_dir / "002_undo_backup_001.png").write_bytes(b"other")
     (clean_dir / "003_undo_backup_001.png").write_bytes(b"other")
-    cleanup_other_pages_clean_backups(orig_path)
+    cleanup_other_pages_clean_backups(orig1)
     remaining = sorted(p.name for p in clean_dir.glob("*_undo_backup*"))
-    assert remaining == ["001_undo_backup_001.png"]
+    assert remaining == ["001_undo_backup.png"]
+    clear_all_clean_histories()
