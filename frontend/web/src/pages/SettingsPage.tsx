@@ -570,6 +570,11 @@ export function SettingsPage() {
                   <Icon name="alert" size={18} />
                   <div>
                     <p>{device.device_warning}</p>
+                    <p className="muted">
+                      Если после обновления драйвера NVIDIA и программы предупреждение осталось — закройте программу,
+                      удалите папку <code>.venv</code> в корне и снова запустите <code>start.bat</code>: окружение
+                      переустановится, данные и модели сохранятся.
+                    </p>
                   </div>
                 </div>
               ) : null}
@@ -943,7 +948,7 @@ export function SettingsPage() {
           <div className="card-head">
             <div>
               <h2>О приложении</h2>
-              <p>Локальная версия {systemInfo?.app_version || "1.0.7"} · FastAPI, SQLite, React, Playwright.</p>
+              <p>Локальная версия {systemInfo?.app_version || "1.0.8"} · FastAPI, SQLite, React, Playwright.</p>
             </div>
           </div>
           <div className="about-links">

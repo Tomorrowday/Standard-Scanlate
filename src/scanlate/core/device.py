@@ -56,12 +56,20 @@ def _arch_numbers(values: Any) -> list[int]:
     return sorted(set(result))
 
 
+def _installed_archs(torch: Any) -> list[int]:
+    get_arch_list = getattr(torch.cuda, "get_arch_list", None)
+    return _arch_numbers(get_arch_list() if callable(get_arch_list) else [])
+
+
 def cuda_architecture_supported(torch_module: Any = None, index: int | None = None) -> bool:
     """Проверяет, что GPU поддерживается установленной сборкой PyTorch.
 
-    Колёса PyTorch cu128 собраны под sm_70+ (Volta/Turing/Ampere/Ada/Blackwell).
-    На Pascal/Maxwell CUDA-ядра отсутствуют: без этой проверки первое вычисление
-    падает с «no kernel image is available». В таком случае безопаснее CPU.
+    Колёса PyTorch cu128 собраны под sm_70+ (Volta/Turing/Ampere/Ada/Blackwell),
+    но список ``get_arch_list()`` не перечисляет все промежуточные архитектуры:
+    например, в нём есть ``sm_86``, но нет ``sm_89`` (Ada, RTX 40xx), хотя
+    cubin одного мажора совместим вперёд по minor. Поэтому учитываем точное
+    совпадение, архитектуру того же мажора с minor <= GPU и PTX-совместимость
+    для GPU новее самого свежего cubin. На Pascal/Maxwell CUDA-ядер нет.
     """
     try:
         torch = torch_module
@@ -77,11 +85,13 @@ def cuda_architecture_supported(torch_module: Any = None, index: int | None = No
         cc = int(getattr(props, "major", 0)) * 10 + int(getattr(props, "minor", 0))
         if cc <= 0:
             return True
-        get_arch_list = getattr(torch.cuda, "get_arch_list", None)
-        archs = _arch_numbers(get_arch_list() if callable(get_arch_list) else [])
+        archs = _installed_archs(torch)
         if not archs:
             return True
         if cc in archs:
+            return True
+        # Бинарная совместимость cubin внутри одного мажора (например, 8.6 → 8.9).
+        if any(a // 10 == cc // 10 and a <= cc for a in archs):
             return True
         # PTX-совместимость для GPU новее самого свежего cubin в сборке.
         return cc > max(archs)
@@ -98,9 +108,13 @@ def _gpu_description(torch: Any, index: int) -> str:
 
 
 def _unsupported_cuda_message(torch: Any, index: int) -> str:
+    archs = _installed_archs(torch)
+    arch_list = ", ".join(f"sm_{a}" for a in archs) if archs else "неизвестно"
     return (
         f"{_gpu_description(torch, index)} не поддерживается установленной сборкой PyTorch "
-        "(нужны Volta/Turing/Ampere/Ada/Blackwell, sm_70+). Используется CPU."
+        f"(архитектуры сборки: {arch_list}). Используется CPU. "
+        "Проверьте, что установлен свежий драйвер NVIDIA и последняя версия программы; "
+        "карты Pascal (GTX 10xx) и старше поддерживаются только на CPU."
     )
 
 

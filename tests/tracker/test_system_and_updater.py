@@ -91,6 +91,10 @@ def test_cuda_architecture_supported_catches_old_gpus():
     # Turing/Ampere поддерживаются.
     assert cuda_architecture_supported(_fake_cuda_torch(7, 5, archs)) is True
     assert cuda_architecture_supported(_fake_cuda_torch(8, 6, archs)) is True
+    # Ada (RTX 40xx, sm_89): в списке сборки только sm_86, но cubin совместим вперёд.
+    assert cuda_architecture_supported(_fake_cuda_torch(8, 9, archs)) is True
+    # Если в сборке нет ни одного sm_8x, Ada не поддерживается.
+    assert cuda_architecture_supported(_fake_cuda_torch(8, 9, ["sm_90", "sm_100"])) is False
     # Будущие GPU новее самого свежего cubin — через PTX-совместимость.
     assert cuda_architecture_supported(_fake_cuda_torch(13, 0, archs)) is True
 
