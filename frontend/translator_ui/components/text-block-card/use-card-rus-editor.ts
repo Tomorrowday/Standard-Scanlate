@@ -18,6 +18,7 @@ import {
   resolveBubbleRenderSize,
   useBubblePaddingSettings,
   useLineHeightSettings,
+  useKerningSettings,
   FORCED_SINGLE_LINE_MARKER,
 } from "@/lib/typeset"
 
@@ -73,6 +74,7 @@ export function useCardRusEditor({
   const fontsEpoch = useFontsEpoch()
   const bubblePadding = useBubblePaddingSettings()
   const lineHeightSettings = useLineHeightSettings()
+  const kerningSettings = useKerningSettings()
 
   const imageMetrics = usePageImageMetrics()
   const { naturalW, naturalH } = imageMetrics
@@ -150,6 +152,7 @@ export function useCardRusEditor({
     naturalW,
     naturalH,
     fontsEpoch,
+    kerningSettings,
   ])
 
   const renderSize = useMemo(
@@ -196,6 +199,7 @@ export function useCardRusEditor({
       naturalW,
       naturalH,
       fontsEpoch,
+      kerningSettings,
     ]
   )
 

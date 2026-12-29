@@ -3,8 +3,16 @@
 
 "use client"
 
+import { useState } from "react"
 import { Volume2, Layers, CircleDot, Maximize2, WrapText, FileImage, Paintbrush, ArrowLeftRight, RotateCw, Sparkles, Quote, Type, History } from "lucide-react"
 import type { ExportFormat, KerningMode, TextAlign, TextAntialiasingMode } from "@/lib/types"
+import { useMangaFonts } from "@/lib/manga-fonts"
+import {
+  DEFAULT_KERNING_METRIC_BELOW,
+  MAX_KERNING_METRIC_BELOW,
+  MIN_KERNING_METRIC_BELOW,
+  normalizeKerningMetricBelow,
+} from "@/lib/typeset/kerning-settings"
 import {
   clampBubblePaddingBase,
   MAX_BUBBLE_PADDING_BASE,
@@ -162,6 +170,8 @@ export interface SettingsTogglesTabProps {
   onDefaultTextAlignChange: (value: TextAlign) => void
   kerningMode: KerningMode
   onKerningModeChange: (value: KerningMode) => void
+  kerningMetricBelow: Record<string, number>
+  onKerningMetricBelowChange: (value: Record<string, number>) => void
   autoFontSize: boolean
   onAutoFontSizeChange: (value: boolean) => void
   fixedFontSize: number
@@ -221,6 +231,8 @@ export function SettingsTogglesTab({
   onDefaultTextAlignChange,
   kerningMode,
   onKerningModeChange,
+  kerningMetricBelow,
+  onKerningMetricBelowChange,
   autoFontSize,
   onAutoFontSizeChange,
   fixedFontSize,
@@ -258,6 +270,27 @@ export function SettingsTogglesTab({
   cleanUndoSteps,
   onCleanUndoStepsChange,
 }: SettingsTogglesTabProps) {
+  const mangaFonts = useMangaFonts()
+  const thresholdFonts =
+    mangaFonts.length > 0
+      ? mangaFonts
+      : [{ id: "__system__", label: "Системный шрифт (sans-serif)", index: 1 }]
+  const [kerningThresholdFont, setKerningThresholdFont] = useState("")
+  const selectedThresholdFont = thresholdFonts.some(
+    (font) => font.id === kerningThresholdFont
+  )
+    ? kerningThresholdFont
+    : thresholdFonts[0]?.id ?? "__system__"
+  const selectedThresholdValue = normalizeKerningMetricBelow(
+    kerningMetricBelow[selectedThresholdFont] ?? DEFAULT_KERNING_METRIC_BELOW
+  )
+  const handleThresholdChange = (value: number) => {
+    onKerningMetricBelowChange({
+      ...kerningMetricBelow,
+      [selectedThresholdFont]: normalizeKerningMetricBelow(value),
+    })
+  }
+
   return (
     <div className="space-y-4">
 
@@ -487,41 +520,84 @@ export function SettingsTogglesTab({
         </div>
       </div>
 
-      {/* Кёрнинг: оптический / метрический */}
-      <div className="flex items-start justify-between rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
-        <div className="space-y-1 pr-4">
-          <div className="flex items-center gap-2">
-            <Type className="h-4 w-4 text-indigo-400" />
-            <label className="text-xs font-semibold text-slate-200">
-              Кёрнинг текста
-            </label>
+      {/* Кёрнинг: оптический / метрический + порог автоперехода по шрифтам */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-3 transition-colors hover:border-slate-700">
+        <div className="flex items-start justify-between">
+          <div className="space-y-1 pr-4">
+            <div className="flex items-center gap-2">
+              <Type className="h-4 w-4 text-indigo-400" />
+              <label className="text-xs font-semibold text-slate-200">
+                Кёрнинг текста
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              <strong>Оптический (по умолчанию):</strong> расстояние между соседними буквами подбирается по форме их контуров — как в Photoshop, полезно для крупного текста и заголовков.<br />
+              <strong>Метрический:</strong> кернинговые пары и отступы из самого шрифта. Для мелкого текста (примерно до 12–14 pt) лучше выбирать его — как в Photoshop, чтобы буквы не слипались.
+            </p>
           </div>
-          <p className="text-[11px] text-slate-400 leading-relaxed">
-            <strong>Оптический (по умолчанию):</strong> расстояние между соседними буквами подбирается по форме их контуров — как в Photoshop, особенно полезно для кириллицы.<br />
-            <strong>Метрический:</strong> используются кернинговые пары, зашитые в сам шрифт.
-          </p>
+          <div className="flex items-center rounded-lg border border-slate-800 bg-slate-900 p-1 shrink-0">
+            {(
+              [
+                { value: "optical", label: "Оптический" },
+                { value: "metric", label: "Метрический" },
+              ] as Array<{ value: KerningMode; label: string }>
+            ).map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => onKerningModeChange(option.value)}
+                className={[
+                  "rounded px-2.5 py-1 text-xs font-semibold transition-colors",
+                  kerningMode === option.value
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-400 hover:text-slate-200",
+                ].join(" ")}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="flex items-center rounded-lg border border-slate-800 bg-slate-900 p-1 shrink-0">
-          {(
-            [
-              { value: "optical", label: "Оптический" },
-              { value: "metric", label: "Метрический" },
-            ] as Array<{ value: KerningMode; label: string }>
-          ).map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => onKerningModeChange(option.value)}
-              className={[
-                "rounded px-2.5 py-1 text-xs font-semibold transition-colors",
-                kerningMode === option.value
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-400 hover:text-slate-200",
-              ].join(" ")}
+
+        <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <label className="text-[11px] font-medium text-slate-300">
+              Метрический ниже кегля
+            </label>
+            <select
+              value={selectedThresholdFont}
+              onChange={(e) => setKerningThresholdFont(e.target.value)}
+              className="max-w-[240px] rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200 outline-none focus:border-indigo-500"
             >
-              {option.label}
-            </button>
-          ))}
+              {thresholdFonts.map((font) => (
+                <option key={font.id} value={font.id}>
+                  {font.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-3">
+            <input
+              type="range"
+              min={MIN_KERNING_METRIC_BELOW}
+              max={MAX_KERNING_METRIC_BELOW}
+              step="1"
+              value={selectedThresholdValue}
+              onChange={(e) => handleThresholdChange(Number(e.target.value))}
+              className="h-1.5 flex-1 cursor-pointer accent-indigo-500"
+            />
+            <span className="w-10 rounded border border-slate-800 bg-slate-900 px-2 py-1 text-center font-mono text-xs font-bold text-indigo-300">
+              {selectedThresholdValue}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500 leading-relaxed">
+            Если выбран оптический кёрнинг, для этого шрифта блоки с кеглем меньше{" "}
+            <span className="font-mono text-slate-400">{selectedThresholdValue}</span>{" "}
+            (в единицах 1200px) будут набираться метрическим.{" "}
+            <span className="font-mono text-slate-400">0</span> — не переключать;
+            для шрифтов без своей настройки порог{" "}
+            <span className="font-mono text-slate-400">{DEFAULT_KERNING_METRIC_BELOW}</span>.
+          </p>
         </div>
       </div>
 

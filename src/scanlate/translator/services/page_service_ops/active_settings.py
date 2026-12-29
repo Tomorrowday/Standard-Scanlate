@@ -24,6 +24,7 @@ _DEFAULT_SETTINGS: Dict[str, Any] = {
     "hanging_punctuation_max_chars": 1,
     "default_text_align": "center",
     "kerning_mode": "optical",
+    "kerning_metric_below": "{}",
     "auto_font_size": 1,
     "fixed_font_size": 14,
     "default_stroke": 0,

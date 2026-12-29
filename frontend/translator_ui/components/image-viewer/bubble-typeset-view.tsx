@@ -21,7 +21,6 @@ import {
   useBubblePaddingSettings,
   useFontsEpoch,
   useHangingPunctuationSettings,
-  useKerningMode,
   usePageImageMetrics,
   useTextAntialiasingSettings,
 } from "@/lib/typeset"
@@ -72,10 +71,15 @@ function KernedText({
           key={idx}
           style={{
             display: "inline-block",
+            // Ширина берётся из той же em-раскладки, что и в Canvas:
+            // иначе DOM-превью (и особенно пробелы/NBSP) может разойтись
+            // с вёрсткой и экспортом.
+            width: `${glyph.advance}px`,
+            textAlign: "left",
             marginLeft: idx === 0 ? 0 : glyphs[idx - 1].kerningAfter,
           }}
         >
-          {glyph.char === " " ? "\u00a0" : glyph.char}
+          {glyph.char}
         </span>
       ))}
     </span>
@@ -97,6 +101,7 @@ export interface BubbleTypesetViewProps {
   currentH: number
   currentRot: number
   currentFont: string
+  kerningMode: KerningMode
   finalScreenFontSize: number
   finalScreenLineHeight: number
   /** Видимая толщина обводки на экране, px. */
@@ -121,6 +126,7 @@ export function BubbleTypesetView({
   currentH,
   currentRot,
   currentFont,
+  kerningMode,
   finalScreenFontSize,
   finalScreenLineHeight,
   finalScreenStrokeWidth,
@@ -130,7 +136,6 @@ export function BubbleTypesetView({
 }: BubbleTypesetViewProps) {
   const hangingSettings = useHangingPunctuationSettings()
   const hangingEnabled = hangingSettings.enabled && box.hangingPunctuation !== false
-  const kerningMode = useKerningMode()
   const globalPadding = useBubblePaddingSettings()
   const resolvedPadding = resolveBubblePaddingValues(box, globalPadding.x, globalPadding.y)
   const align = normalizeTextAlign(box.textAlign)

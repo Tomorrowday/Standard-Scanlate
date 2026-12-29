@@ -1,11 +1,13 @@
 // manga_ui/lib/typeset/layout/segment-breaker.ts
 // Разбиение текстового сегмента на строки: динамическое программирование и жадный фоллбэк
 
+import type { KerningMode } from "@/lib/types"
 import { cleanLeadingPunct, getWordHyphenSplits, appendHyphenSafe } from "../hyphenation"
 import { cleanAndTrimLines, expandOversizedTokens, tokenizeMangaPhrase } from "./tokenizer"
 import { scoreMangaLinesConfiguration } from "./line-scoring"
 import { registerLayoutCacheClearer } from "./fonts-epoch"
-import { measureTextWidth, kerningCacheKeySuffix } from "../kerning"
+import { measureTextWidth } from "../kerning"
+import { getKerningMode } from "../kerning-settings"
 
 // Кэш замеров ширины текста: подбор кегля пересчитывает те же кандидаты
 // строк десятки раз (разные кегли/одинаковые подстроки). Ключ включает
@@ -17,12 +19,16 @@ const measureCache = new Map<string, number>()
 // (иначе Preview получает неверные переносы, а Export — неверный кегль).
 registerLayoutCacheClearer(() => measureCache.clear())
 
-function measureCached(ctx: CanvasRenderingContext2D, text: string): number {
-  const key = `${ctx.font}\u0000${kerningCacheKeySuffix()}\u0000${text}`
+function measureCached(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  kerningMode: KerningMode
+): number {
+  const key = `${ctx.font}\u0000${kerningMode}\u0000${text}`
   const cached = measureCache.get(key)
   if (cached !== undefined) return cached
 
-  const width = measureTextWidth(ctx, text)
+  const width = measureTextWidth(ctx, text, kerningMode)
   if (measureCache.size >= MEASURE_CACHE_LIMIT) measureCache.clear()
   measureCache.set(key, width)
   return width
@@ -36,6 +42,8 @@ const HYPHEN_SCORE_PENALTY = 38
 export interface SegmentLayoutOptions {
   /** Максимум строк, который физически влезает по высоте рамки. */
   maxLines?: number
+  /** Режим кёрнинга для всех замеров ширины (по умолчанию — глобальный). */
+  kerningMode?: KerningMode
   /**
    * Дополнительная проверка варианта раскладки (форма эллипса, аспект блока,
    * запрет переносов). Позволяет движку выбрать другую разбивку на строки,
@@ -52,13 +60,14 @@ export function layoutSegmentOptimal(
   getAllowedW: (lineIdx: number, totalLines: number) => number,
   options?: SegmentLayoutOptions
 ): { lines: string[]; hadHyphenation: boolean; hadForcedCharSplit: boolean } {
+  const kerningMode = options?.kerningMode ?? getKerningMode()
   const { tokens: initialTokens, joinWithoutSpaceAfter: initialJoins } = tokenizeMangaPhrase(segmentText)
   if (initialTokens.length === 0) {
     return { lines: [], hadHyphenation: false, hadForcedCharSplit: false }
   }
 
   const { units, softBreakAfter, joinWithoutSpaceAfter, hadForcedCharSplit } =
-    expandOversizedTokens(ctx, initialTokens, targetMaxW, minHyphens, initialJoins)
+    expandOversizedTokens(ctx, initialTokens, targetMaxW, minHyphens, initialJoins, kerningMode)
 
   const m = units.length
   if (m === 1) {
@@ -82,7 +91,7 @@ export function layoutSegmentOptimal(
       // Если строка заканчивается на слоговой границе — показываем дефис.
       const shown = softBreakAfter[j] ? appendHyphenSafe(cur) : cur
       lineStr[i][j] = shown
-      lineW[i][j] = measureCached(ctx, shown)
+      lineW[i][j] = measureCached(ctx, shown, kerningMode)
     }
   }
 
@@ -157,7 +166,7 @@ export function layoutSegmentOptimal(
         const cleanedLines = cleanAndTrimLines(candidateLines)
         const hadHyphenation = hyphenBreaks > 0
         const fullScore =
-          scoreMangaLinesConfiguration(ctx, cleanedLines, getAllowedW, targetMaxW) +
+          scoreMangaLinesConfiguration(ctx, cleanedLines, getAllowedW, targetMaxW, kerningMode) +
           hyphenBreaks * HYPHEN_SCORE_PENALTY
 
         if (fullScore < rejectedScore) {
@@ -193,7 +202,8 @@ export function layoutSegmentOptimal(
       initialTokens,
       minHyphens,
       (idx) => getAllowedW(idx, Math.max(minLines, 3)),
-      initialJoins
+      initialJoins,
+      kerningMode
     )
     return {
       lines: cleanAndTrimLines(greedyLines.lines),
@@ -214,7 +224,8 @@ export function greedyFallbackWithHyphens(
   tokens: string[],
   minHyphens: boolean,
   getAllowedW: (lineIdx: number) => number,
-  joinFlags?: boolean[]
+  joinFlags?: boolean[],
+  kerningMode: KerningMode = getKerningMode()
 ): { lines: string[]; hadHyphenation: boolean; hadForcedCharSplit: boolean } {
   const lines: string[] = []
   let hadHyphenation = false
@@ -240,7 +251,7 @@ export function greedyFallbackWithHyphens(
         : `${curLine} ${w}`.trim()
       : w.trim()
 
-    if (measureTextWidth(ctx, testLine) <= allowedW) {
+    if (measureTextWidth(ctx, testLine, kerningMode) <= allowedW) {
       curLine = testLine
       curLineJoinsNext = remainingJoins[0]
       remaining.shift()
@@ -275,7 +286,7 @@ export function greedyFallbackWithHyphens(
           : `${curLine} ${split.prefix}`.trim()
         : split.prefix.trim()
 
-      if (measureTextWidth(ctx, hyphenTest) <= allowedW) {
+      if (measureTextWidth(ctx, hyphenTest, kerningMode) <= allowedW) {
         lines.push(hyphenTest.trim())
         curLine = ""
         curLineJoinsNext = false
@@ -298,7 +309,7 @@ export function greedyFallbackWithHyphens(
       for (let cIdx = 0; cIdx < w.length; cIdx++) {
         const char = w[cIdx]
         const test = appendHyphenSafe(part + char)
-        if (measureTextWidth(ctx, test) > allowedW && part.length >= 2) {
+        if (measureTextWidth(ctx, test, kerningMode) > allowedW && part.length >= 2) {
           splitIdx = cIdx
           break
         }

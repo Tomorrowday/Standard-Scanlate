@@ -91,6 +91,7 @@ def test_safe_migration_adds_missing_columns(tmp_path, monkeypatch):
         "text_antialiasing",
         "hanging_punctuation",
         "hanging_punctuation_max_chars",
+        "kerning_metric_below",
     } <= columns
 
 
@@ -338,6 +339,48 @@ def test_clean_undo_steps_setting_is_clamped_and_returned():
     res = update_global_settings_endpoint(UpdateTitleSettingsRequest(clean_undo_steps=-3))
     assert res["settings"]["clean_undo_steps"] == 0
     assert get_global_settings_endpoint()["settings"]["clean_undo_steps"] == 0
+
+
+def test_kerning_metric_below_defaults_clamp_and_partial_update():
+    from scanlate.translator.routers.projects_handlers.global_settings import (
+        get_global_settings_endpoint,
+        update_global_settings_endpoint,
+    )
+
+    invalidate_global_settings_cache()
+    defaults = get_global_settings_endpoint()["settings"]
+    assert defaults["kerning_metric_below"] == {}
+
+    res = update_global_settings_endpoint(
+        UpdateTitleSettingsRequest(
+            kerning_metric_below={
+                "v_CCFaceFront": 14,
+                "Betina Script": 0,
+                "v_Augie": 999,
+                "bad": "nope",
+            }
+        )
+    )
+    assert res["settings"]["kerning_metric_below"] == {
+        "v_CCFaceFront": 14,
+        "Betina Script": 0,
+        "v_Augie": 60,
+    }
+
+    # Частичное обновление других полей не должно затирать карту порогов.
+    update_global_settings_endpoint(UpdateTitleSettingsRequest(font_bubble="Betina Script"))
+    final = get_active_global_settings()
+    assert final["kerning_metric_below"] == '{"v_CCFaceFront": 14, "Betina Script": 0, "v_Augie": 60}'
+    assert get_global_settings_endpoint()["settings"]["kerning_metric_below"] == {
+        "v_CCFaceFront": 14,
+        "Betina Script": 0,
+        "v_Augie": 60,
+    }
+
+    res = update_global_settings_endpoint(
+        UpdateTitleSettingsRequest(kerning_metric_below={})
+    )
+    assert res["settings"]["kerning_metric_below"] == {}
 
 
 def test_get_active_global_settings_reads_database_and_caches():

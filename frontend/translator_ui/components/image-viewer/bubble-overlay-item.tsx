@@ -136,6 +136,7 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
     finalScreenLineHeight,
     finalScreenStrokeWidth,
     currentFont,
+    kerningMode,
     masterBoxPixelH,
     screenScale,
     computeReflowedState,
@@ -263,6 +264,7 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
           isSelected={isSelected}
           showJapOverlay={showJapOverlay}
           currentFont={currentFont}
+          kerningMode={kerningMode}
           finalScreenFontSize={finalScreenFontSize}
           finalScreenLineHeight={finalScreenLineHeight}
           finalScreenStrokeWidth={finalScreenStrokeWidth}

@@ -7,7 +7,9 @@
  * а пунктуация выступает за пределы центральной оси.
  */
 
+import type { KerningMode } from "@/lib/types"
 import { measureTextWidth } from "../kerning"
+import { getKerningMode } from "../kerning-settings"
 
 export const DEFAULT_HANGING_PUNCTUATION_ENABLED = true
 export const DEFAULT_HANGING_PUNCTUATION_MAX_CHARS = 1
@@ -112,6 +114,8 @@ export function splitHangingPunctuation(
 export interface HangingCenterShiftOptions extends HangingPunctuationOptions {
   /** Глобальное/локальное отключение висячей пунктуации для строки. */
   enabled?: boolean
+  /** Режим кёрнинга для замеров ведущей/хвостовой пунктуации. */
+  kerningMode?: KerningMode
 }
 
 /**
@@ -130,7 +134,12 @@ export function resolveHangingCenterShift(
     maxChars: options.maxChars,
   })
   if (!leading && !trailing) return 0
-  const leadingWidth = leading ? measureTextWidth(ctx as CanvasRenderingContext2D, leading) : 0
-  const trailingWidth = trailing ? measureTextWidth(ctx as CanvasRenderingContext2D, trailing) : 0
+  const mode = options.kerningMode ?? getKerningMode()
+  const leadingWidth = leading
+    ? measureTextWidth(ctx as CanvasRenderingContext2D, leading, mode)
+    : 0
+  const trailingWidth = trailing
+    ? measureTextWidth(ctx as CanvasRenderingContext2D, trailing, mode)
+    : 0
   return (trailingWidth - leadingWidth) / 2
 }

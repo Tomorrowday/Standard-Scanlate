@@ -61,7 +61,7 @@ import {
 import { setBubblePaddingSettings } from "@/lib/typeset/bubble-padding-settings"
 import { setHangingPunctuationSettings } from "@/lib/typeset/hanging-punctuation-settings"
 import { setLineHeightSettings } from "@/lib/typeset/line-height-settings"
-import { setKerningMode } from "@/lib/typeset/kerning-settings"
+import { setKerningSettings } from "@/lib/typeset/kerning-settings"
 import { setTextAntialiasingSettings } from "@/lib/typeset/text-antialiasing-settings"
 
 export interface MangaTranslatorProps {}
@@ -221,8 +221,14 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
   }, [settings.globalSettings.line_height])
 
   useEffect(() => {
-    setKerningMode(settings.globalSettings.kerning_mode ?? "optical")
-  }, [settings.globalSettings.kerning_mode])
+    setKerningSettings(
+      settings.globalSettings.kerning_mode ?? "optical",
+      settings.globalSettings.kerning_metric_below ?? {}
+    )
+  }, [
+    settings.globalSettings.kerning_mode,
+    settings.globalSettings.kerning_metric_below,
+  ])
 
   const blocks = usePageBlocks(
     currentPage,

@@ -1,6 +1,6 @@
 # schemas/projects.py
 from pydantic import BaseModel
-from typing import Optional
+from typing import Any, Optional
 
 
 class ScanProjectRequest(BaseModel):
@@ -30,6 +30,7 @@ class UpdateTitleSettingsRequest(BaseModel):
     hanging_punctuation_max_chars: Optional[int] = None
     default_text_align: Optional[str] = None
     kerning_mode: Optional[str] = None
+    kerning_metric_below: Optional[dict[str, Any]] = None
     auto_font_size: Optional[bool] = None
     fixed_font_size: Optional[int] = None
     default_stroke: Optional[bool] = None

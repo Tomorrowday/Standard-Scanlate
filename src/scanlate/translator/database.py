@@ -132,6 +132,7 @@ def init_db():
             "hanging_punctuation_max_chars INTEGER DEFAULT 1",
             "default_text_align TEXT DEFAULT 'center'",
             "kerning_mode TEXT DEFAULT 'optical'",
+            "kerning_metric_below TEXT DEFAULT '{}'",
             "auto_font_size INTEGER DEFAULT 1",
             "fixed_font_size INTEGER DEFAULT 14",
             "default_stroke INTEGER DEFAULT 0",

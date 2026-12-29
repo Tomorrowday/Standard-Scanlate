@@ -1,8 +1,10 @@
 // manga_ui/lib/typeset/layout/line-scoring.ts
 // Оценка качества раскладки строк: манга-ромб, штрафы за висячие предлоги и зажатые строки
 
+import type { KerningMode } from "@/lib/types"
 import { NON_BREAKING_PREPOSITIONS } from "./tokenizer"
 import { measureTextWidth } from "../kerning"
+import { getKerningMode } from "../kerning-settings"
 
 /**
  * Оценка качества раскладки строк: формирует аккуратный манга-ромб/бочонок.
@@ -11,12 +13,13 @@ export function scoreMangaLinesConfiguration(
   ctx: CanvasRenderingContext2D,
   lines: string[],
   getAllowedW: (lineIdx: number, totalLines: number) => number,
-  targetMaxW: number
+  targetMaxW: number,
+  kerningMode: KerningMode = getKerningMode()
 ): number {
   const n = lines.length
   if (n === 0) return 0
 
-  const widths = lines.map((l) => measureTextWidth(ctx, l))
+  const widths = lines.map((l) => measureTextWidth(ctx, l, kerningMode))
 
   for (let i = 0; i < n; i++) {
     const limit = getAllowedW(i, n)

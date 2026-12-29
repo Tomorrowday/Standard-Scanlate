@@ -1,8 +1,10 @@
 // manga_ui/lib/typeset/layout/bubble-layout-engine.ts
 // Главный движок верстки текста бабла: подбор кегля, учет формы (прямоугольник/овал) и ручных переносов
 
+import type { KerningMode } from "@/lib/types"
 import { joinLinesRemovingSoftHyphens } from "./compound-words"
 import { measureTextWidth } from "../kerning"
+import { getKerningMode } from "../kerning-settings"
 import { layoutSegmentOptimal } from "./segment-breaker"
 import { FORCED_SINGLE_LINE_MARKER } from "./manual-reflow"
 import { resolveCanvasFontWeight } from "./font-weight"
@@ -32,6 +34,8 @@ export interface BubbleLayoutOptions {
   autoSize?: boolean
   /** Множитель межстрочного интервала (по умолчанию 1.15). */
   lineHeightRatio?: number
+  /** Эффективный режим кёрнинга для этого блока (по умолчанию — глобальный). */
+  kerningMode?: KerningMode
 }
 
 export function layoutBubbleTextLines(
@@ -51,6 +55,7 @@ export function layoutBubbleTextLines(
 ): { lines: string[]; actualFontSize: number; lineHeight: number; fitLimited: boolean } {
   let curSize = Math.max(8, fontSize)
   const isEllipse = shape === "ellipse"
+  const kerningMode = options?.kerningMode ?? getKerningMode()
   const effectiveFontFamily = resolveEffectiveFontFamily(fontFamily)
   const lineHeightRatio = clampLineHeightRatio(
     options?.lineHeightRatio ?? DEFAULT_LINE_HEIGHT_RATIO
@@ -101,10 +106,11 @@ export function layoutBubbleTextLines(
       getAllowedW,
       {
         maxLines: maxAllowedLines,
+        kerningMode,
         validate: ({ lines: candidateLines, hadHyphenation }) => {
           const total = candidateLines.length
           if (total === 0 || total * lineHeight > maxBlockHeight) return false
-          const widths = candidateLines.map((line) => measureTextWidth(ctx, line))
+          const widths = candidateLines.map((line) => measureTextWidth(ctx, line, kerningMode))
           if (
             !widths.every(
               (width, idx) => width <= allowedWidthFor(idx, total, lineHeight) * 1.03
@@ -124,7 +130,7 @@ export function layoutBubbleTextLines(
     )
     const lines = opt.lines
     const totalL = lines.length
-    const lineWidths = lines.map((line) => measureTextWidth(ctx, line))
+    const lineWidths = lines.map((line) => measureTextWidth(ctx, line, kerningMode))
     const allLinesFitWidth = lineWidths.every(
       (lineWidth, idx) =>
         lineWidth <= allowedWidthFor(idx, totalL, lineHeight) * 1.03
@@ -230,12 +236,13 @@ export function layoutBubbleTextLines(
         getAllowedW,
         {
           maxLines: maxAllowedLines,
+          kerningMode,
           validate: ({ lines: candidateLines, hadHyphenation }) => {
             const total = candidateLines.length
             if (total === 0 || total * lineHeight > maxBlockHeight) return false
             const fitsWidth = candidateLines.every(
               (line, idx) =>
-                measureTextWidth(ctx, line) <=
+                measureTextWidth(ctx, line, kerningMode) <=
                 allowedWidthFor(idx, total, lineHeight) * 1.03
             )
             if (!fitsWidth) return false
@@ -255,7 +262,7 @@ export function layoutBubbleTextLines(
         allowedWidthFor(lineIdx, totalUserLines, lineHeight) * 1.03
 
       const userLinesFitWidth = rawSegments.every(
-        (seg, idx) => measureTextWidth(ctx, seg) <= widthLimitFor(idx)
+        (seg, idx) => measureTextWidth(ctx, seg, kerningMode) <= widthLimitFor(idx)
       )
       const userLinesFitHeight = totalUserLines * lineHeight <= maxBlockHeight
 
@@ -269,12 +276,13 @@ export function layoutBubbleTextLines(
           const seg = rawSegments[sIdx]
           const limit = widthLimitFor(sIdx)
 
-          if (measureTextWidth(ctx, seg) <= limit) {
+          if (measureTextWidth(ctx, seg, kerningMode) <= limit) {
             lines.push(seg)
           } else {
             const maxAllowedLines = Math.max(1, Math.floor(maxBlockHeight / lineHeight))
             const segOpt = layoutSegmentOptimal(ctx, seg, targetMaxW, minHyphens, () => limit, {
               maxLines: maxAllowedLines,
+              kerningMode,
             })
             lines.push(...segOpt.lines)
             hadHyphenation = hadHyphenation || segOpt.hadHyphenation
@@ -296,7 +304,7 @@ export function layoutBubbleTextLines(
     const totalL = lines.length
     const allLinesFitWidth = lines.every((line, idx) => {
       const lineLimit = allowedWidthFor(idx, totalL, lineHeight) * 1.03
-      return measureTextWidth(ctx, line) <= lineLimit
+      return measureTextWidth(ctx, line, kerningMode) <= lineLimit
     })
     const fitsHeight = totalL * lineHeight <= maxBlockHeight
 

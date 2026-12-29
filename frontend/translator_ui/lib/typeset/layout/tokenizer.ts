@@ -1,8 +1,10 @@
 // manga_ui/lib/typeset/layout/tokenizer.ts
 // Токенизация манга-фразы: склейка частиц, деление дефисных слов и дробление слишком длинных токенов
 
+import type { KerningMode } from "@/lib/types"
 import { cleanLeadingPunct, getWordHyphenSplits, appendHyphenSafe } from "../hyphenation"
 import { measureTextWidth } from "../kerning"
+import { getKerningMode } from "../kerning-settings"
 
 // Короткие предлоги, союзы и частицы для мягкого балансирования (без принудительной склейки)
 export const NON_BREAKING_PREPOSITIONS = new Set([
@@ -185,13 +187,14 @@ function splitTokenAtHyphenSplits(token: string): string[] | null {
 function splitTokenByChars(
   ctx: CanvasRenderingContext2D,
   token: string,
-  maxLineWidth: number
+  maxLineWidth: number,
+  kerningMode: KerningMode
 ): string[] {
   const chunks: string[] = []
   let rest = token
 
   while (rest.length > 0) {
-    if (measureTextWidth(ctx, rest) <= maxLineWidth) {
+    if (measureTextWidth(ctx, rest, kerningMode) <= maxLineWidth) {
       chunks.push(rest)
       break
     }
@@ -201,7 +204,7 @@ function splitTokenByChars(
     for (let cIdx = 0; cIdx < rest.length; cIdx++) {
       const char = rest[cIdx]
       const test = appendHyphenSafe(part + char)
-      if (measureTextWidth(ctx, test) > maxLineWidth && part.length >= 2) {
+      if (measureTextWidth(ctx, test, kerningMode) > maxLineWidth && part.length >= 2) {
         splitIdx = cIdx
         break
       }
@@ -225,7 +228,8 @@ export function expandOversizedTokens(
   tokens: string[],
   maxLineWidth: number,
   minHyphens: boolean,
-  joinFlags?: boolean[]
+  joinFlags?: boolean[],
+  kerningMode: KerningMode = getKerningMode()
 ): {
   units: string[]
   /** true, если разрыв строки после этой единицы — слоговой перенос с дефисом. */
@@ -247,7 +251,7 @@ export function expandOversizedTokens(
   }
 
   const pushWordPieces = (token: string, joinAfter: boolean) => {
-    const tokenWidth = measureTextWidth(ctx, token)
+    const tokenWidth = measureTextWidth(ctx, token, kerningMode)
     const allowSyllableSplit = !minHyphens || tokenWidth > maxLineWidth
     let pieces: string[] | null = allowSyllableSplit
       ? splitTokenAtHyphenSplits(token)
@@ -255,14 +259,14 @@ export function expandOversizedTokens(
 
     if (!pieces && tokenWidth > maxLineWidth) {
       hadForcedCharSplit = true
-      pieces = splitTokenByChars(ctx, token, maxLineWidth)
+      pieces = splitTokenByChars(ctx, token, maxLineWidth, kerningMode)
     } else if (pieces) {
       // Сами слоговые куски тоже могут не влезать в строку (очень узкий бабл).
       const expanded: string[] = []
       for (const piece of pieces) {
-        if (measureTextWidth(ctx, piece) > maxLineWidth) {
+        if (measureTextWidth(ctx, piece, kerningMode) > maxLineWidth) {
           hadForcedCharSplit = true
-          expanded.push(...splitTokenByChars(ctx, piece, maxLineWidth))
+          expanded.push(...splitTokenByChars(ctx, piece, maxLineWidth, kerningMode))
         } else {
           expanded.push(piece)
         }
@@ -296,7 +300,7 @@ export function expandOversizedTokens(
     const { text: token, joinAfter } = queue.shift()!
     if (!token) continue
 
-    const tokenWidth = measureTextWidth(ctx, token)
+    const tokenWidth = measureTextWidth(ctx, token, kerningMode)
 
     if (token.includes(" ")) {
       // Составные частицы («Ты же») пока влезают целиком — не разрываем.

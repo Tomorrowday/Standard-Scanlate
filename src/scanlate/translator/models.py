@@ -210,6 +210,10 @@ class GlobalSettings(Base):
     hanging_punctuation_max_chars = Column(Integer, default=1)
     default_text_align = Column(Text, default="center")
     kerning_mode = Column(Text, default="optical")
+    # JSON {"font_id": N}: при оптическом кёрнинге для этого шрифта на кеглях
+    # меньше N (в единицах базовой страницы 1200px) используется метрический.
+    # Пустой объект/отсутствующий шрифт = порог по умолчанию (10).
+    kerning_metric_below = Column(Text, default="{}")
     auto_font_size = Column(Integer, default=1)
     fixed_font_size = Column(Integer, default=14)
     default_stroke = Column(Integer, default=0)

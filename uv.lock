@@ -1599,7 +1599,7 @@ wheels = [
 
 [[package]]
 name = "standard-scanlate"
-version = "1.0.10"
+version = "1.0.11"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },

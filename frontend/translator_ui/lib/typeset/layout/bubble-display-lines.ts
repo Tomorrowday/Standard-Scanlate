@@ -7,7 +7,7 @@
  * а результаты кэшируются по ключу параметров (LRU).
  */
 
-import type { TextBlock } from "@/lib/types"
+import type { KerningMode, TextBlock } from "@/lib/types"
 import { layoutBubbleTextLines } from "./bubble-layout-engine"
 import {
   DEFAULT_BUBBLE_PADDING_BASE,
@@ -27,7 +27,7 @@ import {
   resolveLineHeightPx,
 } from "../line-height"
 import { getLineHeightSettings } from "../line-height-settings"
-import { getKerningMode } from "../kerning-settings"
+import { resolveKerningModeForBlock } from "../kerning-settings"
 
 export interface BubbleDisplayMetrics {
   naturalW: number
@@ -71,7 +71,8 @@ function buildCacheKey(
   scaleWithBase: boolean,
   bubblePaddingXBase: number,
   bubblePaddingYBase: number,
-  lineHeightRatio: number
+  lineHeightRatio: number,
+  kerningMode: KerningMode
 ): string {
   return [
     block.rusText || "",
@@ -95,7 +96,7 @@ function buildCacheKey(
     boxH,
     lineHeightRatio,
     block.textAlign || "center",
-    getKerningMode(),
+    kerningMode,
   ].join("\u0000")
 }
 
@@ -131,6 +132,7 @@ export function computeBubbleDisplayLines(
       : clampLineHeightRatio(
           getLineHeightSettings().ratio ?? DEFAULT_LINE_HEIGHT_RATIO
         )
+  const kerningMode = resolveKerningModeForBlock(block, defaultFontSize, scaleWithBase)
   const key = buildCacheKey(
     block,
     metrics,
@@ -140,7 +142,8 @@ export function computeBubbleDisplayLines(
     scaleWithBase,
     effectivePaddingX,
     effectivePaddingY,
-    effectiveLineHeightRatio
+    effectiveLineHeightRatio,
+    kerningMode
   )
   const cached = cache.get(key)
   if (cached) return cached
@@ -164,6 +167,7 @@ export function computeBubbleDisplayLines(
     pageScale,
     autoSize: block.fontSize === undefined,
     lineHeightRatio: effectiveLineHeightRatio,
+    kerningMode,
   }
 
   const raw = block.rusText || ""

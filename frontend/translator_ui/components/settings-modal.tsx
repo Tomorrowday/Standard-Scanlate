@@ -33,6 +33,7 @@ import {
   DEFAULT_TEXT_ANTIALIASING_MODE,
   normalizeTextAntialiasingMode,
 } from "@/lib/typeset/text-antialiasing"
+import { normalizeKerningMetricBelowMap } from "@/lib/typeset/kerning-settings"
 import type { KerningMode, TextAlign, TextAntialiasingMode } from "@/lib/types"
 
 export interface SettingsModalProps {
@@ -77,6 +78,7 @@ export function SettingsModal({
   )
   const [defaultTextAlign, setDefaultTextAlign] = useState<TextAlign>("center")
   const [kerningMode, setKerningMode] = useState<KerningMode>("optical")
+  const [kerningMetricBelow, setKerningMetricBelow] = useState<Record<string, number>>({})
   const [autoFontSize, setAutoFontSize] = useState<boolean>(true)
   const [fixedFontSize, setFixedFontSize] = useState<number>(14)
   const [defaultStroke, setDefaultStroke] = useState<boolean>(false)
@@ -185,6 +187,7 @@ export function SettingsModal({
           if (s.kerning_mode === "metric" || s.kerning_mode === "optical") {
             setKerningMode(s.kerning_mode)
           }
+          setKerningMetricBelow(normalizeKerningMetricBelowMap(s.kerning_metric_below))
           if (s.auto_font_size !== undefined) setAutoFontSize(Boolean(s.auto_font_size))
           if (s.fixed_font_size !== undefined) {
             const size = Number(s.fixed_font_size)
@@ -259,6 +262,7 @@ export function SettingsModal({
         hanging_punctuation_max_chars: clampHangingPunctuationMaxChars(hangingPunctuationMaxChars),
         default_text_align: defaultTextAlign,
         kerning_mode: kerningMode,
+        kerning_metric_below: normalizeKerningMetricBelowMap(kerningMetricBelow),
         auto_font_size: autoFontSize,
         fixed_font_size: Math.max(8, Math.min(60, Math.round(fixedFontSize))),
         default_stroke: defaultStroke,
@@ -392,6 +396,8 @@ export function SettingsModal({
               onDefaultTextAlignChange={setDefaultTextAlign}
               kerningMode={kerningMode}
               onKerningModeChange={setKerningMode}
+              kerningMetricBelow={kerningMetricBelow}
+              onKerningMetricBelowChange={setKerningMetricBelow}
               autoFontSize={autoFontSize}
               onAutoFontSizeChange={setAutoFontSize}
               fixedFontSize={fixedFontSize}

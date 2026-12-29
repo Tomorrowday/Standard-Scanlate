@@ -114,6 +114,8 @@ export interface TitleSettings {
   default_text_align?: TextAlign
   /** Кёрнинг: оптический (по умолчанию) или метрический (таблицы шрифта). */
   kerning_mode?: KerningMode
+  /** Порог кегля (ед. 1200px) по id шрифта: ниже него при оптике включается метрика. */
+  kerning_metric_below?: Record<string, number>
   /** Авто-размер шрифта для новых блоков (false — фиксированный). */
   auto_font_size?: boolean
   /** Фиксированный размер новых блоков (единицы 1200px). */

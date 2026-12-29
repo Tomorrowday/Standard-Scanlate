@@ -19,7 +19,7 @@ import {
   resolveLineAnchorBox,
 } from "./layout/line-alignment"
 import { drawTextWithKerning, measureTextWidth } from "./kerning"
-import { getKerningMode } from "./kerning-settings"
+import { resolveKerningModeForBlock } from "./kerning-settings"
 import {
   resolveBoldStrokeWidthPx,
   resolveCanvasFontWeight,
@@ -202,6 +202,11 @@ export async function bakePageBlob(
     const fontName = resolveEffectiveFontFamily(box.fontFamily || "v_CCFaceFront")
 
     const padding = resolveEffectiveBubblePadding(box)
+    const kerningMode = resolveKerningModeForBlock(
+      box,
+      defaultFontSize,
+      autoFontScaleWithBase
+    )
     const { lines, actualFontSize, lineHeight } = layoutBubbleTextLines(
       textCtx,
       displayText,
@@ -220,6 +225,7 @@ export async function bakePageBlob(
         pageScale: canvas.height / BASE_PAGE_HEIGHT,
         autoSize: box.fontSize === undefined,
         lineHeightRatio,
+        kerningMode,
       }
     )
 
@@ -238,7 +244,6 @@ export async function bakePageBlob(
       padding.x,
       padding.y
     )
-    const kerningMode = getKerningMode()
 
     textCtx.save()
     if (Math.abs(rot) >= 0.5) {

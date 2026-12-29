@@ -5,15 +5,16 @@
 // расчёт кегля, междустрочного интервала и reflow ручных переносов.
 // Сам расчёт строк — в едином helper'е computeBubbleDisplayLines.
 
-import type { TextBlock } from "@/lib/types"
+import type { KerningMode, TextBlock } from "@/lib/types"
 import { useMemo } from "react"
 import {
   computeBubbleDisplayLines,
   reflowFromManualLines,
+  resolveKerningModeForBlock,
   resolveStrokeWidthPx,
   useBubblePaddingSettings,
   useFontsEpoch,
-  useKerningMode,
+  useKerningSettings,
   useLineHeightSettings,
   usePageImageMetrics,
 } from "@/lib/typeset"
@@ -44,6 +45,7 @@ export interface BubbleScreenLayout {
   finalScreenLineHeight: number
   finalScreenStrokeWidth: number
   currentFont: string
+  kerningMode: KerningMode
   masterBoxPixelH: number
   screenScale: number
   computeReflowedState: (
@@ -69,7 +71,13 @@ export function useBubbleScreenLayout({
   const fontsEpoch = useFontsEpoch()
   const bubblePadding = useBubblePaddingSettings()
   const lineHeight = useLineHeightSettings()
-  const kerningMode = useKerningMode()
+  const kerningSettings = useKerningSettings()
+  const kerningMode = resolveKerningModeForBlock(
+    box,
+    defaultFontSize,
+    autoFontScaleWithBase,
+    kerningSettings
+  )
 
   const currentFont = resolveEffectiveFontFamily(box.fontFamily || "v_CCFaceFront")
 
@@ -101,6 +109,7 @@ export function useBubbleScreenLayout({
       bubblePadding.x,
       bubblePadding.y,
       lineHeight.ratio,
+      kerningSettings,
       kerningMode,
     ]
   )
@@ -133,6 +142,7 @@ export function useBubbleScreenLayout({
     finalScreenLineHeight,
     finalScreenStrokeWidth,
     currentFont,
+    kerningMode,
     masterBoxPixelH,
     screenScale: scale,
     computeReflowedState,

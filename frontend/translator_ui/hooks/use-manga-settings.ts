@@ -19,6 +19,7 @@ const DEFAULT_GLOBAL_SETTINGS: TitleSettings = {
   hanging_punctuation_max_chars: 1,
   default_text_align: "center",
   kerning_mode: "optical",
+  kerning_metric_below: {},
   auto_font_size: true,
   fixed_font_size: 14,
   default_stroke: false,

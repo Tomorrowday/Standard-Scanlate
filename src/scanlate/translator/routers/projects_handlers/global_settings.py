@@ -1,3 +1,6 @@
+import json
+import math
+
 from scanlate.translator.database import db_session, get_db
 from scanlate.translator.schemas import UpdateTitleSettingsRequest
 from scanlate.translator.config import (
@@ -31,6 +34,9 @@ DEFAULT_TEXT_ALIGN = "center"
 VALID_TEXT_ALIGNS = {"left", "center", "right"}
 VALID_KERNING_MODES = {"optical", "metric"}
 DEFAULT_KERNING_MODE = "optical"
+KERNING_METRIC_BELOW_DEFAULT = 10
+KERNING_METRIC_BELOW_MIN = 0
+KERNING_METRIC_BELOW_MAX = 60
 DEFAULT_FIXED_FONT_SIZE = 14
 
 
@@ -42,6 +48,37 @@ def _normalize_text_align(value) -> str:
 def _normalize_kerning_mode(value) -> str:
     mode = str(value or "").strip().lower()
     return mode if mode in VALID_KERNING_MODES else DEFAULT_KERNING_MODE
+
+
+def _normalize_kerning_metric_below(value) -> dict[str, int]:
+    """Нормализует JSON-карту порогов «метрический ниже кегля» по шрифтам."""
+    raw = value
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return {}
+        try:
+            raw = json.loads(text)
+        except (TypeError, ValueError):
+            return {}
+    if not isinstance(raw, dict):
+        return {}
+    result: dict[str, int] = {}
+    for key, item in raw.items():
+        font_id = str(key or "").strip()
+        if not font_id:
+            continue
+        try:
+            number = float(item)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(number):
+            continue
+        result[font_id] = max(
+            KERNING_METRIC_BELOW_MIN,
+            min(KERNING_METRIC_BELOW_MAX, int(round(number))),
+        )
+    return result
 
 
 def _normalize_fixed_font_size(value) -> int:
@@ -128,6 +165,7 @@ def get_global_settings_endpoint():
         "hanging_punctuation_max_chars": HANGING_PUNCTUATION_MAX_CHARS_DEFAULT,
         "default_text_align": DEFAULT_TEXT_ALIGN,
         "kerning_mode": DEFAULT_KERNING_MODE,
+        "kerning_metric_below": "{}",
         "auto_font_size": 1,
         "fixed_font_size": DEFAULT_FIXED_FONT_SIZE,
         "default_stroke": 0,
@@ -172,6 +210,9 @@ def get_global_settings_endpoint():
     )
     settings["default_text_align"] = _normalize_text_align(settings.get("default_text_align"))
     settings["kerning_mode"] = _normalize_kerning_mode(settings.get("kerning_mode"))
+    settings["kerning_metric_below"] = _normalize_kerning_metric_below(
+        settings.get("kerning_metric_below")
+    )
     raw_auto_font = settings.get("auto_font_size")
     settings["auto_font_size"] = True if raw_auto_font is None else bool(raw_auto_font)
     settings["fixed_font_size"] = _normalize_fixed_font_size(
@@ -319,6 +360,11 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
         req.kerning_mode
         if req.kerning_mode is not None
         else current.get("kerning_mode", DEFAULT_KERNING_MODE)
+    )
+    kerning_metric_below_val = _normalize_kerning_metric_below(
+        req.kerning_metric_below
+        if req.kerning_metric_below is not None
+        else current.get("kerning_metric_below")
     )
     if req.auto_font_size is not None:
         auto_font_size_val = 1 if req.auto_font_size else 0
@@ -482,14 +528,14 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 id, detector_model, ocr_model, clean_model, detect_conf,
                 auto_oval_bubble, default_padding, bubble_padding_x, bubble_padding_y, default_hyphenation,
                 hanging_punctuation, hanging_punctuation_max_chars,
-                default_text_align, kerning_mode, auto_font_size, fixed_font_size,
+                default_text_align, kerning_mode, kerning_metric_below, auto_font_size, fixed_font_size,
                 font_bubble, font_thought, font_sfx, lama_downscale, show_sfx, dict_nlp_mode,
                 export_format, brush_model, brush_threshold, brush_extra_dilate, brush_max_side, default_stroke,
                 stroke_width, line_height, text_antialiasing, auto_reshape_free_text, free_text_aspect_ratio,
                 auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx,
                 clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx,
                 clean_undo_steps
-            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 detector_model = excluded.detector_model,
                 ocr_model = excluded.ocr_model,
@@ -504,6 +550,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 hanging_punctuation_max_chars = excluded.hanging_punctuation_max_chars,
                 default_text_align = excluded.default_text_align,
                 kerning_mode = excluded.kerning_mode,
+                kerning_metric_below = excluded.kerning_metric_below,
                 auto_font_size = excluded.auto_font_size,
                 fixed_font_size = excluded.fixed_font_size,
                 font_bubble = excluded.font_bubble,
@@ -533,7 +580,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 clean_lama_sfx = excluded.clean_lama_sfx,
                 clean_undo_steps = excluded.clean_undo_steps
             """,
-            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, hanging_punctuation_val, hanging_punctuation_max_chars_val, default_text_align_val, kerning_mode_val, auto_font_size_val, fixed_font_size_val, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, line_height_val, text_antialiasing_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val, clean_undo_steps_val)
+            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, hanging_punctuation_val, hanging_punctuation_max_chars_val, default_text_align_val, kerning_mode_val, json.dumps(kerning_metric_below_val, ensure_ascii=False), auto_font_size_val, fixed_font_size_val, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, line_height_val, text_antialiasing_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val, clean_undo_steps_val)
         )
 
         cur.execute("SELECT show_sfx FROM global_settings WHERE id = 1")
@@ -561,6 +608,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
             "hanging_punctuation_max_chars": hanging_punctuation_max_chars_val,
             "default_text_align": default_text_align_val,
             "kerning_mode": kerning_mode_val,
+            "kerning_metric_below": kerning_metric_below_val,
             "auto_font_size": bool(auto_font_size_val),
             "fixed_font_size": fixed_font_size_val,
             "default_stroke": bool(default_stroke_val),

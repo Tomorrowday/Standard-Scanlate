@@ -8,6 +8,13 @@
  *           таблице пар шрифта. Особенно заметно на кириллице, где во многих
  *           шрифтах пар нет вовсе. Если контекст не отдаёт ink-метрики
  *           (например, лёгкий мок в тестах), откатываемся к обычному замеру.
+ *
+ * Ink-метрики снимаются один раз в эталонном крупном кегле и хранятся в em.
+ * Canvas в Chromium/Edge на Windows возвращает actualBoundingBoxLeft/Right
+ * в целых пикселях: при замере прямо в мелком кегле (14–20 px) округление
+ * в 1 px оказывается больше целевого зазора, и оптический кёрнинг
+ * превращается в равномерный трекинг. Нормировка в em убирает зависимость
+ * от кегля: превью, вёрстка и экспорт получают одинаковые сдвиги.
  */
 
 import { registerLayoutCacheClearer } from "./layout/fonts-epoch"
@@ -31,9 +38,9 @@ export function buildCanvasFont(
 
 interface GlyphInfo {
   char: string
-  advance: number
-  inkLeft: number
-  inkRight: number
+  advanceEm: number
+  inkLeftEm: number
+  inkRightEm: number
   hasInk: boolean
 }
 
@@ -49,6 +56,20 @@ export interface PositionedText {
   width: number
   optical: boolean
 }
+
+/** Эталонный кегль для снятия ink-метрик (до порога, где Chromium меняет округление). */
+const METRICS_FONT_SIZE = 256
+/**
+ * Целевые видимые просветы между буквами. Не опускаем их ниже ~0.064 em:
+ * иначе на мелком кегле (21 px даёт меньше 1.5 px просвета) отдельные глифы
+ * касаются краями, а антиалиасинг оставляет светлую щель. Это не «оптика
+ * Photoshop», а просто слипшийся текст.
+ */
+const OPTICAL_ROUND_GAP_EM = 0.056
+const OPTICAL_STRAIGHT_GAP_EM = 0.076
+const OPTICAL_MIXED_GAP_EM = 0.064
+const OPTICAL_MAX_TIGHTEN_EM = -0.035
+const OPTICAL_MAX_LOOSEN_EM = 0.065
 
 const glyphCache = new Map<string, GlyphInfo | null>()
 const widthCache = new Map<string, number>()
@@ -68,6 +89,12 @@ function fontKey(ctx: CanvasRenderingContext2D): string {
 function fontSizeFromCtx(ctx: CanvasRenderingContext2D): number {
   const match = /(\d+(?:\.\d+)?)px/.exec(ctx.font || "")
   return match ? Number(match[1]) : 16
+}
+
+/** Тот же шрифт, но в эталонном кегле — для стабильных ink-метрик. */
+function buildMetricsFont(font: string): string {
+  if (!/(\d+(?:\.\d+)?)px/.test(font)) return font
+  return font.replace(/(\d+(?:\.\d+)?)px/, `${METRICS_FONT_SIZE}px`)
 }
 
 const PUNCT_RE = /[\s.,!?;:…‥。、！？，．：；·«»""''()[\]{}<>—–\-‐‑/\\|]/
@@ -94,10 +121,10 @@ function measureGlyph(ctx: CanvasRenderingContext2D, char: string): GlyphInfo | 
     glyphCache.set(key, null)
     return null
   }
-  const advance = Number(metrics.width)
+  const advance = Number(metrics.width) / METRICS_FONT_SIZE
   const hasInk = !/^\s$/.test(char)
-  const rawLeft = Number((metrics as TextMetrics).actualBoundingBoxLeft)
-  const rawRight = Number((metrics as TextMetrics).actualBoundingBoxRight)
+  const rawLeft = Number((metrics as TextMetrics).actualBoundingBoxLeft) / METRICS_FONT_SIZE
+  const rawRight = Number((metrics as TextMetrics).actualBoundingBoxRight) / METRICS_FONT_SIZE
   if (!Number.isFinite(advance)) {
     glyphCache.set(key, null)
     return null
@@ -106,9 +133,9 @@ function measureGlyph(ctx: CanvasRenderingContext2D, char: string): GlyphInfo | 
   if (!hasInk) {
     const spaceInfo: GlyphInfo = {
       char,
-      advance,
-      inkLeft: 0,
-      inkRight: 0,
+      advanceEm: advance,
+      inkLeftEm: 0,
+      inkRightEm: 0,
       hasInk: false,
     }
     if (glyphCache.size >= CACHE_LIMIT) glyphCache.clear()
@@ -121,11 +148,11 @@ function measureGlyph(ctx: CanvasRenderingContext2D, char: string): GlyphInfo | 
   }
   const info: GlyphInfo = {
     char,
-    advance,
+    advanceEm: advance,
     // Canvas: actualBoundingBoxLeft — расстояние влево от точки привязки,
     // поэтому координата левого края ink = -actualBoundingBoxLeft.
-    inkLeft: -rawLeft,
-    inkRight: rawRight,
+    inkLeftEm: -rawLeft,
+    inkRightEm: rawRight,
     hasInk: true,
   }
   if (glyphCache.size >= CACHE_LIMIT) glyphCache.clear()
@@ -133,26 +160,39 @@ function measureGlyph(ctx: CanvasRenderingContext2D, char: string): GlyphInfo | 
   return info
 }
 
-function opticalPairDelta(
-  a: GlyphInfo,
-  b: GlyphInfo,
-  fontSize: number
-): number {
+/** Оптический сдвиг пары в долях em (не зависит от текущего кегля). */
+function opticalPairDeltaEm(a: GlyphInfo, b: GlyphInfo): number {
   if (!a.hasInk || !b.hasInk) return 0
   if (!isLetterLike(a.char) || !isLetterLike(b.char)) return 0
-  const naturalGap = a.advance + b.inkLeft - a.inkRight
-  const inkWa = a.inkRight - a.inkLeft
-  const inkWb = b.inkRight - b.inkLeft
-  const ratioA = inkWa / Math.max(a.advance, 1)
-  const ratioB = inkWb / Math.max(b.advance, 1)
+  const naturalGap = a.advanceEm + b.inkLeftEm - a.inkRightEm
+  const inkWa = a.inkRightEm - a.inkLeftEm
+  const inkWb = b.inkRightEm - b.inkLeftEm
+  const ratioA = inkWa / Math.max(a.advanceEm, 0.001)
+  const ratioB = inkWb / Math.max(b.advanceEm, 0.001)
   // Круглые буквы визуально «съедают» больше пространства — поджимаем чуть сильнее.
   const bothRound = ratioA < 0.78 && ratioB < 0.78
   const bothStraight = ratioA > 0.88 && ratioB > 0.88
-  const targetGap = fontSize * (bothRound ? 0.03 : bothStraight ? 0.055 : 0.042)
+  const targetGap = bothRound
+    ? OPTICAL_ROUND_GAP_EM
+    : bothStraight
+      ? OPTICAL_STRAIGHT_GAP_EM
+      : OPTICAL_MIXED_GAP_EM
   const delta = targetGap - naturalGap
-  const maxTighten = -fontSize * 0.13
-  const maxLoosen = fontSize * 0.09
-  return Math.max(maxTighten, Math.min(maxLoosen, delta))
+  return Math.max(OPTICAL_MAX_TIGHTEN_EM, Math.min(OPTICAL_MAX_LOOSEN_EM, delta))
+}
+
+function measureRawText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  kerning: "normal" | "none"
+): number {
+  const prevKerning = (ctx as unknown as { fontKerning?: string }).fontKerning
+  setFontKerning(ctx, kerning)
+  try {
+    return ctx.measureText(text).width
+  } finally {
+    if (prevKerning !== undefined) setFontKerning(ctx, prevKerning)
+  }
 }
 
 /** Раскладка строки по глифам с оптическими попарными сдвигами. */
@@ -166,8 +206,9 @@ export function layoutTextGlyphs(
   const cached = layoutCache.get(key)
   if (cached) return cached
 
+  const chars = Array.from(text)
   if (mode !== "optical" || typeof ctx.measureText !== "function") {
-    const width = ctx.measureText(text).width
+    const width = measureRawText(ctx, text, "normal")
     const result: PositionedText = {
       glyphs: [{ char: text, x: 0, advance: width, kerningAfter: 0 }],
       width,
@@ -177,20 +218,23 @@ export function layoutTextGlyphs(
     return result
   }
 
+  const fontSize = fontSizeFromCtx(ctx)
+  const prevFont = ctx.font
   const prevKerning = (ctx as unknown as { fontKerning?: string }).fontKerning
-  setFontKerning(ctx, "none")
-  const chars = Array.from(text)
-  const infos: Array<GlyphInfo | null> = chars.map((ch) => measureGlyph(ctx, ch))
-  if (prevKerning !== undefined) setFontKerning(ctx, prevKerning)
+  const metricsFont = buildMetricsFont(prevFont)
+  let infos: Array<GlyphInfo | null>
+  try {
+    if (metricsFont !== prevFont) ctx.font = metricsFont
+    setFontKerning(ctx, "none")
+    infos = chars.map((ch) => measureGlyph(ctx, ch))
+  } finally {
+    if (ctx.font !== prevFont) ctx.font = prevFont
+    if (prevKerning !== undefined) setFontKerning(ctx, prevKerning)
+  }
 
   // Если контекст не даёт ink-метрик — используем обычный замер строки.
   if (infos.some((info) => info === null)) {
-    const width = (() => {
-      setFontKerning(ctx, "none")
-      const w = ctx.measureText(text).width
-      if (prevKerning !== undefined) setFontKerning(ctx, prevKerning)
-      return w
-    })()
+    const width = measureRawText(ctx, text, "none")
     const result: PositionedText = {
       glyphs: [{ char: text, x: 0, advance: width, kerningAfter: 0 }],
       width,
@@ -201,20 +245,21 @@ export function layoutTextGlyphs(
     return result
   }
 
-  const fontSize = fontSizeFromCtx(ctx)
   const glyphs: PositionedGlyph[] = []
   let cursor = 0
   for (let i = 0; i < chars.length; i++) {
     const info = infos[i]!
     const next = i + 1 < chars.length ? infos[i + 1]! : null
-    const delta = next ? opticalPairDelta(info, next, fontSize) : 0
+    const deltaEm = next ? opticalPairDeltaEm(info, next) : 0
+    const advance = info.advanceEm * fontSize
+    const kerningAfter = deltaEm * fontSize
     glyphs.push({
       char: chars[i],
       x: cursor,
-      advance: info.advance,
-      kerningAfter: delta,
+      advance,
+      kerningAfter,
     })
-    cursor += info.advance + delta
+    cursor += advance + kerningAfter
   }
   const result: PositionedText = { glyphs, width: cursor, optical: true }
   if (layoutCache.size >= CACHE_LIMIT) layoutCache.clear()
@@ -230,7 +275,7 @@ export function measureTextWidth(
 ): number {
   if (!text) return 0
   if (mode !== "optical" || typeof ctx.measureText !== "function") {
-    return ctx.measureText(text).width
+    return measureRawText(ctx, text, "normal")
   }
   const key = `${fontKey(ctx)}\u0000${mode}\u0000${text}`
   const cached = widthCache.get(key)
