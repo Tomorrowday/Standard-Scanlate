@@ -33,7 +33,7 @@ import {
   DEFAULT_TEXT_ANTIALIASING_MODE,
   normalizeTextAntialiasingMode,
 } from "@/lib/typeset/text-antialiasing"
-import type { TextAntialiasingMode } from "@/lib/types"
+import type { KerningMode, TextAlign, TextAntialiasingMode } from "@/lib/types"
 
 export interface SettingsModalProps {
   onClose: () => void
@@ -75,6 +75,10 @@ export function SettingsModal({
   const [hangingPunctuationMaxChars, setHangingPunctuationMaxChars] = useState<number>(
     DEFAULT_HANGING_PUNCTUATION_MAX_CHARS
   )
+  const [defaultTextAlign, setDefaultTextAlign] = useState<TextAlign>("center")
+  const [kerningMode, setKerningMode] = useState<KerningMode>("optical")
+  const [autoFontSize, setAutoFontSize] = useState<boolean>(true)
+  const [fixedFontSize, setFixedFontSize] = useState<number>(14)
   const [defaultStroke, setDefaultStroke] = useState<boolean>(false)
   const [strokeWidth, setStrokeWidth] = useState<number>(DEFAULT_STROKE_WIDTH)
   const [lineHeight, setLineHeight] = useState<number>(DEFAULT_LINE_HEIGHT_RATIO)
@@ -175,6 +179,17 @@ export function SettingsModal({
           if (s.hanging_punctuation_max_chars !== undefined) {
             setHangingPunctuationMaxChars(clampHangingPunctuationMaxChars(s.hanging_punctuation_max_chars))
           }
+          if (s.default_text_align === "left" || s.default_text_align === "right" || s.default_text_align === "center") {
+            setDefaultTextAlign(s.default_text_align)
+          }
+          if (s.kerning_mode === "metric" || s.kerning_mode === "optical") {
+            setKerningMode(s.kerning_mode)
+          }
+          if (s.auto_font_size !== undefined) setAutoFontSize(Boolean(s.auto_font_size))
+          if (s.fixed_font_size !== undefined) {
+            const size = Number(s.fixed_font_size)
+            setFixedFontSize(Number.isFinite(size) ? Math.max(8, Math.min(60, Math.round(size))) : 14)
+          }
           if (s.default_stroke !== undefined) setDefaultStroke(Boolean(s.default_stroke))
           if (s.stroke_width !== undefined) setStrokeWidth(clampStrokeWidth(s.stroke_width))
           if (s.line_height !== undefined) {
@@ -242,6 +257,10 @@ export function SettingsModal({
         default_hyphenation: defaultHyphenation,
         hanging_punctuation: hangingPunctuation,
         hanging_punctuation_max_chars: clampHangingPunctuationMaxChars(hangingPunctuationMaxChars),
+        default_text_align: defaultTextAlign,
+        kerning_mode: kerningMode,
+        auto_font_size: autoFontSize,
+        fixed_font_size: Math.max(8, Math.min(60, Math.round(fixedFontSize))),
         default_stroke: defaultStroke,
         stroke_width: clampStrokeWidth(strokeWidth),
         line_height: clampLineHeightRatio(lineHeight),
@@ -369,6 +388,14 @@ export function SettingsModal({
               onHangingPunctuationChange={setHangingPunctuation}
               hangingPunctuationMaxChars={hangingPunctuationMaxChars}
               onHangingPunctuationMaxCharsChange={setHangingPunctuationMaxChars}
+              defaultTextAlign={defaultTextAlign}
+              onDefaultTextAlignChange={setDefaultTextAlign}
+              kerningMode={kerningMode}
+              onKerningModeChange={setKerningMode}
+              autoFontSize={autoFontSize}
+              onAutoFontSizeChange={setAutoFontSize}
+              fixedFontSize={fixedFontSize}
+              onFixedFontSizeChange={setFixedFontSize}
               defaultStroke={defaultStroke}
               onDefaultStrokeChange={setDefaultStroke}
               strokeWidth={strokeWidth}

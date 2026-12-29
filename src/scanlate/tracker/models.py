@@ -77,6 +77,14 @@ class Series(Base):
     last_check_status: Mapped[str | None] = mapped_column(String(16))  # ok | error
     last_check_error: Mapped[str | None] = mapped_column(Text)
 
+    # Автоматически скачивать новые бесплатные главы при выходе.
+    auto_download_new: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0"
+    )
+    # Состояние пуллинга ожидаемой главы в день выхода.
+    release_poll_date: Mapped[date | None] = mapped_column(Date)
+    release_poll_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime, nullable=False, default=utcnow, onupdate=utcnow

@@ -140,6 +140,8 @@ class TextBlock(Base):
     min_hyphens = Column(Integer, default=1)
     # Свешивание знаков препинания для отдельной фразы (0 — выключено).
     hanging_punctuation = Column(Integer, default=1)
+    # Выравнивание строк: left | center | right.
+    text_align = Column(Text, default="center")
     status = Column(Text, default="new")
 
 
@@ -201,11 +203,15 @@ class GlobalSettings(Base):
     detect_conf = Column(Float, default=0.25)
     auto_oval_bubble = Column(Integer, default=1)
     default_padding = Column(Text, default="auto")
-    bubble_padding_x = Column(Float, default=4.0)
-    bubble_padding_y = Column(Float, default=4.0)
+    bubble_padding_x = Column(Float, default=8.0)
+    bubble_padding_y = Column(Float, default=8.0)
     default_hyphenation = Column(Integer, default=1)
     hanging_punctuation = Column(Integer, default=1)
     hanging_punctuation_max_chars = Column(Integer, default=1)
+    default_text_align = Column(Text, default="center")
+    kerning_mode = Column(Text, default="optical")
+    auto_font_size = Column(Integer, default=1)
+    fixed_font_size = Column(Integer, default=14)
     default_stroke = Column(Integer, default=0)
     # Толщина обводки текста в px базовой страницы 1200px.
     stroke_width = Column(Float, default=2.0)

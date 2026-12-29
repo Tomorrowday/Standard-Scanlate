@@ -14,6 +14,7 @@ from ..downloaders import get_downloader
 from ..downloaders.base import DownloadError
 from ..errors import AppError, ConflictError, NotFoundError
 from ..models import Chapter, Job, Series, utcnow
+from ..parsing import jst_today
 from ..sources import AdapterContext
 from ..sources.base import SourceError as SourceErrorClass
 from .downloads import execute_download
@@ -177,9 +178,38 @@ def delete_failed_job(session: Session, job_id: int) -> None:
     session.flush()
 
 
-def list_due_series(session: Session, config: Config, settings: dict[str, Any]) -> list[int]:
+RELEASE_POLL_WINDOW = timedelta(days=3)
+
+
+def _release_target_date(series: Series):
+    """Дата ожидаемой главы для пуллинга: ручная или анонсированная, но не прогноз."""
+    if series.status == "completed":
+        return None
+    return series.next_release_date or series.next_release_announced_date
+
+
+def list_due_series(
+    session: Session,
+    config: Config,
+    settings: dict[str, Any],
+    *,
+    startup_at: Any | None = None,
+) -> list[int]:
     now = utcnow()
+    today = jst_today(now)
     default_interval = int(settings.get("check_interval_minutes", 60))
+    scan_mode = str(settings.get("scan_mode") or "interval")
+    if scan_mode not in ("on_start", "daily", "weekly", "interval"):
+        scan_mode = "interval"
+    poll_interval = int(settings.get("release_poll_interval_minutes", 30) or 30)
+    if scan_mode == "daily":
+        interval_minutes = 24 * 60
+    elif scan_mode == "weekly":
+        interval_minutes = 7 * 24 * 60
+    elif scan_mode == "interval":
+        interval_minutes = default_interval
+    else:
+        interval_minutes = default_interval
     due: list[int] = []
     series_list = session.scalars(
         select(Series).where(Series.is_tracked.is_(True), Series.platform.in_(CHECK_PLATFORMS)).order_by(Series.id)
@@ -187,11 +217,51 @@ def list_due_series(session: Session, config: Config, settings: dict[str, Any]) 
     for series in series_list:
         if _active_job(session, "check_series", series_id=series.id) is not None:
             continue
-        if series.last_checked_at is None:
-            due.append(series.id)
+
+        # Публикация ожидаемой главы: пуллим с отдельным интервалом, пока глава не выйдет.
+        target = _release_target_date(series)
+        if target is not None and target <= today:
+            if series.release_poll_date != target or series.release_poll_started_at is None:
+                series.release_poll_date = target
+                series.release_poll_started_at = now
+            elif now - series.release_poll_started_at > RELEASE_POLL_WINDOW:
+                series.release_poll_date = None
+                series.release_poll_started_at = None
+                target = None
+            if target is not None:
+                if series.last_checked_at is None or now - series.last_checked_at >= timedelta(
+                    minutes=poll_interval
+                ):
+                    due.append(series.id)
+                continue
+        elif series.release_poll_date is not None:
+            series.release_poll_date = None
+            series.release_poll_started_at = None
+
+        # Индивидуальный интервал тайтла имеет приоритет над глобальным режимом.
+        if series.check_interval_minutes:
+            if series.last_checked_at is None or now - series.last_checked_at >= timedelta(
+                minutes=int(series.check_interval_minutes)
+            ):
+                due.append(series.id)
             continue
-        interval = series.check_interval_minutes or default_interval
-        if now - series.last_checked_at >= timedelta(minutes=interval):
+
+        if scan_mode == "on_start":
+            if startup_at is None:
+                if series.last_checked_at is None:
+                    due.append(series.id)
+            elif series.last_checked_at is None or series.last_checked_at < startup_at:
+                due.append(series.id)
+            continue
+
+        if scan_mode in ("daily", "weekly"):
+            if series.last_checked_at is None or now - series.last_checked_at >= timedelta(
+                minutes=interval_minutes
+            ):
+                due.append(series.id)
+            continue
+
+        if series.last_checked_at is None or now - series.last_checked_at >= timedelta(minutes=interval_minutes):
             due.append(series.id)
     return due
 

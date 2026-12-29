@@ -17,6 +17,7 @@ from .services.jobs import (
     list_due_series,
     recover_interrupted_jobs,
 )
+from .models import utcnow
 from .settings import get_settings
 from .sources import AdapterContext
 from .sources.browser import visible_browser_command
@@ -35,6 +36,7 @@ class BackgroundWorker:
         self._thread: threading.Thread | None = None
         self._login_thread: threading.Thread | None = None
         self._last_schedule_check = 0.0
+        self._startup_at = utcnow()
         self.upscaler = None
 
     # ------------------------------------------------------------------ #
@@ -44,6 +46,7 @@ class BackgroundWorker:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop.clear()
+        self._startup_at = utcnow()
         self._thread = threading.Thread(target=self._run, name="manga-tracker-worker", daemon=True)
         self._thread.start()
 
@@ -176,7 +179,9 @@ class BackgroundWorker:
     def _schedule_due(self) -> None:
         with self.db.session() as session:
             settings = get_settings(session, self.config)
-            due_ids = list_due_series(session, self.config, settings)
+            due_ids = list_due_series(
+                session, self.config, settings, startup_at=self._startup_at
+            )
             # Не ставим в очередь проверки всех тайтлов разом (особенно при
             # запуске, когда просрочено много источников): берём по одной
             # проверке за цикл, чтобы очередь не блокировалась надолго.

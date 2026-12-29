@@ -59,8 +59,9 @@ export function useBoxTransform(
     const currentRot = orig.rotation || 0
 
     if (action === "move") {
-      updated.x = Math.max(0, Math.min(1 - orig.width, orig.x + dx))
-      updated.y = Math.max(0, Math.min(1 - orig.height, orig.y + dy))
+      // Баблы можно выносить за пределы страницы — не ограничиваем координаты.
+      updated.x = orig.x + dx
+      updated.y = orig.y + dy
       return updated
     }
 
@@ -86,19 +87,19 @@ export function useBoxTransform(
     }
 
     if (action === "e" || action === "ne" || action === "se") {
-      updated.width = Math.max(MIN_BLOCK_SIZE, Math.min(1 - orig.x, orig.width + localDx))
+      updated.width = Math.max(MIN_BLOCK_SIZE, orig.width + localDx)
     } else if (action === "w" || action === "nw" || action === "sw") {
       const rightEdge = orig.x + orig.width
-      const targetX = Math.max(0, Math.min(rightEdge - MIN_BLOCK_SIZE, orig.x + localDx))
+      const targetX = Math.min(rightEdge - MIN_BLOCK_SIZE, orig.x + localDx)
       updated.x = targetX
       updated.width = rightEdge - targetX
     }
 
     if (action === "s" || action === "se" || action === "sw") {
-      updated.height = Math.max(MIN_BLOCK_SIZE, Math.min(1 - orig.y, orig.height + localDy))
+      updated.height = Math.max(MIN_BLOCK_SIZE, orig.height + localDy)
     } else if (action === "n" || action === "ne" || action === "nw") {
       const bottomEdge = orig.y + orig.height
-      const targetY = Math.max(0, Math.min(bottomEdge - MIN_BLOCK_SIZE, orig.y + localDy))
+      const targetY = Math.min(bottomEdge - MIN_BLOCK_SIZE, orig.y + localDy)
       updated.y = targetY
       updated.height = bottomEdge - targetY
     }

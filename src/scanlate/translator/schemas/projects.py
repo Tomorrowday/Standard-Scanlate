@@ -28,6 +28,10 @@ class UpdateTitleSettingsRequest(BaseModel):
     default_hyphenation: Optional[bool] = None
     hanging_punctuation: Optional[bool] = None
     hanging_punctuation_max_chars: Optional[int] = None
+    default_text_align: Optional[str] = None
+    kerning_mode: Optional[str] = None
+    auto_font_size: Optional[bool] = None
+    fixed_font_size: Optional[int] = None
     default_stroke: Optional[bool] = None
     stroke_width: Optional[float] = None
     line_height: Optional[float] = None

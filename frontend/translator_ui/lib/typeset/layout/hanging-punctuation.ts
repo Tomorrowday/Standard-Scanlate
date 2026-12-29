@@ -7,6 +7,8 @@
  * а пунктуация выступает за пределы центральной оси.
  */
 
+import { measureTextWidth } from "../kerning"
+
 export const DEFAULT_HANGING_PUNCTUATION_ENABLED = true
 export const DEFAULT_HANGING_PUNCTUATION_MAX_CHARS = 1
 export const MIN_HANGING_PUNCTUATION_MAX_CHARS = 1
@@ -80,7 +82,18 @@ export function splitHangingPunctuation(
     while (start < line.length && /\s/.test(line[start])) start += 1
   }
 
-  const end = line.length - Math.min(trailingRun, maxChars)
+  let end = line.length - Math.min(trailingRun, maxChars)
+  // Если в конце строки стоит тире после пробела («слово —»), пробел перед
+  // ним относится к висячей части: иначе в DOM он схлопывается и тире
+  // визуально прилипает к слову.
+  const trailingPart = line.slice(end)
+  if (
+    trailingPart &&
+    /^[\s]*[-–—‐‑]+$/.test(trailingPart) &&
+    end > start
+  ) {
+    while (end > start && /\s/.test(line[end - 1])) end -= 1
+  }
 
   if (start >= end) {
     return { leading: "", core: line, trailing: "" }
@@ -117,7 +130,7 @@ export function resolveHangingCenterShift(
     maxChars: options.maxChars,
   })
   if (!leading && !trailing) return 0
-  const leadingWidth = leading ? ctx.measureText(leading).width : 0
-  const trailingWidth = trailing ? ctx.measureText(trailing).width : 0
+  const leadingWidth = leading ? measureTextWidth(ctx as CanvasRenderingContext2D, leading) : 0
+  const trailingWidth = trailing ? measureTextWidth(ctx as CanvasRenderingContext2D, trailing) : 0
   return (trailingWidth - leadingWidth) / 2
 }

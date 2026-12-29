@@ -134,6 +134,8 @@ export function SettingsPage() {
   const [libraryRoot, setLibraryRoot] = useState("");
   const [profileDir, setProfileDir] = useState("");
   const [interval, setIntervalValue] = useState("60");
+  const [scanMode, setScanMode] = useState("interval");
+  const [releasePollInterval, setReleasePollInterval] = useState("30");
   const [headless, setHeadless] = useState(true);
   const [deleteToTrash, setDeleteToTrash] = useState(false);
 
@@ -160,6 +162,8 @@ export function SettingsPage() {
     setLibraryRoot(data.library_root || "");
     setProfileDir(data.browser_profile_dir);
     setIntervalValue(String(data.check_interval_minutes));
+    setScanMode(data.scan_mode || "interval");
+    setReleasePollInterval(String(data.release_poll_interval_minutes ?? 30));
     setHeadless(data.browser_headless);
     setDeleteToTrash(Boolean(data.delete_to_trash));
   };
@@ -236,8 +240,9 @@ export function SettingsPage() {
   const save = async (event: FormEvent) => {
     event.preventDefault();
     const minutes = Number(interval);
-    if (!Number.isFinite(minutes)) {
-      toast.push("Интервал проверки должен быть числом", "error");
+    const pollMinutes = Number(releasePollInterval);
+    if (!Number.isFinite(minutes) || !Number.isFinite(pollMinutes)) {
+      toast.push("Интервалы проверки должны быть числами", "error");
       return;
     }
     setSaving(true);
@@ -246,6 +251,8 @@ export function SettingsPage() {
         library_root: libraryRoot.trim(),
         browser_profile_dir: profileDir.trim(),
         check_interval_minutes: minutes,
+        scan_mode: scanMode,
+        release_poll_interval_minutes: pollMinutes,
         browser_headless: headless,
         delete_to_trash: deleteToTrash,
       });
@@ -457,15 +464,41 @@ export function SettingsPage() {
               </small>
             </label>
             <label className="field">
-              <span>Интервал проверки по умолчанию, минут</span>
+              <span>Частота сканирования тайтлов</span>
+              <select value={scanMode} onChange={(event) => setScanMode(event.target.value)}>
+                <option value="on_start">При каждом запуске приложения</option>
+                <option value="daily">Не чаще раза в день</option>
+                <option value="weekly">Раз в неделю</option>
+                <option value="interval">Свой интервал</option>
+              </select>
+              <small>
+                Для отдельного тайтла можно задать свой интервал в его карточке. В день выхода анонсированной
+                главы тайтл дополнительно опрашивается чаще, пока глава не появится.
+              </small>
+            </label>
+            {scanMode === "interval" ? (
+              <label className="field">
+                <span>Интервал проверки по умолчанию, минут</span>
+                <input
+                  type="number"
+                  min={10}
+                  max={1440}
+                  value={interval}
+                  onChange={(event) => setIntervalValue(event.target.value)}
+                />
+                <small>От 10 до 1440 минут.</small>
+              </label>
+            ) : null}
+            <label className="field">
+              <span>Интервал опроса в день выхода главы, минут</span>
               <input
                 type="number"
-                min={10}
-                max={1440}
-                value={interval}
-                onChange={(event) => setIntervalValue(event.target.value)}
+                min={5}
+                max={240}
+                value={releasePollInterval}
+                onChange={(event) => setReleasePollInterval(event.target.value)}
               />
-              <small>От 10 до 1440 минут. Для отдельного тайтла можно задать свой интервал в его карточке.</small>
+              <small>От 5 до 240 минут. Работает, когда у тайтла известна дата следующей главы.</small>
             </label>
             <label className="field checkbox-field settings-checkbox">
               <input type="checkbox" checked={headless} onChange={(event) => setHeadless(event.target.checked)} />

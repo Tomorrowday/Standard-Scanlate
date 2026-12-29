@@ -37,6 +37,7 @@ export interface PageBlockPayload {
   padding_y?: number | null
   min_hyphens?: boolean
   hanging_punctuation?: boolean
+  text_align?: "left" | "center" | "right"
   status: string
 }
 
@@ -86,6 +87,7 @@ export function toPageBlocksPayload(blocks: TextBlock[]): PageBlockPayload[] {
         : null,
     min_hyphens: b.minHyphens !== undefined ? Boolean(b.minHyphens) : true,
     hanging_punctuation: b.hangingPunctuation !== undefined ? Boolean(b.hangingPunctuation) : true,
+    text_align: b.textAlign === "left" || b.textAlign === "right" ? b.textAlign : "center",
     status: b.status,
   }))
 }

@@ -32,7 +32,9 @@ import { SettingsModal } from "@/components/settings-modal"
 import { StatisticsModal } from "@/components/statistics-modal"
 import { UiFeedbackHost } from "@/components/ui-feedback-host"
 import {
+  applyChapterFontSize,
   applyChapterHyphenation,
+  resetChapterFontSize,
   getPageImageUrl,
   getPageCleanImageUrl,
   preloadAllModels,
@@ -59,6 +61,7 @@ import {
 import { setBubblePaddingSettings } from "@/lib/typeset/bubble-padding-settings"
 import { setHangingPunctuationSettings } from "@/lib/typeset/hanging-punctuation-settings"
 import { setLineHeightSettings } from "@/lib/typeset/line-height-settings"
+import { setKerningMode } from "@/lib/typeset/kerning-settings"
 import { setTextAntialiasingSettings } from "@/lib/typeset/text-antialiasing-settings"
 
 export interface MangaTranslatorProps {}
@@ -216,6 +219,10 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
       settings.globalSettings.line_height ?? DEFAULT_LINE_HEIGHT_RATIO
     )
   }, [settings.globalSettings.line_height])
+
+  useEffect(() => {
+    setKerningMode(settings.globalSettings.kerning_mode ?? "optical")
+  }, [settings.globalSettings.kerning_mode])
 
   const blocks = usePageBlocks(
     currentPage,
@@ -439,9 +446,39 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
 
   // Пакетные действия главы подняты в родителя: одни и те же обработчики
   // используются панелью <BatchChapterActions /> и глобальными хоткеями (Alt+D/C/E/J/I).
+  const handleApplyChapterFontMode = useCallback(
+    async (mode: "auto" | "fixed", size?: number) => {
+      const chapterId = chapterPages[0]?.chapter_id
+      if (!chapterId) return
+      await blocks.saveBlocks(true)
+      if (mode === "fixed") {
+        const fixed = Math.max(8, Math.min(60, Math.round(size ?? 14)))
+        await applyChapterFontSize(chapterId, fixed)
+        const next = blocks.textBlocksRef.current.map((b) => ({ ...b, fontSize: fixed }))
+        blocks.textBlocksRef.current = next
+        blocks.setTextBlocks(next)
+      } else {
+        await resetChapterFontSize(chapterId)
+        const next = blocks.textBlocksRef.current.map((b) => {
+          const copy = { ...b }
+          delete copy.fontSize
+          return copy
+        })
+        blocks.textBlocksRef.current = next
+        blocks.setTextBlocks(next)
+      }
+    },
+    [chapterPages, blocks]
+  )
+
   const batchChapterProps = {
     pages: chapterPages,
     currentPageId: currentPage?.id ?? null,
+    onApplyChapterFontMode: handleApplyChapterFontMode,
+    fixedFontSizeDefault: Math.max(
+      8,
+      Math.min(60, Number(settings.globalSettings.fixed_font_size ?? 14) || 14)
+    ),
     titleDefaultFontSize: settings.titleFontSize,
     titleAutoFontScaleWithBase: settings.autoFontScaleWithBase,
     titleStrokeWidth: settings.globalSettings.stroke_width ?? DEFAULT_STROKE_WIDTH,

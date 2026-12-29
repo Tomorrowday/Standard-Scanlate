@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
@@ -33,7 +34,7 @@ from .library import (
 )
 from .library_api import router as library_router
 from .migrations import run_migrations
-from .models import Chapter, CheckRun, Job, Series, SeriesLink
+from .models import AppSetting, Chapter, CheckRun, Job, Series, SeriesLink
 from .series_meta import router as series_meta_router
 from scanlate.discovery.api import router as discovery_router
 from scanlate.library.review_api import router as review_router
@@ -293,41 +294,71 @@ def create_app(config: Config | None = None, *, start_worker: bool = True, migra
                     )
         except Exception as exc:  # noqa: BLE001
             logger.warning("Не удалось проверить пути библиотеки на старте: %s", exc)
+        # Очистка tmp должна выполниться до запуска фоновых задач, иначе она
+        # может удалить временные файлы уже стартовавших заданий.
         try:
-            db_url = str(cfg.db_url)
-            if db_url.startswith("sqlite:///"):
-                db_file = Path(db_url[len("sqlite:///"):])
-                if db_file.is_file() and db_file.name != ":memory:":
-                    from scanlate.library.migration import migrate_structure
+            cleanup_tmp(active_root)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Не удалось очистить tmp библиотеки: %s", exc)
+        # Обслуживание библиотеки (полный обход серий/глав, legacy-миграция,
+        # сворачивание этапов) не должно блокировать открытие UI.
+        # Выполняем его в фоне и только один раз для данной версии раскладки.
+        def _deferred_library_maintenance() -> None:
+            maintenance_version = "2026-12-29"
+            try:
+                need_layout = True
+                with db.session() as session:
+                    row = session.get(AppSetting, "library_maintenance_version")
+                    if row is not None and row.value == maintenance_version:
+                        need_layout = False
+                if need_layout:
+                    try:
+                        db_url = str(cfg.db_url)
+                        if db_url.startswith("sqlite:///"):
+                            db_file = Path(db_url[len("sqlite:///"):])
+                            if db_file.is_file() and db_file.name != ":memory:":
+                                from scanlate.library.migration import migrate_structure
 
-                    migrated = migrate_structure(db_file, active_root, apply=True)
-                    summary = migrated.get("summary") or {}
-                    if summary.get("chapters_changed"):
-                        logger.info(
-                            "Legacy-раскладка библиотеки перенесена: глав %s, папок translation обновлено %s",
-                            summary.get("chapters_changed"),
-                            summary.get("translator_folder_updates", 0),
-                        )
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Не удалось мигрировать legacy-раскладку библиотеки: %s", exc)
-        try:
-            with db.session() as session:
-                consolidated = consolidate_all_source_dirs(session, active_root)
-                if consolidated.get("chapters") or consolidated.get("volumes"):
-                    logger.info(
-                        "Старые папки этапов свёрнуты в raw: глав %s, томов %s",
-                        consolidated.get("chapters"),
-                        consolidated.get("volumes"),
-                    )
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Не удалось свернуть старые папки этапов в raw: %s", exc)
-        cleanup_tmp(active_root)
+                                migrated = migrate_structure(db_file, active_root, apply=True)
+                                summary = migrated.get("summary") or {}
+                                if summary.get("chapters_changed"):
+                                    logger.info(
+                                        "Legacy-раскладка библиотеки перенесена: глав %s, папок translation обновлено %s",
+                                        summary.get("chapters_changed"),
+                                        summary.get("translator_folder_updates", 0),
+                                    )
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("Не удалось мигрировать legacy-раскладку библиотеки: %s", exc)
+                    try:
+                        with db.session() as session:
+                            consolidated = consolidate_all_source_dirs(session, active_root)
+                            if consolidated.get("chapters") or consolidated.get("volumes"):
+                                logger.info(
+                                    "Старые папки этапов свёрнуты в raw: глав %s, томов %s",
+                                    consolidated.get("chapters"),
+                                    consolidated.get("volumes"),
+                                )
+                            row = session.get(AppSetting, "library_maintenance_version")
+                            if row is None:
+                                session.add(AppSetting(key="library_maintenance_version", value=maintenance_version))
+                            else:
+                                row.value = maintenance_version
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("Не удалось свернуть старые папки этапов в raw: %s", exc)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Ошибка фонового обслуживания библиотеки: %s", exc)
+
         try:
             from scanlate.changelog import maybe_handle_version_change
 
             maybe_handle_version_change(cfg.base_dir, cfg.data_dir, __version__)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Не удалось обработать смену версии: %s", exc)
+        threading.Thread(
+            target=_deferred_library_maintenance,
+            name="library-maintenance",
+            daemon=True,
+        ).start()
         if start_worker:
             worker.start()
         try:

@@ -13,6 +13,7 @@ from scanlate.discovery import (
     nicovideo,
     pocket,
     service,
+    sixb,
     webry,
     yanmaga,
 )
@@ -86,6 +87,7 @@ def test_discovery_meta_and_validation(client):
         "kuragebunch",
         "nicovideo",
         "webry",
+        "6b",
     }
     assert all("официальный" in item["description"] or item["site_url"] for item in sources.values())
     assert sources["comicdays"]["site_url"] == "https://comic-days.com"

@@ -22,6 +22,7 @@ interface FormState {
   description: string;
   status: SeriesStatus;
   is_tracked: boolean;
+  auto_download_new: boolean;
   next_release_date: string;
   check_interval_minutes: string;
   notes: string;
@@ -37,6 +38,7 @@ function emptyForm(): FormState {
     description: "",
     status: "ongoing",
     is_tracked: true,
+    auto_download_new: false,
     next_release_date: "",
     check_interval_minutes: "",
     notes: "",
@@ -53,6 +55,7 @@ function formFromSeries(series: SeriesDetail): FormState {
     description: series.description || "",
     status: series.status,
     is_tracked: series.is_tracked,
+    auto_download_new: Boolean(series.auto_download_new),
     next_release_date: series.next_release_date || "",
     check_interval_minutes: series.check_interval_minutes ? String(series.check_interval_minutes) : "",
     notes: series.notes || "",
@@ -70,6 +73,7 @@ function formFromDraft(draft: SeriesDraft): FormState {
     description: draft.description || "",
     status: draft.status || "ongoing",
     is_tracked: draft.is_tracked ?? true,
+    auto_download_new: draft.auto_download_new ?? false,
     next_release_date: draft.next_release_date || "",
     check_interval_minutes: draft.check_interval_minutes ? String(draft.check_interval_minutes) : "",
     notes: draft.notes || "",
@@ -110,6 +114,7 @@ export function SeriesFormModal({ open, initial, draft, onClose, onSaved }: Seri
       description: form.description.trim() || null,
       status: form.status,
       is_tracked: form.is_tracked,
+      auto_download_new: form.auto_download_new,
       next_release_date: form.next_release_date || null,
       notes: form.notes.trim() || null,
       check_interval_minutes: interval ? Number(interval) : null,
@@ -288,6 +293,17 @@ export function SeriesFormModal({ open, initial, draft, onClose, onSaved }: Seri
           <span>
             <strong>Отслеживать выход глав</strong>
             <small>Снимайте галочку, если тайтл завершён или проверки не нужны.</small>
+          </span>
+        </label>
+        <label className="field checkbox-field">
+          <input
+            type="checkbox"
+            checked={form.auto_download_new}
+            onChange={(event) => update("auto_download_new", event.target.checked)}
+          />
+          <span>
+            <strong>Скачивать новые главы при выходе</strong>
+            <small>Автоматически скачивать новые бесплатные главы, как только они появятся на сайте.</small>
           </span>
         </label>
         <label className="field span-2">

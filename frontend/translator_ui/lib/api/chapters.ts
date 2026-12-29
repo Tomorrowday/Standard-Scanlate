@@ -30,6 +30,15 @@ export async function applyChapterFontSize(
   return handleApiResponse(res, "Ошибка применения шрифта ко всей главе")
 }
 
+export async function resetChapterFontSize(
+  chapterId: number
+): Promise<{ success: boolean; updated_count: number }> {
+  const res = await fetch(`${API_BASE_URL}/api/chapters/${chapterId}/reset-fonts`, {
+    method: "POST",
+  })
+  return handleApiResponse(res, "Не удалось вернуть Auto всем блокам главы")
+}
+
 export async function applyChapterHyphenation(
   chapterId: number,
   minHyphens: boolean

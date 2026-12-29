@@ -11,7 +11,15 @@ import {
   resolveBubbleMasterFontSize,
 } from "./layout"
 import { resolveEffectiveFontFamily } from "../font-registry"
-import { resolveHangingCenterShift } from "./layout/hanging-punctuation"
+import { splitHangingPunctuation } from "./layout/hanging-punctuation"
+import { resolveBubbleTextFrame } from "./layout/bubble-padding"
+import {
+  allowedLineWidthFor,
+  normalizeTextAlign,
+  resolveLineAnchorBox,
+} from "./layout/line-alignment"
+import { drawTextWithKerning, measureTextWidth } from "./kerning"
+import { getKerningMode } from "./kerning-settings"
 import {
   resolveBoldStrokeWidthPx,
   resolveCanvasFontWeight,
@@ -219,6 +227,18 @@ export async function bakePageBlob(
     const startY = by + (bh - totalHeight) / 2 + lineHeight / 2
     const centerX = bx + bw / 2
     const centerY = by + bh / 2
+    const align = normalizeTextAlign(box.textAlign)
+    const shape = box.shape || "rect"
+    const isEllipse = shape === "ellipse"
+    const frame = resolveBubbleTextFrame(
+      bw,
+      bh,
+      shape,
+      box.class_id ?? 0,
+      padding.x,
+      padding.y
+    )
+    const kerningMode = getKerningMode()
 
     textCtx.save()
     if (Math.abs(rot) >= 0.5) {
@@ -230,7 +250,7 @@ export async function bakePageBlob(
     const fontStyle = box.isItalic ? "italic " : ""
     const fontWeight = resolveCanvasFontWeight(box.isBold)
     textCtx.font = `${fontStyle}${fontWeight}${actualFontSize}px '${fontName}', sans-serif`
-    textCtx.textAlign = "center"
+    textCtx.textAlign = "left"
     textCtx.textBaseline = "middle"
     const hangingEnabled = hangingSettings.enabled && box.hangingPunctuation !== false
     const strongStrokeWidth =
@@ -242,34 +262,46 @@ export async function bakePageBlob(
       : 0
     const thickenStrokeWidth = boldStrokeWidth + strongStrokeWidth
 
+    const drawGlyph = (ctx: CanvasRenderingContext2D, text: string, gx: number, gy: number) => {
+      if (box.hasStroke) {
+        ctx.strokeStyle = strokeColor
+        ctx.lineWidth = resolveCanvasStrokeLineWidth(strokeWidth, canvas.height)
+        ctx.lineJoin = "round"
+        ctx.strokeText(text, gx, gy)
+      }
+      if (thickenStrokeWidth > 0) {
+        ctx.strokeStyle = fillColor
+        ctx.lineWidth = thickenStrokeWidth
+        ctx.lineJoin = "round"
+        ctx.strokeText(text, gx, gy)
+      }
+      ctx.fillStyle = fillColor
+      ctx.fillText(text, gx, gy)
+    }
+
     lines.forEach((line, idx) => {
       const ly = startY + idx * lineHeight
-      // Висячая пунктуация: центрируем по буквам, а знаки/дефис переноса
-      // оставляем выступать за ось.
-      const drawX =
-        centerX +
-        (hangingEnabled
-          ? resolveHangingCenterShift(textCtx, line, { maxChars: hangingSettings.maxChars })
-          : 0)
-
-      if (box.hasStroke) {
-        textCtx.strokeStyle = strokeColor
-        // Толщина задаётся в настройках относительно базовой страницы 1200px
-        // и не зависит от кегля — превью и запекание используют одну формулу.
-        textCtx.lineWidth = resolveCanvasStrokeLineWidth(strokeWidth, canvas.height)
-        textCtx.lineJoin = "round"
-        textCtx.strokeText(line, drawX, ly)
+      const allowedW = allowedLineWidthFor(frame, isEllipse, idx, lines.length, lineHeight)
+      const anchors = resolveLineAnchorBox(frame, isEllipse, bw, allowedW)
+      const lineWidth = measureTextWidth(textCtx, line, kerningMode)
+      let drawLeft = anchors.left
+      if (hangingEnabled) {
+        const { leading, core } = splitHangingPunctuation(line, {
+          maxChars: hangingSettings.maxChars,
+        })
+        const leadingW = leading ? measureTextWidth(textCtx, leading, kerningMode) : 0
+        const coreW = core ? measureTextWidth(textCtx, core, kerningMode) : 0
+        let coreLeft = anchors.left
+        if (align === "right") coreLeft = anchors.right - coreW
+        else if (align === "center") coreLeft = anchors.centerX - coreW / 2
+        drawLeft = coreLeft - leadingW
+      } else if (align === "right") {
+        drawLeft = anchors.right - lineWidth
+      } else if (align === "center") {
+        drawLeft = anchors.centerX - lineWidth / 2
       }
-
-      if (thickenStrokeWidth > 0) {
-        textCtx.strokeStyle = fillColor
-        textCtx.lineWidth = thickenStrokeWidth
-        textCtx.lineJoin = "round"
-        textCtx.strokeText(line, drawX, ly)
-      }
-
-      textCtx.fillStyle = fillColor
-      textCtx.fillText(line, drawX, ly)
+      const drawX = bx + drawLeft
+      drawTextWithKerning(textCtx, line, drawX, ly, drawGlyph, kerningMode)
     })
 
     textCtx.restore()

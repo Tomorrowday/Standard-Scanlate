@@ -62,6 +62,16 @@ def detect_page_bubbles_service(
     # а min_hyphens=1 (true) в блоке — наоборот, режим No-Hyph (без переносов).
     min_hyphens = not bool(cfg.get("default_hyphenation", 1))
     default_stroke = bool(cfg.get("default_stroke", 0))
+    default_text_align = (
+        cfg.get("default_text_align")
+        if cfg.get("default_text_align") in ("left", "center", "right")
+        else "center"
+    )
+    auto_font_size = bool(cfg.get("auto_font_size", 1))
+    try:
+        fixed_font_size = max(8, min(60, int(cfg.get("fixed_font_size", 14) or 14)))
+    except (TypeError, ValueError):
+        fixed_font_size = 14
 
     font_bubble = cfg.get("font_bubble") or "v_CCFaceFront"
     font_thought = cfg.get("font_thought") or "v_CCFaceFront"
@@ -105,10 +115,11 @@ def detect_page_bubbles_service(
             b["class_id"] = cls_id
             b["shape"] = block_shape
             b["font_family"] = block_font
-            b["font_size"] = None
+            b["font_size"] = None if auto_font_size else fixed_font_size
             b["padding_mode"] = default_pad
             b["min_hyphens"] = min_hyphens
             b["hanging_punctuation"] = True
+            b["text_align"] = default_text_align
             b["has_stroke"] = default_stroke
             b["text_color"] = "black"
 
@@ -174,8 +185,8 @@ def detect_page_bubbles_service(
 
             rows_to_insert.append((
                 block_id, page_id, cls_id, b["x"], b["y"], b["width"], b["height"], rot, jap_text, b["order_index"],
-                block_font, block_shape, default_pad, int(min_hyphens), int(default_stroke), b["status"],
-                b["original_font_size"], b["original_ink_box"], int(b["hanging_punctuation"]),
+                b["font_size"], block_font, block_shape, default_pad, int(min_hyphens), int(default_stroke), b["status"],
+                b["original_font_size"], b["original_ink_box"], int(b["hanging_punctuation"]), b["text_align"],
             ))
 
         # Быстрая запись (< 2 мс): удаление старых блоков и вставка новых.
@@ -187,9 +198,9 @@ def detect_page_bubbles_service(
                     INSERT OR REPLACE INTO text_blocks (
                         id, page_id, class_id, x, y, width, height, rotation, jap_text, order_index, 
                         font_size, font_family, text_color, shape, padding_mode, min_hyphens, has_stroke, status,
-                        original_font_size, original_ink_box, hanging_punctuation
+                        original_font_size, original_ink_box, hanging_punctuation, text_align
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'black', ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'black', ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     rows_to_insert,
                 )

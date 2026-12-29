@@ -457,6 +457,27 @@ export function SeriesDetailPage() {
   const nextWait = next ? daysUntil(next.date) : null;
   const checkInProgress = Boolean(checkJob) || checkRequesting;
 
+  const toggleAutoDownload = async () => {
+    if (!series || pending["auto-download"]) return;
+    const next = !series.auto_download_new;
+    setPending((prev) => ({ ...prev, "auto-download": true }));
+    try {
+      const updated = await api.patch<SeriesDetail>(`/series/${series.id}`, {
+        auto_download_new: next,
+      });
+      setSeries((prev) => (prev ? { ...prev, ...updated } : updated));
+      toast.push(next ? "Автоскачивание новых бесплатных глав включено" : "Автоскачивание выключено");
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setPending((prev) => {
+        const copy = { ...prev };
+        delete copy["auto-download"];
+        return copy;
+      });
+    }
+  };
+
   return (
     <div className="page">
       <Link to="/series" className="back-link">
@@ -535,6 +556,15 @@ export function SeriesDetailPage() {
               <Icon name="edit" size={15} />
               Редактировать
             </button>
+            <label className="btn" style={{ cursor: "pointer", gap: 8 }}>
+              <input
+                type="checkbox"
+                checked={Boolean(series.auto_download_new)}
+                onChange={() => void toggleAutoDownload()}
+                disabled={Boolean(pending["auto-download"])}
+              />
+              <span>Качать новые бесплатные главы</span>
+            </label>
             <button
               type="button"
               className="btn btn-ghost-danger"

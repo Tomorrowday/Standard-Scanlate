@@ -5,6 +5,7 @@ import { cleanLeadingPunct, getWordHyphenSplits, appendHyphenSafe } from "../hyp
 import { cleanAndTrimLines, expandOversizedTokens, tokenizeMangaPhrase } from "./tokenizer"
 import { scoreMangaLinesConfiguration } from "./line-scoring"
 import { registerLayoutCacheClearer } from "./fonts-epoch"
+import { measureTextWidth, kerningCacheKeySuffix } from "../kerning"
 
 // Кэш замеров ширины текста: подбор кегля пересчитывает те же кандидаты
 // строк десятки раз (разные кегли/одинаковые подстроки). Ключ включает
@@ -17,11 +18,11 @@ const measureCache = new Map<string, number>()
 registerLayoutCacheClearer(() => measureCache.clear())
 
 function measureCached(ctx: CanvasRenderingContext2D, text: string): number {
-  const key = `${ctx.font}\u0000${text}`
+  const key = `${ctx.font}\u0000${kerningCacheKeySuffix()}\u0000${text}`
   const cached = measureCache.get(key)
   if (cached !== undefined) return cached
 
-  const width = ctx.measureText(text).width
+  const width = measureTextWidth(ctx, text)
   if (measureCache.size >= MEASURE_CACHE_LIMIT) measureCache.clear()
   measureCache.set(key, width)
   return width
@@ -239,7 +240,7 @@ export function greedyFallbackWithHyphens(
         : `${curLine} ${w}`.trim()
       : w.trim()
 
-    if (ctx.measureText(testLine).width <= allowedW) {
+    if (measureTextWidth(ctx, testLine) <= allowedW) {
       curLine = testLine
       curLineJoinsNext = remainingJoins[0]
       remaining.shift()
@@ -274,7 +275,7 @@ export function greedyFallbackWithHyphens(
           : `${curLine} ${split.prefix}`.trim()
         : split.prefix.trim()
 
-      if (ctx.measureText(hyphenTest).width <= allowedW) {
+      if (measureTextWidth(ctx, hyphenTest) <= allowedW) {
         lines.push(hyphenTest.trim())
         curLine = ""
         curLineJoinsNext = false
@@ -297,7 +298,7 @@ export function greedyFallbackWithHyphens(
       for (let cIdx = 0; cIdx < w.length; cIdx++) {
         const char = w[cIdx]
         const test = appendHyphenSafe(part + char)
-        if (ctx.measureText(test).width > allowedW && part.length >= 2) {
+        if (measureTextWidth(ctx, test) > allowedW && part.length >= 2) {
           splitIdx = cIdx
           break
         }

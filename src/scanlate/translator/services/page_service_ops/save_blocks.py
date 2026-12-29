@@ -72,13 +72,16 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
             hanging_punctuation_val = (
                 1 if b.hanging_punctuation is None or b.hanging_punctuation else 0
             )
+            text_align_val = b.text_align if b.text_align in ("left", "center", "right") else "center"
             text_color_val = normalize_text_color(b.text_color)
             class_id_val = int(b.class_id or 0)
 
-            clamped_x = max(0.0, min(0.995, float(b.x)))
-            clamped_y = max(0.0, min(0.995, float(b.y)))
-            clamped_w = max(0.005, min(1.0 - clamped_x, float(b.width)))
-            clamped_h = max(0.005, min(1.0 - clamped_y, float(b.height)))
+            # Баблы можно выносить за пределы страницы: координаты не ограничиваем
+            # страницей, оставляем только разумный защитный диапазон и минимальный размер.
+            clamped_x = max(-2.0, min(3.0, float(b.x)))
+            clamped_y = max(-2.0, min(3.0, float(b.y)))
+            clamped_w = max(0.005, min(4.0, float(b.width)))
+            clamped_h = max(0.005, min(4.0, float(b.height)))
 
             raw_rot = float(b.rotation or 0.0)
             normalized_rot = ((raw_rot + 180.0) % 360.0) - 180.0
@@ -107,9 +110,9 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
                 INSERT OR REPLACE INTO text_blocks (
                     id, page_id, class_id, x, y, width, height, rotation, jap_text, rus_text, speaker, order_index,
                     font_size, original_font_size, original_ink_box, font_family, is_bold, is_italic, is_uppercase, has_stroke,
-                    text_color, stroke_color, shape, padding_mode, padding_x, padding_y, min_hyphens, hanging_punctuation, status
+                    text_color, stroke_color, shape, padding_mode, padding_x, padding_y, min_hyphens, hanging_punctuation, text_align, status
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     b.id, page_id, class_id_val, clamped_x, clamped_y, clamped_w, clamped_h, round(normalized_rot, 2),
@@ -117,7 +120,7 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
                     current_order, b.font_size, orig_font_size, orig_ink_box, b.font_family, int(b.is_bold or False),
                     int(b.is_italic or False), int(b.is_uppercase or False),
                     int(b.has_stroke or False), text_color_val, stroke_color_val, shape_val, pad_mode,
-                    b.padding_x, b.padding_y, min_hyphens_val, hanging_punctuation_val, b.status
+                    b.padding_x, b.padding_y, min_hyphens_val, hanging_punctuation_val, text_align_val, b.status
                 )
             )
 

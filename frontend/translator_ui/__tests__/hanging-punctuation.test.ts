@@ -91,6 +91,14 @@ describe("splitHangingPunctuation", () => {
     })
   })
 
+  it("оставляет пробел перед хвостовым тире в висячей части", () => {
+    expect(splitHangingPunctuation("Привет —")).toEqual({
+      leading: "",
+      core: "Привет",
+      trailing: " —",
+    })
+  })
+
   it("не выносит пунктуацию, если вся строка состоит из знаков", () => {
     expect(splitHangingPunctuation("...", { maxChars: 1 })).toEqual({
       leading: "",

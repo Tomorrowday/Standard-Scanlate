@@ -27,6 +27,29 @@ VALID_TEXT_ANTIALIASING_MODES = {"none", "sharp", "crisp", "strong", "smooth"}
 HANGING_PUNCTUATION_MAX_CHARS_DEFAULT = 1
 HANGING_PUNCTUATION_MAX_CHARS_MIN = 1
 HANGING_PUNCTUATION_MAX_CHARS_MAX = 10
+DEFAULT_TEXT_ALIGN = "center"
+VALID_TEXT_ALIGNS = {"left", "center", "right"}
+VALID_KERNING_MODES = {"optical", "metric"}
+DEFAULT_KERNING_MODE = "optical"
+DEFAULT_FIXED_FONT_SIZE = 14
+
+
+def _normalize_text_align(value) -> str:
+    mode = str(value or "").strip().lower()
+    return mode if mode in VALID_TEXT_ALIGNS else DEFAULT_TEXT_ALIGN
+
+
+def _normalize_kerning_mode(value) -> str:
+    mode = str(value or "").strip().lower()
+    return mode if mode in VALID_KERNING_MODES else DEFAULT_KERNING_MODE
+
+
+def _normalize_fixed_font_size(value) -> int:
+    try:
+        number = int(round(float(value)))
+    except (TypeError, ValueError):
+        return DEFAULT_FIXED_FONT_SIZE
+    return max(8, min(60, number))
 
 
 def _normalize_padding_mode(value) -> str:
@@ -98,11 +121,15 @@ def get_global_settings_endpoint():
         "detect_conf": 0.25,
         "auto_oval_bubble": 1,
         "default_padding": "auto",
-        "bubble_padding_x": 4.0,
-        "bubble_padding_y": 4.0,
+        "bubble_padding_x": 8.0,
+        "bubble_padding_y": 8.0,
         "default_hyphenation": 1,
         "hanging_punctuation": 1,
         "hanging_punctuation_max_chars": HANGING_PUNCTUATION_MAX_CHARS_DEFAULT,
+        "default_text_align": DEFAULT_TEXT_ALIGN,
+        "kerning_mode": DEFAULT_KERNING_MODE,
+        "auto_font_size": 1,
+        "fixed_font_size": DEFAULT_FIXED_FONT_SIZE,
         "default_stroke": 0,
         "stroke_width": STROKE_WIDTH_DEFAULT,
         "line_height": LINE_HEIGHT_DEFAULT,
@@ -142,6 +169,13 @@ def get_global_settings_endpoint():
         settings.get("hanging_punctuation_max_chars")
         if settings.get("hanging_punctuation_max_chars") is not None
         else HANGING_PUNCTUATION_MAX_CHARS_DEFAULT
+    )
+    settings["default_text_align"] = _normalize_text_align(settings.get("default_text_align"))
+    settings["kerning_mode"] = _normalize_kerning_mode(settings.get("kerning_mode"))
+    raw_auto_font = settings.get("auto_font_size")
+    settings["auto_font_size"] = True if raw_auto_font is None else bool(raw_auto_font)
+    settings["fixed_font_size"] = _normalize_fixed_font_size(
+        settings.get("fixed_font_size", DEFAULT_FIXED_FONT_SIZE)
     )
     settings["default_stroke"] = bool(settings.get("default_stroke", 0))
     settings["stroke_width"] = _normalize_stroke_width(
@@ -245,12 +279,12 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
     bubble_padding_x_val = _normalize_bubble_padding(
         req.bubble_padding_x
         if req.bubble_padding_x is not None
-        else current.get("bubble_padding_x", 4.0)
+        else current.get("bubble_padding_x", 8.0)
     )
     bubble_padding_y_val = _normalize_bubble_padding(
         req.bubble_padding_y
         if req.bubble_padding_y is not None
-        else current.get("bubble_padding_y", 4.0)
+        else current.get("bubble_padding_y", 8.0)
     )
 
     if req.default_hyphenation is not None:
@@ -275,6 +309,27 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 HANGING_PUNCTUATION_MAX_CHARS_DEFAULT,
             )
         )
+
+    default_text_align_val = _normalize_text_align(
+        req.default_text_align
+        if req.default_text_align is not None
+        else current.get("default_text_align", DEFAULT_TEXT_ALIGN)
+    )
+    kerning_mode_val = _normalize_kerning_mode(
+        req.kerning_mode
+        if req.kerning_mode is not None
+        else current.get("kerning_mode", DEFAULT_KERNING_MODE)
+    )
+    if req.auto_font_size is not None:
+        auto_font_size_val = 1 if req.auto_font_size else 0
+    else:
+        raw_auto_font = current.get("auto_font_size")
+        auto_font_size_val = int(raw_auto_font) if raw_auto_font is not None else 1
+    fixed_font_size_val = _normalize_fixed_font_size(
+        req.fixed_font_size
+        if req.fixed_font_size is not None
+        else current.get("fixed_font_size", DEFAULT_FIXED_FONT_SIZE)
+    )
 
     if req.default_stroke is not None:
         default_stroke_val = 1 if req.default_stroke else 0
@@ -427,13 +482,14 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 id, detector_model, ocr_model, clean_model, detect_conf,
                 auto_oval_bubble, default_padding, bubble_padding_x, bubble_padding_y, default_hyphenation,
                 hanging_punctuation, hanging_punctuation_max_chars,
+                default_text_align, kerning_mode, auto_font_size, fixed_font_size,
                 font_bubble, font_thought, font_sfx, lama_downscale, show_sfx, dict_nlp_mode,
                 export_format, brush_model, brush_threshold, brush_extra_dilate, brush_max_side, default_stroke,
                 stroke_width, line_height, text_antialiasing, auto_reshape_free_text, free_text_aspect_ratio,
                 auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx,
                 clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx,
                 clean_undo_steps
-            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 detector_model = excluded.detector_model,
                 ocr_model = excluded.ocr_model,
@@ -446,6 +502,10 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 default_hyphenation = excluded.default_hyphenation,
                 hanging_punctuation = excluded.hanging_punctuation,
                 hanging_punctuation_max_chars = excluded.hanging_punctuation_max_chars,
+                default_text_align = excluded.default_text_align,
+                kerning_mode = excluded.kerning_mode,
+                auto_font_size = excluded.auto_font_size,
+                fixed_font_size = excluded.fixed_font_size,
                 font_bubble = excluded.font_bubble,
                 font_thought = excluded.font_thought,
                 font_sfx = excluded.font_sfx,
@@ -473,7 +533,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 clean_lama_sfx = excluded.clean_lama_sfx,
                 clean_undo_steps = excluded.clean_undo_steps
             """,
-            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, hanging_punctuation_val, hanging_punctuation_max_chars_val, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, line_height_val, text_antialiasing_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val, clean_undo_steps_val)
+            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, hanging_punctuation_val, hanging_punctuation_max_chars_val, default_text_align_val, kerning_mode_val, auto_font_size_val, fixed_font_size_val, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, line_height_val, text_antialiasing_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val, clean_undo_steps_val)
         )
 
         cur.execute("SELECT show_sfx FROM global_settings WHERE id = 1")
@@ -499,6 +559,10 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
             "default_hyphenation": bool(hyph),
             "hanging_punctuation": bool(hanging_punctuation_val),
             "hanging_punctuation_max_chars": hanging_punctuation_max_chars_val,
+            "default_text_align": default_text_align_val,
+            "kerning_mode": kerning_mode_val,
+            "auto_font_size": bool(auto_font_size_val),
+            "fixed_font_size": fixed_font_size_val,
             "default_stroke": bool(default_stroke_val),
             "stroke_width": stroke_width_val,
             "line_height": line_height_val,

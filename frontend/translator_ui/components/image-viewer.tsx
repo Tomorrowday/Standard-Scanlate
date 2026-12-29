@@ -182,8 +182,9 @@ export function ImageViewer({
     const img = imgRef.current
     if (!img) return null
     const rect = img.getBoundingClientRect()
-    const x = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1)
-    const y = Math.min(Math.max((e.clientY - rect.top) / rect.height, 0), 1)
+    // Не ограничиваем [0, 1]: баблы можно выносить за пределы страницы.
+    const x = (e.clientX - rect.left) / rect.width
+    const y = (e.clientY - rect.top) / rect.height
     return { x, y }
   }, [])
 
@@ -352,7 +353,7 @@ export function ImageViewer({
         />
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto p-5">
+      <div className="min-h-0 flex-1 overflow-auto p-12">
         {!imageSrc ? (
           <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-slate-800 bg-slate-900/30 text-slate-500">
             <div className="rounded-full bg-slate-800 p-4 text-indigo-400">

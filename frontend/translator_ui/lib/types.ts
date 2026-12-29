@@ -6,6 +6,10 @@ export type PageStatus = "raw" | "new" | "detected" | "translated" | "cleaned" |
 
 export type BlockShape = "rect" | "ellipse"
 
+export type TextAlign = "left" | "center" | "right"
+
+export type KerningMode = "optical" | "metric"
+
 export type PaddingMode = "tight" | "auto" | "loose"
 
 export type TextColor = "black" | "white" | `#${string}`
@@ -57,6 +61,8 @@ export interface TextBlock {
   minHyphens?: boolean
   /** Свешивание знаков препинания для этой фразы (false — выключено). */
   hangingPunctuation?: boolean
+  /** Выравнивание строк текста внутри бабла. */
+  textAlign?: TextAlign
   japOffset?: { x: number; y: number }
 }
 
@@ -104,6 +110,14 @@ export interface TitleSettings {
   hanging_punctuation?: boolean
   /** Максимум знаков подряд с одного края, выступающих за ось. */
   hanging_punctuation_max_chars?: number
+  /** Выравнивание новых блоков по умолчанию. */
+  default_text_align?: TextAlign
+  /** Кёрнинг: оптический (по умолчанию) или метрический (таблицы шрифта). */
+  kerning_mode?: KerningMode
+  /** Авто-размер шрифта для новых блоков (false — фиксированный). */
+  auto_font_size?: boolean
+  /** Фиксированный размер новых блоков (единицы 1200px). */
+  fixed_font_size?: number
   default_stroke?: boolean
   /** Толщина обводки в px базовой страницы 1200px. */
   stroke_width?: number

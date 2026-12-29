@@ -36,8 +36,8 @@ def _apply_metadata(series: Series, result: CheckResult) -> None:
 
 def _upsert_release(
     session: Session, series: Series, release: ReleaseInfo, today: date, now: Any
-) -> bool:
-    """Возвращает True, если создана новая глава."""
+) -> tuple[bool, bool, Chapter | None]:
+    """Возвращает (создана новая глава, глава стала бесплатной, глава)."""
     chapter: Chapter | None = None
     if release.external_id:
         chapter = session.scalar(
@@ -75,8 +75,11 @@ def _upsert_release(
             chapter.external_id = release.external_id
         else:
             # На сайте две записи с одним номером (например, дубль/бонус) — не плодим копии.
+            became_free = (
+                by_number.access_status != "free" and release.access_status == "free"
+            )
             by_number.access_status = release.access_status
-            return False
+            return False, became_free, by_number
 
     if chapter is None:
         chapter = Chapter(
@@ -96,8 +99,9 @@ def _upsert_release(
         )
         session.add(chapter)
         series.chapters.append(chapter)
-        return True
+        return True, release.access_status == "free", chapter
 
+    was_free = chapter.access_status == "free"
     if not was_manual_label:
         chapter.label = release.label
         chapter.title = release.title
@@ -127,7 +131,8 @@ def _upsert_release(
         )
         if conflict is None:
             chapter.number = release.number
-    return False
+    became_free = not was_free and release.access_status == "free"
+    return False, became_free, chapter
 
 
 def apply_check_result(
@@ -166,9 +171,24 @@ def apply_check_result(
             session.flush()
 
     added = 0
+    auto_download_chapters: list[Chapter] = []
     for release in result.releases:
-        if _upsert_release(session, series, release, today, now):
+        is_new, became_free, chapter = _upsert_release(session, series, release, today, now)
+        if is_new:
             added += 1
+        if (
+            series.auto_download_new
+            and chapter is not None
+            and release.access_status == "free"
+            and (is_new or became_free)
+            and not chapter.downloaded
+            and chapter.raw_status not in ("ready", "queued", "downloading")
+        ):
+            auto_download_chapters.append(chapter)
+
+    if added > 0:
+        series.release_poll_date = None
+        series.release_poll_started_at = None
 
     if any(chapter.released and is_final_chapter_label(chapter.label) for chapter in series.chapters):
         # Финальная глава уже вышла: не доверяем оставшемуся на сайте анонсу
@@ -178,6 +198,8 @@ def apply_check_result(
         series.next_release_announced_date = None
         series.next_release_announcement = None
         series.next_release_announced_at = None
+        series.release_poll_date = None
+        series.release_poll_started_at = None
 
     series.last_checked_at = now
     series.last_check_status = "ok"
@@ -191,6 +213,9 @@ def apply_check_result(
     )
     session.add(run)
     session.flush()
+    series._auto_download_candidates = [  # type: ignore[attr-defined]
+        chapter.id for chapter in auto_download_chapters if chapter.id is not None
+    ]
     return len(result.releases), added, run
 
 
@@ -229,6 +254,19 @@ def check_series_now(
         elapsed = int((time.perf_counter() - started) * 1000)
         _, _, run = apply_check_result(session, series, result)
         run.duration_ms = elapsed
+        candidate_ids = list(getattr(series, "_auto_download_candidates", []) or [])
+        if candidate_ids:
+            from .jobs import enqueue_download
+
+            for chapter_id in candidate_ids:
+                try:
+                    enqueue_download(session, int(chapter_id))
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(
+                        "Не удалось поставить автоскачивание главы %s: %s",
+                        chapter_id,
+                        exc,
+                    )
         try:
             from ..library import resolve_library_root, sync_series_chapter_sources
 

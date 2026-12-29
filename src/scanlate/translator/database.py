@@ -104,6 +104,10 @@ def init_db():
                 )
             if "stroke_color" not in tb_cols:
                 cursor.execute("ALTER TABLE text_blocks ADD COLUMN stroke_color TEXT")
+            if "text_align" not in tb_cols:
+                cursor.execute(
+                    "ALTER TABLE text_blocks ADD COLUMN text_align TEXT DEFAULT 'center'"
+                )
 
         # Переключатель «масштабировать авто-кегль от базового кегля тайтла».
         if _table_exists(cursor, "translator_titles"):
@@ -126,6 +130,10 @@ def init_db():
             "brush_max_side INTEGER DEFAULT 512",
             "hanging_punctuation INTEGER DEFAULT 1",
             "hanging_punctuation_max_chars INTEGER DEFAULT 1",
+            "default_text_align TEXT DEFAULT 'center'",
+            "kerning_mode TEXT DEFAULT 'optical'",
+            "auto_font_size INTEGER DEFAULT 1",
+            "fixed_font_size INTEGER DEFAULT 14",
             "default_stroke INTEGER DEFAULT 0",
             "stroke_width REAL DEFAULT 2.0",
             "line_height REAL DEFAULT 1.15",
@@ -172,6 +180,14 @@ def init_db():
         )
         cursor.execute(
             "UPDATE global_settings SET line_height = 1.15 WHERE id = 1 AND line_height IS NULL"
+        )
+        # Старый «запасной» отступ 4% не применялся к измеренным баблам (там был
+        # жёсткий 8%). Теперь отступ единый и настраиваемый — переносим дефолт.
+        cursor.execute(
+            "UPDATE global_settings SET bubble_padding_x = 8.0 WHERE id = 1 AND bubble_padding_x = 4.0"
+        )
+        cursor.execute(
+            "UPDATE global_settings SET bubble_padding_y = 8.0 WHERE id = 1 AND bubble_padding_y = 4.0"
         )
         cursor.execute(
             "UPDATE global_settings SET clean_undo_steps = 5 WHERE id = 1 AND clean_undo_steps IS NULL"

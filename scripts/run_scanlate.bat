@@ -46,9 +46,14 @@ if exist "scripts\check_vc_redist.ps1" (
   if errorlevel 1 goto :fail_vc
 )
 
-echo [4/5] Checking Chromium for Playwright...
-".venv\Scripts\python.exe" -m playwright install chromium
-if errorlevel 1 goto :fail_playwright
+if not exist ".venv\.playwright-chromium-ok" (
+  echo [4/5] Installing Chromium for Playwright...
+  ".venv\Scripts\python.exe" -m playwright install chromium
+  if errorlevel 1 goto :fail_playwright
+  echo ok> ".venv\.playwright-chromium-ok"
+) else (
+  echo [4/5] Chromium for Playwright already installed.
+)
 
 echo [5/5] Starting Standard Scanlate at http://127.0.0.1:8765
 echo Close this window or press Ctrl+C to stop.

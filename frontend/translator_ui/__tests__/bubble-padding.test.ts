@@ -4,17 +4,15 @@ import { describe, expect, it } from "vitest"
 import {
   clampBubblePaddingBase,
   DEFAULT_BUBBLE_PADDING_BASE,
-  deriveBubblePaddingFromInkBox,
   isBubbleClass,
   MAX_BUBBLE_PADDING_BASE,
-  MIN_AUTO_BUBBLE_PADDING_BASE,
   resolveBubblePaddingValues,
   resolveBubbleTextFrame,
   resolvePaddingFromDrag,
 } from "@/lib/typeset/layout/bubble-padding"
 
 describe("clampBubblePaddingBase", () => {
-  it("держит отступ в допустимых пределах и округляет до 0.5", () => {
+  it("округляет к ближайшим 0.5 и ограничивает диапазон", () => {
     expect(clampBubblePaddingBase(undefined)).toBe(DEFAULT_BUBBLE_PADDING_BASE)
     expect(clampBubblePaddingBase("abc")).toBe(DEFAULT_BUBBLE_PADDING_BASE)
     expect(clampBubblePaddingBase(-5)).toBe(0)
@@ -24,90 +22,49 @@ describe("clampBubblePaddingBase", () => {
   })
 })
 
-describe("deriveBubblePaddingFromInkBox", () => {
-  it("даёт узкому вертикальному оригиналу просторную внутреннюю рамку под перевод", () => {
-    const derived = deriveBubblePaddingFromInkBox({
-      x: 0.41,
-      y: 0.12,
-      width: 0.27,
-      height: 0.74,
-    })
-    expect(derived).toEqual({
-      x: MIN_AUTO_BUBBLE_PADDING_BASE,
-      y: MIN_AUTO_BUBBLE_PADDING_BASE,
-    })
-
-    const innerW = 1 - (2 * derived!.x) / 100
-    const innerH = 1 - (2 * derived!.y) / 100
-    expect(innerW).toBeCloseTo(0.84)
-    expect(innerH).toBeCloseTo(0.84)
-  })
-
-  it("не сжимает широкий горизонтальный оригинал по высоте", () => {
-    const derived = deriveBubblePaddingFromInkBox({ x: 0.1, y: 0.2, width: 0.8, height: 0.3 })
-    expect(derived).toEqual({
-      x: MIN_AUTO_BUBBLE_PADDING_BASE,
-      y: MIN_AUTO_BUBBLE_PADDING_BASE,
-    })
-  })
-
-  it("держит минимальный зазор от внешней рамки бабла", () => {
-    const derived = deriveBubblePaddingFromInkBox({ x: 0, y: 0, width: 0.97, height: 0.97 })
-    expect(derived!.x).toBeGreaterThanOrEqual(8)
-    expect(derived!.y).toBeGreaterThanOrEqual(8)
-
-    const tiny = deriveBubblePaddingFromInkBox({ x: 0, y: 0, width: 0.05, height: 0.05 })
-    expect(tiny).toEqual({ x: 8, y: 8 })
-  })
-
-  it("игнорирует битый/слишком мелкий bbox и отсутствие замера", () => {
-    expect(deriveBubblePaddingFromInkBox({ x: 0, y: 0, width: 0.01, height: 0.01 })).toBeNull()
-    expect(deriveBubblePaddingFromInkBox({ x: 0, y: 0, width: 1.2, height: 0.5 })).toBeNull()
-    expect(deriveBubblePaddingFromInkBox(undefined)).toBeNull()
-  })
-})
-
 describe("resolveBubblePaddingValues", () => {
   const ink = { x: 0.1, y: 0.1, width: 0.7, height: 0.8 }
 
-  it("без ручного отступа берёт авто по оригиналу", () => {
+  it("без ручного отступа берёт единый глобальный процент для всех баблов", () => {
     const res = resolveBubblePaddingValues(
       { class_id: 0, originalInkBox: ink },
-      4,
-      4
+      8,
+      8
     )
-    expect(res.originX).toBe("original")
-    expect(res.originY).toBe("original")
-    expect(res.x).toBe(deriveBubblePaddingFromInkBox(ink)!.x)
+    expect(res.originX).toBe("global")
+    expect(res.originY).toBe("global")
+    expect(res.x).toBe(8)
+    expect(res.y).toBe(8)
   })
 
-  it("ручной отступ перекрывает авто, а без inkBox используется глобальный", () => {
+  it("ручной отступ перекрывает глобальный, вторая ось остаётся глобальной", () => {
     const custom = resolveBubblePaddingValues(
       { class_id: 0, originalInkBox: ink, paddingX: 6 },
-      4,
-      4
+      8,
+      8
     )
     expect(custom.x).toBe(6)
     expect(custom.originX).toBe("custom")
-    expect(custom.originY).toBe("original")
+    expect(custom.originY).toBe("global")
+    expect(custom.y).toBe(8)
 
     const globalOnly = resolveBubblePaddingValues({ class_id: 0 }, 7, 9)
     expect(globalOnly).toEqual({ x: 7, y: 9, originX: "global", originY: "global" })
   })
 
-  it("Free Text/SFX не получают авто-отступ по оригиналу", () => {
+  it("Free Text/SFX не используют бабловый отступ", () => {
     const res = resolveBubblePaddingValues(
       { class_id: 2, originalInkBox: ink },
-      4,
-      4
+      8,
+      8
     )
     expect(res.originX).toBe("global")
-    expect(res.x).toBe(4)
+    expect(res.x).toBe(8)
   })
 })
 
 describe("resolvePaddingFromDrag", () => {
-  it("тянет правую сторону вправо — горизонтальный отступ уменьшается, вертикальный не трогается", () => {
+  it("перетаскивание правой стороны внутрь увеличивает отступ", () => {
     const res = resolvePaddingFromDrag({
       startPaddingX: 10,
       startPaddingY: 6,
@@ -119,7 +76,7 @@ describe("resolvePaddingFromDrag", () => {
     expect(res).toEqual({ x: 5, y: 6 })
   })
 
-  it("тянет левую сторону влево — отступ тоже уменьшается", () => {
+  it("перетаскивание левой стороны наружу уменьшает отступ", () => {
     const res = resolvePaddingFromDrag({
       startPaddingX: 10,
       startPaddingY: 6,
@@ -131,7 +88,7 @@ describe("resolvePaddingFromDrag", () => {
     expect(res).toEqual({ x: 6, y: 6 })
   })
 
-  it("угол меняет обе оси и упирается в расширенный предел 45%", () => {
+  it("не даёт уйти за пределы 0–45%", () => {
     const res = resolvePaddingFromDrag({
       startPaddingX: 44,
       startPaddingY: 40,
@@ -146,7 +103,7 @@ describe("resolvePaddingFromDrag", () => {
 })
 
 describe("resolveBubbleTextFrame", () => {
-  it("задаёт отступ в процентах от сторон бабла (отдельно по ширине и высоте)", () => {
+  it("строит внутреннюю рамку в процентах от внешней", () => {
     const base = resolveBubbleTextFrame(240, 200, "rect", 0, 4, 4)
     expect(base.insetX).toBeCloseTo(240 * 0.04)
     expect(base.insetY).toBeCloseTo(200 * 0.04)
@@ -155,20 +112,18 @@ describe("resolveBubbleTextFrame", () => {
     expect(base.centerX).toBeCloseTo(120)
     expect(base.centerY).toBeCloseTo(100)
 
-    // Разные проценты по осям.
     const mixed = resolveBubbleTextFrame(200, 100, "rect", 0, 10, 5)
     expect(mixed.insetX).toBeCloseTo(20)
     expect(mixed.insetY).toBeCloseTo(5)
     expect(mixed.innerW).toBeCloseTo(160)
     expect(mixed.innerH).toBeCloseTo(90)
 
-    // Тот же физический бабл в 2× разрешении масштабируется пропорционально.
     const hiRes = resolveBubbleTextFrame(480, 400, "rect", 0, 4, 4)
     expect(hiRes.insetX).toBeCloseTo(base.insetX * 2)
     expect(hiRes.innerW).toBeCloseTo(base.innerW * 2)
   })
 
-  it("внутренний эллипс овала — эллипс с уменьшенными на тот же процент полуосями", () => {
+  it("эллипс получает эллипс с уменьшенными на тот же процент полуосями", () => {
     const frame = resolveBubbleTextFrame(240, 360, "ellipse", 0, 5, 5)
     expect(frame.insetX).toBeCloseTo(12)
     expect(frame.insetY).toBeCloseTo(18)
@@ -178,14 +133,14 @@ describe("resolveBubbleTextFrame", () => {
     expect(frame.ellipseRy).toBeCloseTo(162)
   })
 
-  it("крошечный бабл не схлопывается даже при максимальном проценте отступа", () => {
+  it("слишком большой отступ не схлопывает рамку", () => {
     const frame = resolveBubbleTextFrame(20, 20, "rect", 0, 20, 20)
     expect(frame.insetX).toBeCloseTo(4)
     expect(frame.innerW).toBeCloseTo(12)
     expect(frame.innerH).toBeCloseTo(12)
   })
 
-  it("Free Text/SFX (2/3) не зависят от отступа баблов", () => {
+  it("Free Text/SFX (2/3) не зависят от баблового отступа", () => {
     expect(isBubbleClass(0)).toBe(true)
     expect(isBubbleClass(1)).toBe(true)
     expect(isBubbleClass(2)).toBe(false)

@@ -2,6 +2,7 @@
 // Оценка качества раскладки строк: манга-ромб, штрафы за висячие предлоги и зажатые строки
 
 import { NON_BREAKING_PREPOSITIONS } from "./tokenizer"
+import { measureTextWidth } from "../kerning"
 
 /**
  * Оценка качества раскладки строк: формирует аккуратный манга-ромб/бочонок.
@@ -15,7 +16,7 @@ export function scoreMangaLinesConfiguration(
   const n = lines.length
   if (n === 0) return 0
 
-  const widths = lines.map((l) => ctx.measureText(l).width)
+  const widths = lines.map((l) => measureTextWidth(ctx, l))
 
   for (let i = 0; i < n; i++) {
     const limit = getAllowedW(i, n)

@@ -103,6 +103,7 @@ export interface SeriesSummary {
   cover_url: string | null;
   status: SeriesStatus;
   is_tracked: boolean;
+  auto_download_new: boolean;
   next_release: NextRelease | null;
   next_release_date: string | null;
   update_schedule: string | null;
@@ -163,6 +164,8 @@ export interface Settings {
   raw_dir: string;
   browser_profile_dir: string;
   check_interval_minutes: number;
+  scan_mode: "on_start" | "daily" | "weekly" | "interval" | string;
+  release_poll_interval_minutes: number;
   browser_headless: boolean;
   delete_to_trash: boolean;
 }
@@ -199,6 +202,7 @@ export interface SeriesPayload {
   notes?: string | null;
   status?: SeriesStatus;
   is_tracked?: boolean;
+  auto_download_new?: boolean;
   next_release_date?: string | null;
   check_interval_minutes?: number | null;
 }
@@ -213,6 +217,7 @@ export interface SeriesDraft {
   notes?: string | null;
   status?: SeriesStatus;
   is_tracked?: boolean;
+  auto_download_new?: boolean;
   next_release_date?: string | null;
   check_interval_minutes?: number | null;
 }

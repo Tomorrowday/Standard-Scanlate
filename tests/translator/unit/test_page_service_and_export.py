@@ -102,10 +102,11 @@ def test_save_blocks_clamps_coordinates_and_normalizes_rotation(make_page):
                 "SELECT * FROM text_blocks WHERE id = 'b1'"
             ).fetchone()
         )
-    assert row["x"] == pytest.approx(0.0)
+    # Баблы можно выносить за пределы страницы: координаты не режутся по [0, 1].
+    assert row["x"] == pytest.approx(-0.5)
     assert row["y"] == pytest.approx(0.99)
-    assert row["width"] == pytest.approx(1.0)
-    assert row["height"] == pytest.approx(0.01)
+    assert row["width"] == pytest.approx(2.0)
+    assert row["height"] == pytest.approx(0.5)
     assert row["rotation"] == pytest.approx(-170.0)
     assert row["class_id"] == 7
     assert row["text_color"] == "black"

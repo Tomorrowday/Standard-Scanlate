@@ -21,7 +21,9 @@ from scanlate.translator.services.dictionary import (
     download_and_build_dictionaries,
     dict_engine,
 )
-from scanlate.translator.services.page_service import get_active_global_settings
+from scanlate.translator.services.page_service_ops.active_settings import (
+    get_active_global_settings,
+)
 
 router = APIRouter(prefix="/api/dictionary", tags=["Dictionary"])
 

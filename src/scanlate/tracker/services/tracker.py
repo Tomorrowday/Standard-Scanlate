@@ -251,6 +251,7 @@ def serialize_series_summary(series: Series) -> dict[str, Any]:
         "cover_url": series.cover_url,
         "status": series.status,
         "is_tracked": series.is_tracked,
+        "auto_download_new": bool(series.auto_download_new),
         "next_release": next_release_info(series),
         "next_release_date": series.next_release_date,
         "update_schedule": series.update_schedule,
@@ -286,6 +287,7 @@ def serialize_series_detail(series: Series) -> dict[str, Any]:
             "next_release_announced_at": series.next_release_announced_at,
             "update_schedule": series.update_schedule,
             "check_interval_minutes": series.check_interval_minutes,
+            "auto_download_new": bool(series.auto_download_new),
             "chapters": [serialize_chapter(c) for c in chapters],
         }
     )
@@ -327,6 +329,7 @@ def create_series(session: Session, payload: SeriesCreate) -> Series:
         notes=payload.notes,
         status=payload.status,
         is_tracked=payload.is_tracked,
+        auto_download_new=payload.auto_download_new,
         next_release_date=payload.next_release_date,
         check_interval_minutes=payload.check_interval_minutes,
     )
@@ -354,6 +357,8 @@ def update_series(session: Session, series: Series, payload: SeriesUpdate) -> Se
             series.last_checked_at = None
             series.last_check_status = None
             series.last_check_error = None
+            series.release_poll_date = None
+            series.release_poll_started_at = None
     if "platform" in fields and payload.platform:
         series.platform = payload.platform
     if "title_original" in fields and payload.title_original is not None:
@@ -361,9 +366,26 @@ def update_series(session: Session, series: Series, payload: SeriesUpdate) -> Se
         if not value:
             raise AppError("Оригинальное название не может быть пустым")
         series.title_original = value
-    for field in ("title_ru", "cover_url", "description", "notes", "next_release_date", "status", "is_tracked", "check_interval_minutes"):
+    old_next_release_date = series.next_release_date
+    for field in (
+        "title_ru",
+        "cover_url",
+        "description",
+        "notes",
+        "next_release_date",
+        "status",
+        "is_tracked",
+        "auto_download_new",
+        "check_interval_minutes",
+    ):
         if field in fields:
-            setattr(series, field, getattr(payload, field))
+            value = getattr(payload, field)
+            if field == "auto_download_new" and value is None:
+                continue
+            setattr(series, field, value)
+    if "next_release_date" in fields and series.next_release_date != old_next_release_date:
+        series.release_poll_date = None
+        series.release_poll_started_at = None
     if series.title_ru is not None:
         series.title_ru = clean_space(series.title_ru) or None
     if "description" in fields:

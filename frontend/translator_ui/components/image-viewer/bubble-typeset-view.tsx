@@ -4,20 +4,83 @@
 "use client"
 
 import type React from "react"
+import { useMemo } from "react"
 import type { TextBlock } from "@/lib/types"
 import type { EditAction } from "@/hooks/use-box-transform"
 import { fontFamilyCssStack } from "@/lib/font-registry"
 import {
+  buildCanvasFont,
+  layoutTextGlyphs,
+  normalizeTextAlign,
   resolveBoldStrokeWidthPx,
+  resolveBubblePaddingValues,
   resolveCssFontWeight,
   resolveStrongStrokeWidthPx,
   resolveTextAntialiasingCss,
   splitHangingPunctuation,
+  useBubblePaddingSettings,
+  useFontsEpoch,
   useHangingPunctuationSettings,
+  useKerningMode,
   usePageImageMetrics,
   useTextAntialiasingSettings,
 } from "@/lib/typeset"
+import type { KerningMode } from "@/lib/types"
 import { buildTextStrokeShadow } from "@/lib/typeset/stroke"
+
+let sharedMeasureCanvas: HTMLCanvasElement | null = null
+
+function getMeasureContext(): CanvasRenderingContext2D | null {
+  if (typeof document === "undefined") return null
+  if (!sharedMeasureCanvas) sharedMeasureCanvas = document.createElement("canvas")
+  return sharedMeasureCanvas.getContext("2d")
+}
+
+function KernedText({
+  text,
+  fontFamily,
+  fontSize,
+  isBold,
+  isItalic,
+  mode,
+}: {
+  text: string
+  fontFamily: string
+  fontSize: number
+  isBold?: boolean
+  isItalic?: boolean
+  mode: KerningMode
+}) {
+  const fontsEpoch = useFontsEpoch()
+  const glyphs = useMemo(() => {
+    if (!text || mode !== "optical") return null
+    const ctx = getMeasureContext()
+    if (!ctx) return null
+    ctx.font = buildCanvasFont(fontFamily, fontSize, isBold, isItalic)
+    const layout = layoutTextGlyphs(ctx, text, "optical")
+    if (!layout.optical) return null
+    return layout.glyphs
+  }, [text, fontFamily, fontSize, isBold, isItalic, mode, fontsEpoch])
+
+  if (!glyphs) {
+    return <span style={{ fontKerning: "normal", whiteSpace: "pre" }}>{text}</span>
+  }
+  return (
+    <span style={{ whiteSpace: "pre" }}>
+      {glyphs.map((glyph, idx) => (
+        <span
+          key={idx}
+          style={{
+            display: "inline-block",
+            marginLeft: idx === 0 ? 0 : glyphs[idx - 1].kerningAfter,
+          }}
+        >
+          {glyph.char === " " ? "\u00a0" : glyph.char}
+        </span>
+      ))}
+    </span>
+  )
+}
 
 export interface BubbleTypesetViewProps {
   box: TextBlock
@@ -67,6 +130,12 @@ export function BubbleTypesetView({
 }: BubbleTypesetViewProps) {
   const hangingSettings = useHangingPunctuationSettings()
   const hangingEnabled = hangingSettings.enabled && box.hangingPunctuation !== false
+  const kerningMode = useKerningMode()
+  const globalPadding = useBubblePaddingSettings()
+  const resolvedPadding = resolveBubblePaddingValues(box, globalPadding.x, globalPadding.y)
+  const align = normalizeTextAlign(box.textAlign)
+  const justifyClass =
+    align === "left" ? "justify-start" : align === "right" ? "justify-end" : "justify-center"
   const textAntialiasing = useTextAntialiasingSettings()
   const pageMetrics = usePageImageMetrics()
   const baseTextStyle = resolveTextAntialiasingCss(textAntialiasing.mode, {
@@ -153,31 +222,55 @@ export function BubbleTypesetView({
       )}
 
       <div
-        className="relative z-10 flex flex-col items-center justify-center w-full pointer-events-none text-center"
-        style={textAntialiasingStyle}
+        className="relative z-10 flex flex-col justify-center w-full h-full pointer-events-none"
+        style={{
+          ...textAntialiasingStyle,
+          paddingLeft: `${resolvedPadding.x}%`,
+          paddingRight: `${resolvedPadding.x}%`,
+        }}
       >
         {screenLines.map((line, lIdx) => {
           const { leading, core, trailing } = hangingEnabled
             ? splitHangingPunctuation(line, { maxChars: hangingSettings.maxChars })
             : { leading: "", core: line, trailing: "" }
+          const renderText = (value: string) => (
+            <KernedText
+              text={value}
+              fontFamily={currentFont}
+              fontSize={finalScreenFontSize}
+              isBold={box.isBold}
+              isItalic={box.isItalic}
+              mode={kerningMode}
+            />
+          )
           if (!leading && !trailing) {
             return (
-              <span key={lIdx} className="block w-full text-center whitespace-nowrap">
-                {line}
+              <span
+                key={lIdx}
+                className={`flex w-full whitespace-nowrap ${justifyClass}`}
+              >
+                {renderText(line)}
               </span>
             )
           }
-          // Висячая пунктуация: ядро строки центрируется по баблу,
-          // знаки препинания и дефис переноса выступают за ось.
+          // Висячая пунктуация: ядро строки выравнивается по баблу,
+          // знаки препинания и дефис переноса выступают за его край.
           return (
-            <span key={lIdx} className="block whitespace-nowrap">
+            <span
+              key={lIdx}
+              className={`flex w-full whitespace-nowrap ${justifyClass}`}
+            >
               <span className="relative inline-block">
                 {leading && (
-                  <span className="absolute right-full top-0 whitespace-pre">{leading}</span>
+                  <span className="absolute right-full top-0 whitespace-pre">
+                    {renderText(leading)}
+                  </span>
                 )}
-                {core}
+                {renderText(core)}
                 {trailing && (
-                  <span className="absolute left-full top-0 whitespace-pre">{trailing}</span>
+                  <span className="absolute left-full top-0 whitespace-pre">
+                    {renderText(trailing)}
+                  </span>
                 )}
               </span>
             </span>

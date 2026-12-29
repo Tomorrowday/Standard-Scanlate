@@ -61,6 +61,7 @@ class TextBlockItem(BaseModel):
     padding_y: Optional[float] = None
     min_hyphens: Optional[bool] = True
     hanging_punctuation: Optional[bool] = True
+    text_align: Optional[str] = "center"
     status: str = "new"
 
 

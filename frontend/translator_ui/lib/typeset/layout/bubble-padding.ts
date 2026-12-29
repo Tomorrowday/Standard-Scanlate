@@ -17,7 +17,7 @@ import type { OriginalInkBox, PaddingMode } from "@/lib/types"
 export type PaddingModeInput = PaddingMode | "safe" | "fit" | string | null | undefined
 
 // Значение в процентах от соответствующей стороны бабла (с каждой стороны).
-export const DEFAULT_BUBBLE_PADDING_BASE = 4
+export const DEFAULT_BUBBLE_PADDING_BASE = 8
 export const MIN_BUBBLE_PADDING_BASE = 0
 // До 45% с каждой стороны: внутренняя зона остаётся не меньше 10% стороны
 // бабла и не схлопывается в точку/линию.
@@ -45,45 +45,10 @@ export function isBubbleClass(classId?: number | null): boolean {
   return classId === undefined || classId === null || classId === 0 || classId === 1
 }
 
-/** Слишком маленький bbox считаем шумом замера и откатываемся к глобальному. */
-export const MIN_ORIGINAL_INK_FRACTION = 0.04
+/** Совместимость: прежний минимальный авто-зазор теперь просто значение по умолчанию. */
+export const MIN_AUTO_BUBBLE_PADDING_BASE = DEFAULT_BUBBLE_PADDING_BASE
 
-/**
- * Минимальный авто-отступ от внешней рамки бабла (в % с каждой стороны):
- * внутренняя зона не должна упираться в контур бабла даже если оригинальный
- * текст занимал его почти целиком.
- */
-export const MIN_AUTO_BUBBLE_PADDING_BASE = 8
-
-/**
- * Начальная внутренняя рамка для перевода.
- *
- * Раньше зона строилась по площади bbox оригинального текста. Для вертикального
- * японского текста (особенно коротких реплик в узких баблах) bbox занимал всего
- * 5–30% ширины, и после нормализации в квадрат внутренняя рамка становилась
- * настолько узкой, что русский текст в Auto-режиме ужимался до минимального
- * кегля или не помещался без ручной правки. Поэтому для измеренных баблов сразу
- * берём безопасную внутреннюю область почти на весь бабл (зазор 8% с каждой
- * стороны). Оригинальный bbox по-прежнему нужен только для проверки, что замер
- * корректен; пользователь может уменьшить рамку вручную ползунками/перетаскиванием.
- */
-export function deriveBubblePaddingFromInkBox(
-  inkBox?: OriginalInkBox | null
-): { x: number; y: number } | null {
-  if (!inkBox) return null
-  const w = Number(inkBox.width)
-  const h = Number(inkBox.height)
-  if (!Number.isFinite(w) || !Number.isFinite(h)) return null
-  if (w < MIN_ORIGINAL_INK_FRACTION || h < MIN_ORIGINAL_INK_FRACTION) return null
-  if (w > 1 || h > 1) return null
-
-  return {
-    x: MIN_AUTO_BUBBLE_PADDING_BASE,
-    y: MIN_AUTO_BUBBLE_PADDING_BASE,
-  }
-}
-
-export type BubblePaddingOrigin = "custom" | "original" | "global"
+export type BubblePaddingOrigin = "custom" | "global"
 
 export interface BubblePaddingBlockInput {
   paddingX?: number | null
@@ -100,8 +65,8 @@ export interface ResolvedBubblePadding {
 }
 
 /**
- * Итоговый отступ по каждой оси: ручной отступ блока → авто по bbox оригинала
- * (только для баблов/мыслей) → глобальный из настроек.
+ * Итоговый отступ по каждой оси: ручной отступ блока → единый глобальный
+ * процент от внешней рамки бабла (по умолчанию 8%).
  */
 export function resolveBubblePaddingValues(
   block: BubblePaddingBlockInput | null | undefined,
@@ -112,23 +77,12 @@ export function resolveBubblePaddingValues(
   const gy = clampBubblePaddingBase(globalY)
   const hasCustomX = block?.paddingX !== undefined && block?.paddingX !== null
   const hasCustomY = block?.paddingY !== undefined && block?.paddingY !== null
-  const original = isBubbleClass(block?.class_id)
-    ? deriveBubblePaddingFromInkBox(block?.originalInkBox)
-    : null
 
   return {
-    x: hasCustomX
-      ? clampBubblePaddingBase(block?.paddingX)
-      : original
-        ? original.x
-        : gx,
-    y: hasCustomY
-      ? clampBubblePaddingBase(block?.paddingY)
-      : original
-        ? original.y
-        : gy,
-    originX: hasCustomX ? "custom" : original ? "original" : "global",
-    originY: hasCustomY ? "custom" : original ? "original" : "global",
+    x: hasCustomX ? clampBubblePaddingBase(block?.paddingX) : gx,
+    y: hasCustomY ? clampBubblePaddingBase(block?.paddingY) : gy,
+    originX: hasCustomX ? "custom" : "global",
+    originY: hasCustomY ? "custom" : "global",
   }
 }
 

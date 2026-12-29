@@ -4,7 +4,7 @@
 "use client"
 
 import { Volume2, Layers, CircleDot, Maximize2, WrapText, FileImage, Paintbrush, ArrowLeftRight, RotateCw, Sparkles, Quote, Type, History } from "lucide-react"
-import type { ExportFormat, TextAntialiasingMode } from "@/lib/types"
+import type { ExportFormat, KerningMode, TextAlign, TextAntialiasingMode } from "@/lib/types"
 import {
   clampBubblePaddingBase,
   MAX_BUBBLE_PADDING_BASE,
@@ -158,6 +158,14 @@ export interface SettingsTogglesTabProps {
   onHangingPunctuationChange: (value: boolean) => void
   hangingPunctuationMaxChars: number
   onHangingPunctuationMaxCharsChange: (value: number) => void
+  defaultTextAlign: TextAlign
+  onDefaultTextAlignChange: (value: TextAlign) => void
+  kerningMode: KerningMode
+  onKerningModeChange: (value: KerningMode) => void
+  autoFontSize: boolean
+  onAutoFontSizeChange: (value: boolean) => void
+  fixedFontSize: number
+  onFixedFontSizeChange: (value: number) => void
   defaultStroke: boolean
   onDefaultStrokeChange: (value: boolean) => void
   strokeWidth: number
@@ -209,6 +217,14 @@ export function SettingsTogglesTab({
   onHangingPunctuationChange,
   hangingPunctuationMaxChars,
   onHangingPunctuationMaxCharsChange,
+  defaultTextAlign,
+  onDefaultTextAlignChange,
+  kerningMode,
+  onKerningModeChange,
+  autoFontSize,
+  onAutoFontSizeChange,
+  fixedFontSize,
+  onFixedFontSizeChange,
   defaultStroke,
   onDefaultStrokeChange,
   strokeWidth,
@@ -386,13 +402,11 @@ export function SettingsTogglesTab({
           <div className="flex items-center gap-2">
             <Maximize2 className="h-4 w-4 text-emerald-400" />
             <label className="text-xs font-semibold text-slate-200">
-              Запасной внутренний отступ баблов (только типы 0/1)
+              Внутренний отступ баблов (только типы 0/1)
             </label>
           </div>
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            В норме для каждого измеренного бабла синяя зона текста сразу получает безопасную внутреннюю область (84% бабла, зазор 8% с каждой стороны),
-            чтобы перевод помещался в Auto-режиме и не зажимался в узкую колонку из-за вертикального оригинала.
-            Это значение используется как запасное — если оригинал ещё не замерен или у блока нет bbox текста.
+            Единый настраиваемый отступ внутренней зоны текста в процентах от внешней рамки бабла (по умолчанию 8% с каждой стороны).
             Отступ можно переопределить у каждого бабла в его карточке или потянуть синюю рамку текста прямо на скане.
             Для овала текст плавно сужается по форме эллипса, для прямоугольника — по рамке.
             Межстрочный интервал не меняется; Free Text и SFX (типы 2/3) не затрагиваются.
@@ -430,6 +444,137 @@ export function SettingsTogglesTab({
               </span>
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* Выравнивание новых блоков по умолчанию */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1 pr-4">
+            <div className="flex items-center gap-2">
+              <Type className="h-4 w-4 text-sky-400" />
+              <label className="text-xs font-semibold text-slate-200">
+                Выравнивание текста по умолчанию
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Применяется к новым блокам; у каждого бабла выравнивание можно переключить в его карточке.
+            </p>
+          </div>
+          <div className="flex items-center rounded-lg border border-slate-800 bg-slate-900 p-1 shrink-0">
+            {(
+              [
+                { value: "left", label: "Слева" },
+                { value: "center", label: "Центр" },
+                { value: "right", label: "Справа" },
+              ] as Array<{ value: TextAlign; label: string }>
+            ).map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => onDefaultTextAlignChange(option.value)}
+                className={[
+                  "rounded px-2.5 py-1 text-xs font-semibold transition-colors",
+                  defaultTextAlign === option.value
+                    ? "bg-sky-600 text-white"
+                    : "text-slate-400 hover:text-slate-200",
+                ].join(" ")}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Кёрнинг: оптический / метрический */}
+      <div className="flex items-start justify-between rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="space-y-1 pr-4">
+          <div className="flex items-center gap-2">
+            <Type className="h-4 w-4 text-indigo-400" />
+            <label className="text-xs font-semibold text-slate-200">
+              Кёрнинг текста
+            </label>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            <strong>Оптический (по умолчанию):</strong> расстояние между соседними буквами подбирается по форме их контуров — как в Photoshop, особенно полезно для кириллицы.<br />
+            <strong>Метрический:</strong> используются кернинговые пары, зашитые в сам шрифт.
+          </p>
+        </div>
+        <div className="flex items-center rounded-lg border border-slate-800 bg-slate-900 p-1 shrink-0">
+          {(
+            [
+              { value: "optical", label: "Оптический" },
+              { value: "metric", label: "Метрический" },
+            ] as Array<{ value: KerningMode; label: string }>
+          ).map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => onKerningModeChange(option.value)}
+              className={[
+                "rounded px-2.5 py-1 text-xs font-semibold transition-colors",
+                kerningMode === option.value
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-slate-200",
+              ].join(" ")}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Авто / фиксированный размер новых блоков */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1 pr-4">
+            <div className="flex items-center gap-2">
+              <Type className="h-4 w-4 text-emerald-400" />
+              <label className="text-xs font-semibold text-slate-200">
+                Размер шрифта новых блоков
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              <strong>Авто:</strong> кегль подбирается под бабл и оригинал.<br />
+              <strong>Фиксированный:</strong> все новые блоки сразу получают заданный кегль (в единицах базовой страницы 1200px).
+              Для уже готовых глав размер можно применить пакетно из панели главы.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <input
+              type="number"
+              min={8}
+              max={60}
+              value={fixedFontSize}
+              disabled={autoFontSize}
+              onChange={(e) =>
+                onFixedFontSizeChange(Math.max(8, Math.min(60, Number(e.target.value) || 14)))
+              }
+              className="w-16 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200 disabled:opacity-40"
+              title="Фиксированный кегль (единицы 1200px)"
+            />
+            <button
+              type="button"
+              aria-pressed={autoFontSize}
+              onClick={() => onAutoFontSizeChange(!autoFontSize)}
+              className={[
+                "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+                autoFontSize ? "bg-emerald-600" : "bg-slate-800",
+              ].join(" ")}
+              title={autoFontSize ? "Новые блоки: Авто" : "Новые блоки: Фиксированный размер"}
+            >
+              <span
+                className={[
+                  "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+                  autoFontSize ? "translate-x-5" : "translate-x-0",
+                ].join(" ")}
+              />
+            </button>
+            <span className="w-10 text-[10px] font-semibold text-slate-400">
+              {autoFontSize ? "Авто" : "Фикс"}
+            </span>
+          </div>
         </div>
       </div>
 

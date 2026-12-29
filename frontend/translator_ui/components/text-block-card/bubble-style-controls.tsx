@@ -13,6 +13,9 @@ import {
   CircleDot,
   WrapText,
   Quote,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
 } from "lucide-react"
 import { useMangaFonts, withCurrentFontOption } from "@/lib/manga-fonts"
 import { useHotkeysConfig } from "@/hooks/use-manga-hotkeys"
@@ -34,6 +37,7 @@ import {
   MIN_BUBBLE_PADDING_BASE,
   resolveBubblePaddingValues,
 } from "@/lib/typeset/layout/bubble-padding"
+import { normalizeTextAlign } from "@/lib/typeset/layout/line-alignment"
 import { TextColorPicker } from "@/components/text-block-card/text-color-picker"
 
 export interface BubbleStyleControlsProps {
@@ -73,13 +77,10 @@ export function BubbleStyleControls({
   const hasCustomPadding =
     (block.paddingX !== undefined && block.paddingX !== null) ||
     (block.paddingY !== undefined && block.paddingY !== null)
-  const paddingOriginLabel = (origin: "custom" | "original" | "global") =>
-    origin === "custom"
-      ? "индивидуальный"
-      : origin === "original"
-        ? "авто по тексту оригинала"
-        : "глобальный"
+  const paddingOriginLabel = (origin: "custom" | "global") =>
+    origin === "custom" ? "индивидуальный" : "глобальный"
   const isEllipse = block.shape === "ellipse"
+  const textAlign = normalizeTextAlign(block.textAlign)
   const isMinHyphens = block.minHyphens !== false
   const isManual = block.fontSize !== undefined
   // Шаг +/- и фиксация идут от реально отрисованного кегля, поэтому каждое
@@ -125,13 +126,9 @@ export function BubbleStyleControls({
           {!hasCustomPadding && (
             <span
               className="rounded bg-slate-800/70 px-1 py-0.5 text-[9px] text-slate-400"
-              title={
-                resolvedPadding.originX === "original"
-                  ? "Автоматически задана безопасная внутренняя область бабла (84%, зазор 8% от краёв) под перевод. Потяните синюю рамку на скане или ползунки, чтобы переопределить."
-                  : "Глобальный отступ из настроек (оригинальный текст ещё не замерен)."
-              }
+              title="Глобальный внутренний отступ баблов из настроек (% от внешней рамки). Потяните синюю рамку на скане или ползунки, чтобы переопределить для этого бабла."
             >
-              {resolvedPadding.originX === "original" ? "по баблу" : "глобальный"}
+              глобальный
             </span>
           )}
           <label
@@ -179,7 +176,7 @@ export function BubbleStyleControls({
               type="button"
               onClick={() => onChange({ paddingX: undefined, paddingY: undefined })}
               className="rounded px-1 h-4 text-[10px] text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-              title="Сбросить отступы бабла к авто: по тексту оригинала, иначе к глобальным настройкам"
+              title="Сбросить индивидуальные отступы бабла к глобальной настройке"
             >
               ↺
             </button>
@@ -256,6 +253,32 @@ export function BubbleStyleControls({
 
         {/* Форма, отступ, режим переносов, цвет и начертание */}
         <div className="flex items-center gap-1">
+          <div className="flex items-center rounded border border-slate-800 bg-slate-900 p-0.5">
+            {(
+              [
+                { value: "left", title: "Выравнивание по левому краю", Icon: AlignLeft },
+                { value: "center", title: "Выравнивание по центру", Icon: AlignCenter },
+                { value: "right", title: "Выравнивание по правому краю", Icon: AlignRight },
+              ] as const
+            ).map(({ value, title, Icon }) => (
+              <button
+                key={value}
+                type="button"
+                title={title}
+                aria-pressed={textAlign === value}
+                onClick={() => onChange({ textAlign: value })}
+                className={[
+                  "flex h-5 w-5 items-center justify-center rounded transition-colors",
+                  textAlign === value
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-400 hover:bg-slate-800 hover:text-slate-200",
+                ].join(" ")}
+              >
+                <Icon className="h-3 w-3" />
+              </button>
+            ))}
+          </div>
+
           <TextColorPicker
             value={block.textColor}
             onChange={(textColor) => onChange({ textColor: textColor as TextBlock["textColor"] })}

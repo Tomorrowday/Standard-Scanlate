@@ -54,14 +54,24 @@ export interface BatchChapterActionsProps {
   onCompleteBatch?: () => void
   /** Если передан, панель использует его вместо собственного вызова `useBatchChapterActions` */
   controller?: BatchChapterActionsController
+  /** Пакетное применение режима размера шрифта ко всем блокам главы. */
+  onApplyChapterFontMode?: (mode: "auto" | "fixed", size?: number) => void | Promise<void>
+  fixedFontSizeDefault?: number
 }
 
 interface BatchChapterActionsViewProps {
   pages: BatchChapterActionsProps["pages"]
   controller: BatchChapterActionsController
+  onApplyChapterFontMode?: BatchChapterActionsProps["onApplyChapterFontMode"]
+  fixedFontSizeDefault?: number
 }
 
-function BatchChapterActionsView({ pages, controller }: BatchChapterActionsViewProps) {
+function BatchChapterActionsView({
+  pages,
+  controller,
+  onApplyChapterFontMode,
+  fixedFontSizeDefault = 14,
+}: BatchChapterActionsViewProps) {
   const {
     progress,
     justFinished,
@@ -211,6 +221,29 @@ function BatchChapterActionsView({ pages, controller }: BatchChapterActionsViewP
           Import JSON
         </button>
 
+        {onApplyChapterFontMode ? (
+          <>
+            <button
+              type="button"
+              onClick={() => void onApplyChapterFontMode("fixed", fixedFontSizeDefault)}
+              disabled={disabled || isRunning}
+              className="flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white disabled:opacity-50"
+              title={`Зафиксировать кегль ${fixedFontSizeDefault}px для всех блоков главы`}
+            >
+              Фикс {fixedFontSizeDefault}
+            </button>
+            <button
+              type="button"
+              onClick={() => void onApplyChapterFontMode("auto")}
+              disabled={disabled || isRunning}
+              className="flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white disabled:opacity-50"
+              title="Вернуть Auto-размер всем блокам главы"
+            >
+              Auto
+            </button>
+          </>
+        ) : null}
+
         <button
           onClick={() => void handleOpenRawFolder()}
           disabled={disabled}
@@ -250,12 +283,26 @@ function BatchChapterActionsView({ pages, controller }: BatchChapterActionsViewP
 
 function BatchChapterActionsWithHook(props: BatchChapterActionsProps) {
   const controller = useBatchChapterActions(props)
-  return <BatchChapterActionsView pages={props.pages} controller={controller} />
+  return (
+    <BatchChapterActionsView
+      pages={props.pages}
+      controller={controller}
+      onApplyChapterFontMode={props.onApplyChapterFontMode}
+      fixedFontSizeDefault={props.fixedFontSizeDefault}
+    />
+  )
 }
 
 export function BatchChapterActions(props: BatchChapterActionsProps) {
   if (props.controller) {
-    return <BatchChapterActionsView pages={props.pages} controller={props.controller} />
+    return (
+      <BatchChapterActionsView
+        pages={props.pages}
+        controller={props.controller}
+        onApplyChapterFontMode={props.onApplyChapterFontMode}
+        fixedFontSizeDefault={props.fixedFontSizeDefault}
+      />
+    )
   }
   return <BatchChapterActionsWithHook {...props} />
 }

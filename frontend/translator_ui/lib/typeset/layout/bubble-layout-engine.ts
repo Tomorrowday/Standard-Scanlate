@@ -1,8 +1,8 @@
 // manga_ui/lib/typeset/layout/bubble-layout-engine.ts
 // Главный движок верстки текста бабла: подбор кегля, учет формы (прямоугольник/овал) и ручных переносов
 
-import { getEllipseWidthAtY } from "./ellipse-geometry"
 import { joinLinesRemovingSoftHyphens } from "./compound-words"
+import { measureTextWidth } from "../kerning"
 import { layoutSegmentOptimal } from "./segment-breaker"
 import { FORCED_SINGLE_LINE_MARKER } from "./manual-reflow"
 import { resolveCanvasFontWeight } from "./font-weight"
@@ -16,6 +16,7 @@ import {
   DEFAULT_BUBBLE_PADDING_BASE,
   resolveBubbleTextFrame,
 } from "./bubble-padding"
+import { allowedLineWidthFor } from "./line-alignment"
 
 /** Насколько Auto может вырасти относительно визуального кегля оригинала. */
 export const MAX_AUTO_FONT_GROWTH = 1.35
@@ -83,20 +84,8 @@ export function layoutBubbleTextLines(
   const fullMergedText = joinLinesRemovingSoftHyphens(rawSegments)
 
   // Ширина строки на заданной вертикальной позиции с учётом формы и интерлиньяжа.
-  const allowedWidthFor = (lineIdx: number, totalLines: number, lineHeightPx: number) => {
-    if (!isEllipse) {
-      if (totalLines >= 3 && (lineIdx === 0 || lineIdx === totalLines - 1)) {
-        return targetMaxW * 0.92
-      }
-      return targetMaxW
-    }
-    const yPos = (lineIdx - (totalLines - 1) / 2) * lineHeightPx
-    // Плавное сужение строк по хорде вписанного эллипса.
-    return Math.min(
-      targetMaxW,
-      getEllipseWidthAtY(yPos, frame.ellipseRx, frame.ellipseRy)
-    )
-  }
+  const allowedWidthFor = (lineIdx: number, totalLines: number, lineHeightPx: number) =>
+    allowedLineWidthFor(frame, isEllipse, lineIdx, totalLines, lineHeightPx)
 
   const buildAutoLayoutAtSize = (size: number) => {
     ctx.font = `${isItalic ? "italic " : ""}${resolveCanvasFontWeight(isBold)}${size}px '${effectiveFontFamily}', sans-serif`
@@ -115,7 +104,7 @@ export function layoutBubbleTextLines(
         validate: ({ lines: candidateLines, hadHyphenation }) => {
           const total = candidateLines.length
           if (total === 0 || total * lineHeight > maxBlockHeight) return false
-          const widths = candidateLines.map((line) => ctx.measureText(line).width)
+          const widths = candidateLines.map((line) => measureTextWidth(ctx, line))
           if (
             !widths.every(
               (width, idx) => width <= allowedWidthFor(idx, total, lineHeight) * 1.03
@@ -135,7 +124,7 @@ export function layoutBubbleTextLines(
     )
     const lines = opt.lines
     const totalL = lines.length
-    const lineWidths = lines.map((line) => ctx.measureText(line).width)
+    const lineWidths = lines.map((line) => measureTextWidth(ctx, line))
     const allLinesFitWidth = lineWidths.every(
       (lineWidth, idx) =>
         lineWidth <= allowedWidthFor(idx, totalL, lineHeight) * 1.03
@@ -246,7 +235,7 @@ export function layoutBubbleTextLines(
             if (total === 0 || total * lineHeight > maxBlockHeight) return false
             const fitsWidth = candidateLines.every(
               (line, idx) =>
-                ctx.measureText(line).width <=
+                measureTextWidth(ctx, line) <=
                 allowedWidthFor(idx, total, lineHeight) * 1.03
             )
             if (!fitsWidth) return false
@@ -266,7 +255,7 @@ export function layoutBubbleTextLines(
         allowedWidthFor(lineIdx, totalUserLines, lineHeight) * 1.03
 
       const userLinesFitWidth = rawSegments.every(
-        (seg, idx) => ctx.measureText(seg).width <= widthLimitFor(idx)
+        (seg, idx) => measureTextWidth(ctx, seg) <= widthLimitFor(idx)
       )
       const userLinesFitHeight = totalUserLines * lineHeight <= maxBlockHeight
 
@@ -280,7 +269,7 @@ export function layoutBubbleTextLines(
           const seg = rawSegments[sIdx]
           const limit = widthLimitFor(sIdx)
 
-          if (ctx.measureText(seg).width <= limit) {
+          if (measureTextWidth(ctx, seg) <= limit) {
             lines.push(seg)
           } else {
             const maxAllowedLines = Math.max(1, Math.floor(maxBlockHeight / lineHeight))
@@ -307,7 +296,7 @@ export function layoutBubbleTextLines(
     const totalL = lines.length
     const allLinesFitWidth = lines.every((line, idx) => {
       const lineLimit = allowedWidthFor(idx, totalL, lineHeight) * 1.03
-      return ctx.measureText(line).width <= lineLimit
+      return measureTextWidth(ctx, line) <= lineLimit
     })
     const fitsHeight = totalL * lineHeight <= maxBlockHeight
 

@@ -30,6 +30,7 @@ class SeriesCreate(BaseModel):
     notes: str | None = None
     status: SeriesStatus = "ongoing"
     is_tracked: bool = True
+    auto_download_new: bool = False
     next_release_date: date | None = None
     check_interval_minutes: int | None = Field(default=None, ge=10, le=1440)
 
@@ -67,6 +68,7 @@ class SeriesUpdate(BaseModel):
     notes: str | None = None
     status: SeriesStatus | None = None
     is_tracked: bool | None = None
+    auto_download_new: bool | None = None
     next_release_date: date | None = None
     check_interval_minutes: int | None = Field(default=None, ge=10, le=1440)
 
@@ -143,6 +145,8 @@ class SettingsUpdate(BaseModel):
     raw_dir: str | None = None
     browser_profile_dir: str | None = None
     check_interval_minutes: int | None = None
+    scan_mode: Literal["on_start", "daily", "weekly", "interval"] | None = None
+    release_poll_interval_minutes: int | None = None
     browser_headless: bool | None = None
     delete_to_trash: bool | None = None
 

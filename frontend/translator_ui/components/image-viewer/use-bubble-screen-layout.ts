@@ -13,6 +13,7 @@ import {
   resolveStrokeWidthPx,
   useBubblePaddingSettings,
   useFontsEpoch,
+  useKerningMode,
   useLineHeightSettings,
   usePageImageMetrics,
 } from "@/lib/typeset"
@@ -68,6 +69,7 @@ export function useBubbleScreenLayout({
   const fontsEpoch = useFontsEpoch()
   const bubblePadding = useBubblePaddingSettings()
   const lineHeight = useLineHeightSettings()
+  const kerningMode = useKerningMode()
 
   const currentFont = resolveEffectiveFontFamily(box.fontFamily || "v_CCFaceFront")
 
@@ -99,6 +101,7 @@ export function useBubbleScreenLayout({
       bubblePadding.x,
       bubblePadding.y,
       lineHeight.ratio,
+      kerningMode,
     ]
   )
 

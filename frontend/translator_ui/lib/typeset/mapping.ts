@@ -7,6 +7,7 @@
 import type {
   TextBlock,
   BlockShape,
+  TextAlign,
   TextColor,
   OriginalInkBox,
 } from "@/lib/types"
@@ -158,5 +159,10 @@ export function mapDbBlockToTextBlock(dbBlock: any): TextBlock {
       dbBlock.hanging_punctuation === undefined || dbBlock.hanging_punctuation === null
         ? true
         : Boolean(dbBlock.hanging_punctuation),
+    textAlign: (
+      dbBlock.text_align === "left" || dbBlock.text_align === "right"
+        ? dbBlock.text_align
+        : "center"
+    ) as TextAlign,
   }
 }

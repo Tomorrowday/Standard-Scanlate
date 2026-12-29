@@ -17,7 +17,6 @@ warnings.filterwarnings("ignore")
 logging.getLogger("transformers").setLevel(logging.ERROR)
 logging.getLogger("ultralytics").setLevel(logging.ERROR)
 from scanlate.translator import database
-from scanlate.translator.ml.models import load_ml_models
 from scanlate.translator.routers import ai, projects, pages, chapters, dictionary, fonts
 from scanlate.translator.services.library_paths import validate_paths_on_startup
 from scanlate.translator.services.prompts import ensure_editable_prompt
@@ -42,30 +41,41 @@ async def lifespan(_app: FastAPI):
             f"(например, {first['table']} #{first['id']}: {first['path']})"
         )
     print("[1/3] База данных SQLite подключена.")
+    # Тяжёлые ML-модели (torch/cv2/transformers) грузятся лениво при первом
+    # реальном запросе OCR/детекции/клина — старт сервера не должен их ждать.
+    print("[2/3] ML-модели загружаются по требованию.")
+    print("[3/3] Модуль LaMa Inpainting подключится при первом использовании.")
+
     try:
         prompt_path = ensure_editable_prompt()
         print(f"[Prompt] Инструкция для LLM: {prompt_path}")
     except Exception as exc:  # noqa: BLE001
         print(f"[Prompt] Не удалось подготовить файл инструкции: {exc}")
 
-    load_ml_models()
-    print("[2/3] Модели MangaOCR и YOLO загружены.")
-    print("[3/3] Модуль LaMa Inpainting готов к работе.")
-
-    # Локальный японско-русский словарь: проверяем базу и при необходимости докачиваем её в фоне,
-    # чтобы старт сервера оставался мгновенным.
+    # Локальный японско-русский словарь проверяем в фоне: полный COUNT по
+    # большой SQLite-базе не должен задерживать открытие интерфейса.
     try:
         import threading
-        from scanlate.translator.services.dictionary import get_dictionary_status, download_and_build_dictionaries
 
-        dict_stat = get_dictionary_status()
-        if not dict_stat.get("is_full_dictionary_loaded"):
-            print("[Dict] Полная база словаря не найдена — запускаю фоновую загрузку Warodai + JMdict RU...")
-            threading.Thread(target=download_and_build_dictionaries, daemon=True).start()
-        else:
-            print(f"[Dict] Локальный словарь готов ({dict_stat.get('total_entries')} статей).")
+        def _warm_dictionary_background() -> None:
+            try:
+                from scanlate.translator.services.dictionary import (
+                    download_and_build_dictionaries,
+                    get_dictionary_status,
+                )
+
+                dict_stat = get_dictionary_status()
+                if not dict_stat.get("is_full_dictionary_loaded"):
+                    print("[Dict] Полная база словаря не найдена — запускаю фоновую загрузку Warodai + JMdict RU...")
+                    download_and_build_dictionaries()
+                else:
+                    print(f"[Dict] Локальный словарь готов ({dict_stat.get('total_entries')} статей).")
+            except Exception as e:  # noqa: BLE001
+                print(f"[Dict] Не удалось проверить локальный словарь: {e}")
+
+        threading.Thread(target=_warm_dictionary_background, daemon=True).start()
     except Exception as e:
-        print(f"[Dict] Не удалось проверить локальный словарь: {e}")
+        print(f"[Dict] Не удалось запустить фоновую проверку словаря: {e}")
 
     print("🚀 API переводчика доступно по пути /translator (единый сервер Standard Scanlate)")
     print("=" * 50 + "\n")

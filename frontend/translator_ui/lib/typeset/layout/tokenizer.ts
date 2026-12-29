@@ -2,6 +2,7 @@
 // Токенизация манга-фразы: склейка частиц, деление дефисных слов и дробление слишком длинных токенов
 
 import { cleanLeadingPunct, getWordHyphenSplits, appendHyphenSafe } from "../hyphenation"
+import { measureTextWidth } from "../kerning"
 
 // Короткие предлоги, союзы и частицы для мягкого балансирования (без принудительной склейки)
 export const NON_BREAKING_PREPOSITIONS = new Set([
@@ -190,7 +191,7 @@ function splitTokenByChars(
   let rest = token
 
   while (rest.length > 0) {
-    if (ctx.measureText(rest).width <= maxLineWidth) {
+    if (measureTextWidth(ctx, rest) <= maxLineWidth) {
       chunks.push(rest)
       break
     }
@@ -200,7 +201,7 @@ function splitTokenByChars(
     for (let cIdx = 0; cIdx < rest.length; cIdx++) {
       const char = rest[cIdx]
       const test = appendHyphenSafe(part + char)
-      if (ctx.measureText(test).width > maxLineWidth && part.length >= 2) {
+      if (measureTextWidth(ctx, test) > maxLineWidth && part.length >= 2) {
         splitIdx = cIdx
         break
       }
@@ -246,7 +247,7 @@ export function expandOversizedTokens(
   }
 
   const pushWordPieces = (token: string, joinAfter: boolean) => {
-    const tokenWidth = ctx.measureText(token).width
+    const tokenWidth = measureTextWidth(ctx, token)
     const allowSyllableSplit = !minHyphens || tokenWidth > maxLineWidth
     let pieces: string[] | null = allowSyllableSplit
       ? splitTokenAtHyphenSplits(token)
@@ -259,7 +260,7 @@ export function expandOversizedTokens(
       // Сами слоговые куски тоже могут не влезать в строку (очень узкий бабл).
       const expanded: string[] = []
       for (const piece of pieces) {
-        if (ctx.measureText(piece).width > maxLineWidth) {
+        if (measureTextWidth(ctx, piece) > maxLineWidth) {
           hadForcedCharSplit = true
           expanded.push(...splitTokenByChars(ctx, piece, maxLineWidth))
         } else {
@@ -295,7 +296,7 @@ export function expandOversizedTokens(
     const { text: token, joinAfter } = queue.shift()!
     if (!token) continue
 
-    const tokenWidth = ctx.measureText(token).width
+    const tokenWidth = measureTextWidth(ctx, token)
 
     if (token.includes(" ")) {
       // Составные частицы («Ты же») пока влезают целиком — не разрываем.

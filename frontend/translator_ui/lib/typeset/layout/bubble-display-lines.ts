@@ -27,6 +27,7 @@ import {
   resolveLineHeightPx,
 } from "../line-height"
 import { getLineHeightSettings } from "../line-height-settings"
+import { getKerningMode } from "../kerning-settings"
 
 export interface BubbleDisplayMetrics {
   naturalW: number
@@ -93,6 +94,8 @@ function buildCacheKey(
     boxW,
     boxH,
     lineHeightRatio,
+    block.textAlign || "center",
+    getKerningMode(),
   ].join("\u0000")
 }
 

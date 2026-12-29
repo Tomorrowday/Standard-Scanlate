@@ -101,6 +101,16 @@ export async function addOrUpdateDrawnBlockOp(
   // default_hyphenation=true = «с переносами», а minHyphens=true = No-Hyph, поэтому инвертируем.
   const defaultHyphens = !(ctx.globalSettings.default_hyphenation ?? true)
   const defaultStroke = Boolean(ctx.globalSettings.default_stroke)
+  const autoFontSize = ctx.globalSettings.auto_font_size !== false
+  const fixedFontSize = Math.max(
+    8,
+    Math.min(60, Number(ctx.globalSettings.fixed_font_size ?? 14) || 14)
+  )
+  const defaultTextAlign =
+    ctx.globalSettings.default_text_align === "left" ||
+    ctx.globalSettings.default_text_align === "right"
+      ? ctx.globalSettings.default_text_align
+      : "center"
 
   const id = crypto.randomUUID()
   const newBlock: TextBlock = {
@@ -113,7 +123,8 @@ export async function addOrUpdateDrawnBlockOp(
     rotation: rot,
     japText: "",
     rusText: "",
-    fontSize: undefined,
+    fontSize: autoFontSize ? undefined : fixedFontSize,
+    textAlign: defaultTextAlign,
     fontFamily: defaultFont,
     textColor: "black",
     shape: "rect",
