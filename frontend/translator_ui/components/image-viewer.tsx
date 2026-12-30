@@ -6,12 +6,27 @@
  */
 
 import type React from "react"
-import { useRef, useState, useCallback, useEffect, useMemo } from "react"
+import { useRef, useState, useCallback, useEffect, useLayoutEffect, useMemo } from "react"
 import { FolderOpen, Loader2 } from "lucide-react"
-import type { TextBlock } from "@/lib/types"
-import { DEFAULT_STROKE_WIDTH, setPageImageMetrics, usePageImageMetrics } from "@/lib/typeset"
+import type { TextBlock, TextWarp, WarpPreset } from "@/lib/types"
+import {
+  createPresetWarp,
+  DEFAULT_STROKE_WIDTH,
+  normalizeTextWarp,
+  setPageImageMetrics,
+  usePageImageMetrics,
+} from "@/lib/typeset"
 import { releaseVram, type BrushMaskRect } from "@/lib/api/pages"
 import { notifyInfo } from "@/lib/ui-feedback"
+import { useUiLayerOpen } from "@/lib/ui-layer-store"
+import {
+  anchorUnderPoint,
+  clampViewerZoom,
+  scrollDeltaForAnchor,
+  stepViewerZoom,
+  zoomForWheelDelta,
+  type ViewportAnchor,
+} from "@/lib/viewer-zoom"
 import { useHotkeysConfig } from "@/hooks/use-manga-hotkeys"
 import { useBoxTransform, type DrawRect } from "@/hooks/use-box-transform"
 import {
@@ -26,6 +41,7 @@ import { computeJapPlatePlacements } from "@/components/image-viewer/jap-overlay
 import { ViewerHeaderToolbar } from "@/components/image-viewer/viewer-header-toolbar"
 import { ViewerFooterHints } from "@/components/image-viewer/viewer-footer-hints"
 import { BrushMaskToolbar } from "@/components/image-viewer/brush-mask-toolbar"
+import { WarpToolbar, type WarpParamKey } from "@/components/image-viewer/warp-toolbar"
 
 export interface ImageViewerProps {
   imageSrc: string | null
@@ -60,8 +76,13 @@ export interface ImageViewerProps {
   onBrushToolChange: (tool: BrushPaintTool) => void
   onBrushDraftChange?: (hasDraft: boolean) => void
   activeTool: "box" | "brush"
+  /** Режим деформации текста выделенного блока. */
+  warpMode?: boolean
+  onToggleWarp?: () => void
+  isFullscreen?: boolean
   onToolChange: (tool: "box" | "brush") => void
   onToggleViewMode: () => void
+  onToggleFullscreen?: () => void
   onSelect: (id: string | null) => void
   onDrawComplete: (rect: DrawRect, img: HTMLImageElement, existingId?: string, rotation?: number) => void
   onUpdateBlock?: (id: string, patch: Partial<TextBlock>) => void
@@ -77,6 +98,24 @@ export interface ImageViewerProps {
 
 function normalize(a: number, b: number) {
   return { start: Math.min(a, b), size: Math.abs(a - b) }
+}
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect
+
+/** Внутренние отступы области просмотра (p-12 = 48px с каждой стороны). */
+const VIEWPORT_PADDING = 48
+const MIN_PAGE_WIDTH = 160
+const KEYBOARD_PAN_STEP = 96
+
+function isEditableEventTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  return (
+    target.isContentEditable ||
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT"
+  )
 }
 
 export function ImageViewer({
@@ -107,8 +146,12 @@ export function ImageViewer({
   onBrushToolChange,
   onBrushDraftChange,
   activeTool,
+  warpMode = false,
+  onToggleWarp,
+  isFullscreen = false,
   onToolChange,
   onToggleViewMode,
+  onToggleFullscreen,
   onSelect,
   onDrawComplete,
   onUpdateBlock,
@@ -126,9 +169,51 @@ export function ImageViewer({
     setImgEl(el)
   }, [])
   const { hotkeys } = useHotkeysConfig()
+  const uiLayerOpen = useUiLayerOpen()
 
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null)
   const [draft, setDraft] = useState<DrawRect | null>(null)
+
+  // Черновик деформации: живёт, пока тянут узел сетки или ползунок, и
+  // коммитится одним шагом Undo в onUpdateBlock (без транзиентной записи в блок).
+  const [warpDraft, setWarpDraft] = useState<TextWarp | null>(null)
+  const warpDraftRef = useRef<TextWarp | null>(null)
+  const selectedBlock = useMemo(
+    () => textBlocks.find((b) => b.id === selectedId) ?? null,
+    [textBlocks, selectedId]
+  )
+  const selectedWarp = useMemo(
+    () => normalizeTextWarp(selectedBlock?.warp),
+    [selectedBlock?.warp]
+  )
+  const effectiveSelectedWarp = warpDraft ?? selectedWarp
+  const canWarp = Boolean(selectedBlock && selectedBlock.rusText?.trim())
+
+  useEffect(() => {
+    warpDraftRef.current = null
+    setWarpDraft(null)
+  }, [selectedId, warpMode, pageId])
+
+  // Масштаб вьювера: 1 = страница по ширине области просмотра.
+  const viewportRef = useRef<HTMLDivElement | null>(null)
+  const [zoom, setZoom] = useState(1)
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+  const [fitWidth, setFitWidth] = useState(0)
+  const pendingAnchorRef = useRef<ViewportAnchor | null>(null)
+  const imageSrcRef = useRef(imageSrc)
+  imageSrcRef.current = imageSrc
+
+  // Панорамирование: средняя кнопка мыши или Space + левая кнопка.
+  const [panning, setPanning] = useState(false)
+  const [spacePanReady, setSpacePanReady] = useState(false)
+  const spacePanReadyRef = useRef(false)
+  const panSessionRef = useRef<{
+    startX: number
+    startY: number
+    scrollLeft: number
+    scrollTop: number
+  } | null>(null)
 
   // Единственный ResizeObserver на <img>: публикует natural + отображаемый
   // размер в общий стор, из которого читают все баблы и JP-плашки.
@@ -157,6 +242,101 @@ export function ImageViewer({
   }, [imgEl, imageSrc])
 
   const pageMetrics = usePageImageMetrics()
+
+  // Ширина страницы в режиме 100%: область просмотра минус внутренние отступы.
+  useEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) return
+
+    const measure = () => {
+      const width = Math.max(
+        MIN_PAGE_WIDTH,
+        viewport.clientWidth - VIEWPORT_PADDING * 2
+      )
+      setFitWidth((prev) => (Math.abs(prev - width) < 0.5 ? prev : width))
+    }
+
+    measure()
+    let observer: ResizeObserver | null = null
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(measure)
+      observer.observe(viewport)
+    }
+    window.addEventListener("resize", measure)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener("resize", measure)
+    }
+  }, [])
+
+  const applyZoom = useCallback((nextZoom: number, clientX: number, clientY: number) => {
+    const clamped = clampViewerZoom(nextZoom)
+    if (Math.abs(clamped - zoomRef.current) < 0.0005) return
+    const img = imgRef.current
+    if (!img) return
+    pendingAnchorRef.current = anchorUnderPoint(
+      img.getBoundingClientRect(),
+      clientX,
+      clientY
+    )
+    zoomRef.current = clamped
+    setZoom(clamped)
+  }, [])
+
+  const zoomAtViewportCenter = useCallback(
+    (nextZoom: number) => {
+      const viewport = viewportRef.current
+      if (!viewport) return
+      const rect = viewport.getBoundingClientRect()
+      applyZoom(
+        nextZoom,
+        rect.left + viewport.clientWidth / 2,
+        rect.top + viewport.clientHeight / 2
+      )
+    },
+    [applyZoom]
+  )
+
+  const handleZoomIn = useCallback(() => {
+    zoomAtViewportCenter(stepViewerZoom(zoomRef.current, 1))
+  }, [zoomAtViewportCenter])
+
+  const handleZoomOut = useCallback(() => {
+    zoomAtViewportCenter(stepViewerZoom(zoomRef.current, -1))
+  }, [zoomAtViewportCenter])
+
+  const handleZoomReset = useCallback(() => {
+    pendingAnchorRef.current = null
+    zoomRef.current = 1
+    setZoom(1)
+    viewportRef.current?.scrollTo({ left: 0, top: 0 })
+  }, [])
+
+  // При смене страницы сохраняем установленный масштаб, но возвращаем
+  // прокрутку в начало новой страницы.
+  const previousPageIdRef = useRef(pageId)
+  useEffect(() => {
+    if (previousPageIdRef.current === pageId) return
+    previousPageIdRef.current = pageId
+    pendingAnchorRef.current = null
+    viewportRef.current?.scrollTo({ left: 0, top: 0 })
+  }, [pageId])
+
+  // После пересчёта ширины страницы возвращаем точку под курсором на место.
+  useIsomorphicLayoutEffect(() => {
+    const anchor = pendingAnchorRef.current
+    if (!anchor) return
+    const viewport = viewportRef.current
+    const img = imgRef.current
+    if (!viewport || !img) {
+      pendingAnchorRef.current = null
+      return
+    }
+    const delta = scrollDeltaForAnchor(img.getBoundingClientRect(), anchor)
+    viewport.scrollLeft += delta.left
+    viewport.scrollTop += delta.top
+    pendingAnchorRef.current = null
+  }, [zoom, fitWidth])
 
   const prevToolRef = useRef(activeTool)
   useEffect(() => {
@@ -226,10 +406,269 @@ export function ImageViewer({
     onDraftChange: onBrushDraftChange,
   })
 
+  const isBrushProcessingRef = useRef(isBrushProcessing)
+  isBrushProcessingRef.current = isBrushProcessing
+
+  // Ctrl+колесо — масштаб. Нативный не-пассивный слушатель нужен, чтобы
+  // отменить встроенный зум браузера; Shift+колесо (размер кисти) обрабатывает
+  // useBrushTool на канвасе и сюда не попадает.
+  useEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) return
+
+    const handleWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return
+      if (!imageSrcRef.current || !imgRef.current) return
+      e.preventDefault()
+      // Не меняем геометрию под активным мазком или во время обработки.
+      if (e.buttons !== 0 || isBrushProcessingRef.current) return
+      applyZoom(zoomForWheelDelta(zoomRef.current, e.deltaY), e.clientX, e.clientY)
+    }
+
+    viewport.addEventListener("wheel", handleWheel, { passive: false })
+    return () => viewport.removeEventListener("wheel", handleWheel)
+  }, [applyZoom])
+
+  // Панорамирование: движение/отпускание мыши слушаем на window, чтобы
+  // перетаскивание не обрывалось при выходе курсора за пределы вьювера.
+  useEffect(() => {
+    const handleMove = (e: MouseEvent) => {
+      const session = panSessionRef.current
+      const viewport = viewportRef.current
+      if (!session || !viewport) return
+      viewport.scrollLeft = session.scrollLeft - (e.clientX - session.startX)
+      viewport.scrollTop = session.scrollTop - (e.clientY - session.startY)
+    }
+    const handleUp = () => {
+      if (!panSessionRef.current) return
+      panSessionRef.current = null
+      setPanning(false)
+    }
+    window.addEventListener("mousemove", handleMove)
+    window.addEventListener("mouseup", handleUp)
+    window.addEventListener("blur", handleUp)
+    return () => {
+      window.removeEventListener("mousemove", handleMove)
+      window.removeEventListener("mouseup", handleUp)
+      window.removeEventListener("blur", handleUp)
+    }
+  }, [])
+
+  // Space временно включает режим панорамирования, не переключая инструмент.
+  useEffect(() => {
+    const resetSpacePan = () => {
+      spacePanReadyRef.current = false
+      setSpacePanReady(false)
+    }
+    if (uiLayerOpen) {
+      resetSpacePan()
+      return
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat) return
+      if (isEditableEventTarget(e.target) || !imageSrcRef.current) return
+      e.preventDefault()
+      spacePanReadyRef.current = true
+      setSpacePanReady(true)
+      if (cursorRef.current) cursorRef.current.style.display = "none"
+    }
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== "Space") return
+      resetSpacePan()
+    }
+
+    window.addEventListener("keydown", handleKeyDown)
+    window.addEventListener("keyup", handleKeyUp)
+    window.addEventListener("blur", resetSpacePan)
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown)
+      window.removeEventListener("keyup", handleKeyUp)
+      window.removeEventListener("blur", resetSpacePan)
+    }
+  }, [uiLayerOpen])
+
+  // Стрелки прокручивают увеличенный скан по всем четырём направлениям.
+  // Слушатель всплывающий: если действие перехватил глобальный хоткей
+  // (capture-фаза), событие уже помечено defaultPrevented и мы его не трогаем.
+  useEffect(() => {
+    if (uiLayerOpen) return
+    const handleArrowKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+      if (isEditableEventTarget(e.target) || !imageSrcRef.current) return
+      const viewport = viewportRef.current
+      if (!viewport) return
+
+      let dx = 0
+      let dy = 0
+      if (e.code === "ArrowLeft") dx = -KEYBOARD_PAN_STEP
+      else if (e.code === "ArrowRight") dx = KEYBOARD_PAN_STEP
+      else if (e.code === "ArrowUp") dy = -KEYBOARD_PAN_STEP
+      else if (e.code === "ArrowDown") dy = KEYBOARD_PAN_STEP
+      else return
+
+      e.preventDefault()
+      viewport.scrollLeft += dx
+      viewport.scrollTop += dy
+    }
+
+    window.addEventListener("keydown", handleArrowKey)
+    return () => window.removeEventListener("keydown", handleArrowKey)
+  }, [uiLayerOpen])
+
+  const handleViewportMouseDownCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!imageSrc) return
+    const wantsPan = e.button === 1 || (e.button === 0 && spacePanReadyRef.current)
+    if (!wantsPan) return
+    const viewport = viewportRef.current
+    if (!viewport) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (cursorRef.current) cursorRef.current.style.display = "none"
+    panSessionRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: viewport.scrollLeft,
+      scrollTop: viewport.scrollTop,
+    }
+    setPanning(true)
+  }
+
   const handleToolChange = (tool: "box" | "brush") => {
     onToolChange(tool)
     if (tool === "box" && cursorRef.current) cursorRef.current.style.display = "none"
   }
+
+  const commitWarp = useCallback(
+    (next: TextWarp | undefined) => {
+      if (!selectedId) return
+      const normalized = next ? normalizeTextWarp(next) : undefined
+      onUpdateBlock?.(selectedId, { warp: normalized })
+      warpDraftRef.current = null
+      setWarpDraft(null)
+    },
+    [onUpdateBlock, selectedId]
+  )
+
+  const commitWarpDraft = useCallback(() => {
+    const draftWarp = warpDraftRef.current
+    if (draftWarp) commitWarp(draftWarp)
+  }, [commitWarp])
+
+  const handleDoneWarp = useCallback(() => {
+    const draftWarp = warpDraftRef.current
+    if (draftWarp) commitWarp(draftWarp)
+    onToggleWarp?.()
+  }, [commitWarp, onToggleWarp])
+
+  const handleToolbarToggleWarp = useCallback(() => {
+    if (warpMode) handleDoneWarp()
+    else onToggleWarp?.()
+  }, [warpMode, handleDoneWarp, onToggleWarp])
+
+  const handleWarpPresetChange = useCallback(
+    (preset: WarpPreset) => {
+      if (!selectedBlock) return
+      if (preset === "none") {
+        commitWarp(undefined)
+        return
+      }
+      const base = warpDraftRef.current ?? selectedWarp
+      if (preset === "custom") {
+        // Из пресета — запекаем текущую форму в сетку; из «Нет» — ровная сетка.
+        commitWarp(createPresetWarp("custom", base))
+        return
+      }
+      if (preset === "perspective") {
+        // Из «Нет» — ровный квад (углы сразу на тексте), из другой формы — её 4 угла.
+        commitWarp(createPresetWarp("perspective", base))
+        return
+      }
+      const isParametric =
+        base &&
+        base.preset !== "none" &&
+        base.preset !== "custom" &&
+        base.preset !== "perspective"
+      let seed = isParametric
+        ? base
+        : {
+            preset: "arc" as WarpPreset,
+            bend: 50,
+            distortH: 0,
+            distortV: 0,
+            flipH: Boolean(base?.flipH),
+            flipV: Boolean(base?.flipV),
+          }
+      // Первый выбор пресета (или после свободной сетки/перспективы) не должен быть плоским.
+      if (
+        seed.bend === 0 &&
+        seed.distortH === 0 &&
+        seed.distortV === 0
+      ) {
+        seed = { ...seed, bend: 50 }
+      }
+      commitWarp(createPresetWarp(preset, seed))
+    },
+    [selectedBlock, selectedWarp, commitWarp]
+  )
+
+  const handleWarpToggleFlip = useCallback(
+    (axis: "h" | "v") => {
+      if (!selectedBlock) return
+      const base: TextWarp =
+        warpDraftRef.current ?? selectedWarp ?? createPresetWarp("none")
+      const key = axis === "h" ? "flipH" : "flipV"
+      const next: TextWarp = { ...base, [key]: !base[key] }
+      commitWarp(next)
+    },
+    [selectedBlock, selectedWarp, commitWarp]
+  )
+
+  const handleWarpParamPreview = useCallback(
+    (key: WarpParamKey, value: number) => {
+      if (!selectedBlock) return
+      const base = warpDraftRef.current ?? selectedWarp
+      if (!base || base.preset === "none" || base.preset === "custom") return
+      const next: TextWarp = { ...base, [key]: value }
+      warpDraftRef.current = next
+      setWarpDraft(next)
+    },
+    [selectedBlock, selectedWarp]
+  )
+
+  const handleWarpPreviewFromMesh = useCallback((next: TextWarp) => {
+    warpDraftRef.current = next
+    setWarpDraft(next)
+  }, [])
+
+  const handleWarpCommitFromMesh = useCallback(
+    (next: TextWarp | undefined) => {
+      commitWarp(next)
+    },
+    [commitWarp]
+  )
+
+  const handleWarpReset = useCallback(() => {
+    commitWarp(undefined)
+  }, [commitWarp])
+
+  useEffect(() => {
+    if (!warpMode || uiLayerOpen) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return
+      const target = e.target instanceof HTMLElement ? e.target : null
+      // Из полей панели деформации Esc тоже выходит из режима,
+      // а из textarea/полей карточки редактирования — нет.
+      if (isEditableEventTarget(e.target) && !target?.closest("[data-warp-toolbar]")) {
+        return
+      }
+      e.preventDefault()
+      handleDoneWarp()
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [warpMode, uiLayerOpen, handleDoneWarp])
 
   // В режиме маски применять её к Cleaned, если она есть, а рисовать можно
   // было бы поверх Original — при первом мазке переключаем просмотр на Cleaned.
@@ -244,7 +683,7 @@ export function ImageViewer({
   }
 
   const handleMouseDown = (e: React.MouseEvent) => {
-    if (activeTool === "brush") return
+    if (activeTool === "brush" || warpMode) return
     // Правый/средний клик не должен начинать рисовать рамку.
     if (e.button !== 0) return
     if (!imageSrc || isEditing) return
@@ -260,7 +699,7 @@ export function ImageViewer({
   draftRef.current = draft
 
   const finishDraw = useCallback(() => {
-    if (activeTool === "brush") return
+    if (activeTool === "brush" || warpMode) return
     const currentDraft = draftRef.current
     // Гасим черновик сразу: mouseup приходит и в React-обработчик, и в window —
     // повторный вызов не должен создать второй бабл.
@@ -270,7 +709,7 @@ export function ImageViewer({
     }
     setOrigin(null)
     setDraft(null)
-  }, [activeTool, onDrawComplete])
+  }, [activeTool, warpMode, onDrawComplete])
 
   // Рисование рамки продолжается, даже если курсор вышел за пределы картинки:
   // завершаем только по mouseup в любом месте окна.
@@ -333,12 +772,34 @@ export function ImageViewer({
         viewMode={viewMode}
         hasCleanScan={hasCleanScan}
         hotkeys={hotkeys}
+        zoom={zoom}
+        isFullscreen={isFullscreen}
+        warpMode={warpMode}
+        canWarp={canWarp}
+        onToggleWarp={handleToolbarToggleWarp}
         onToolChange={handleToolChange}
         onBrushModeChange={onBrushModeChange}
         onBrushWorkflowChange={onBrushWorkflowChange}
         onBrushResize={onBrushResize}
         onToggleViewMode={onToggleViewMode}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        onZoomReset={handleZoomReset}
+        onToggleFullscreen={onToggleFullscreen}
       />
+
+      {activeTool === "box" && warpMode && imageSrc && (
+        <WarpToolbar
+          warp={effectiveSelectedWarp}
+          hotkeyLabel={hotkeys.toggleWarp?.label || undefined}
+          onPresetChange={handleWarpPresetChange}
+          onParamPreview={handleWarpParamPreview}
+          onParamCommit={commitWarpDraft}
+          onToggleFlip={handleWarpToggleFlip}
+          onReset={handleWarpReset}
+          onDone={handleDoneWarp}
+        />
+      )}
 
       {activeTool === "brush" && imageSrc && brushWorkflow === "deferred" && (
         <BrushMaskToolbar
@@ -353,51 +814,80 @@ export function ImageViewer({
         />
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto p-12">
+      <div
+        ref={viewportRef}
+        className={[
+          "min-h-0 flex-1 overflow-auto overscroll-contain",
+          panning
+            ? "cursor-grabbing select-none"
+            : spacePanReady
+              ? "cursor-grab select-none"
+              : "",
+        ].join(" ")}
+        onMouseDownCapture={handleViewportMouseDownCapture}
+      >
         {!imageSrc ? (
-          <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-slate-800 bg-slate-900/30 text-slate-500">
-            <div className="rounded-full bg-slate-800 p-4 text-indigo-400">
-              <FolderOpen className="h-7 w-7" />
+          <div className="h-full p-12">
+            <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-slate-800 bg-slate-900/30 text-slate-500">
+              <div className="rounded-full bg-slate-800 p-4 text-indigo-400">
+                <FolderOpen className="h-7 w-7" />
+              </div>
+              <p className="text-sm font-medium text-slate-300">No page selected</p>
+              <p className="text-xs text-slate-500">Select a chapter page in the Project Explorer to begin</p>
             </div>
-            <p className="text-sm font-medium text-slate-300">No page selected</p>
-            <p className="text-xs text-slate-500">Select a chapter page in the Project Explorer to begin</p>
           </div>
         ) : (
-          <div
-            className="relative inline-block w-full select-none"
-            onMouseDown={handleMouseDown}
-            onMouseUp={finishDraw}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              ref={setImgRef}
-              crossOrigin="anonymous"
-              src={imageSrc}
-              alt="Manga page"
-              draggable={false}
-              onLoad={(e) => {
-                const el = e.currentTarget
-                setPageImageMetrics(
-                  el.naturalWidth,
-                  el.naturalHeight,
-                  el.clientWidth,
-                  el.clientHeight
-                )
+          <div className="flex min-h-full w-max min-w-full items-start p-12">
+            <div
+              className="relative mx-auto shrink-0 select-none"
+              style={{
+                width:
+                  fitWidth > 0
+                    ? Math.max(1, Math.round(fitWidth * zoom))
+                    : "100%",
               }}
-              className="block w-full rounded-lg border border-slate-800"
-            />
+              onMouseDown={handleMouseDown}
+              onMouseUp={finishDraw}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                ref={setImgRef}
+                crossOrigin="anonymous"
+                src={imageSrc}
+                alt="Manga page"
+                draggable={false}
+                onLoad={(e) => {
+                  const el = e.currentTarget
+                  setPageImageMetrics(
+                    el.naturalWidth,
+                    el.naturalHeight,
+                    el.clientWidth,
+                    el.clientHeight
+                  )
+                }}
+                className="block w-full rounded-lg border border-slate-800"
+              />
 
-            <canvas
-              ref={brushCanvasRef}
-              onMouseDown={handleCanvasBrushMouseDown}
-              onMouseMove={handleBrushMouseMove}
-              onMouseUp={handleBrushMouseUp}
-              onMouseLeave={handleBrushMouseLeave}
-              className={[
-                "absolute inset-0 z-30 touch-none",
-                activeTool === "brush" ? "pointer-events-auto cursor-none" : "pointer-events-none hidden",
-              ].join(" ")}
-            />
+              <canvas
+                ref={brushCanvasRef}
+                onMouseDown={handleCanvasBrushMouseDown}
+                onMouseMove={(e) => {
+                  if (panSessionRef.current || spacePanReadyRef.current) return
+                  handleBrushMouseMove(e)
+                }}
+                onMouseUp={handleBrushMouseUp}
+                onMouseLeave={handleBrushMouseLeave}
+                className={[
+                  "absolute inset-0 z-30 touch-none",
+                  activeTool === "brush" && !warpMode
+                    ? panning
+                      ? "pointer-events-auto cursor-grabbing"
+                      : spacePanReady
+                        ? "pointer-events-auto cursor-grab"
+                        : "pointer-events-auto cursor-none"
+                    : "pointer-events-none hidden",
+                ].join(" ")}
+              />
 
             {activeTool === "brush" && (
               <div
@@ -454,6 +944,10 @@ export function ImageViewer({
                   isSelected={box.id === selectedId}
                   showTypeset={showTypeset}
                   showJapOverlay={showJapOverlay}
+                  warpMode={warpMode}
+                  warpOverride={warpMode && box.id === selectedId ? warpDraft : null}
+                  onWarpPreview={handleWarpPreviewFromMesh}
+                  onWarpCommit={handleWarpCommitFromMesh}
                   autoJapPlacement={japPlatePlacements[box.id] ?? null}
                   imgElement={imgEl}
                   isEditingCurrent={isCurrentEdit}
@@ -476,6 +970,7 @@ export function ImageViewer({
                 />
                 )
               })}
+            </div>
           </div>
         )}
       </div>
@@ -486,6 +981,7 @@ export function ImageViewer({
           brushMode={brushMode}
           brushWorkflow={brushWorkflow}
           brushTool={brushTool}
+          warpMode={warpMode}
           hotkeys={hotkeys}
         />
       )}

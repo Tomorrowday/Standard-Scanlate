@@ -152,6 +152,95 @@ def test_save_blocks_clamps_coordinates_and_normalizes_rotation(make_page):
     assert reset_stroke is None
 
 
+def test_save_blocks_persists_and_normalizes_warp(make_page):
+    import json
+
+    page_id = make_page(page_number=1)
+    save_page_blocks_service(
+        page_id,
+        [
+            _block(
+                "w1",
+                rus_text="Дуга",
+                warp=json.dumps({"preset": "arc", "bend": 150, "distortH": -20, "distortV": 0}),
+            )
+        ],
+    )
+    with get_db() as conn:
+        raw = conn.execute("SELECT warp FROM text_blocks WHERE id = 'w1'").fetchone()[0]
+    assert json.loads(raw) == {
+        "preset": "arc",
+        "bend": 100.0,
+        "distortH": -20.0,
+        "distortV": 0.0,
+        "flipH": False,
+        "flipV": False,
+    }
+
+    # Старый клиент не прислал warp (None) — деформация сохраняется.
+    save_page_blocks_service(page_id, [_block("w1", rus_text="Дуга")])
+    with get_db() as conn:
+        preserved = conn.execute("SELECT warp FROM text_blocks WHERE id = 'w1'").fetchone()[0]
+    assert json.loads(preserved)["preset"] == "arc"
+
+    # Пустая строка — явный сброс.
+    save_page_blocks_service(page_id, [_block("w1", rus_text="Дуга", warp="")])
+    with get_db() as conn:
+        cleared = conn.execute("SELECT warp FROM text_blocks WHERE id = 'w1'").fetchone()[0]
+    assert cleared is None
+
+    # Свободная сетка из 16 точек сохраняется; мусор и неполная сетка игнорируются.
+    grid = [[i / 3, (i // 4) / 3] for i in range(16)]
+    save_page_blocks_service(
+        page_id,
+        [
+            _block(
+                "w2",
+                rus_text="Сетка",
+                warp=json.dumps({"preset": "custom", "grid": grid}),
+            ),
+            _block("w3", rus_text="Мусор", warp="{broken"),
+            _block(
+                "w4",
+                rus_text="Неполная",
+                warp=json.dumps({"preset": "custom", "grid": grid[:8]}),
+            ),
+        ],
+    )
+    with get_db() as conn:
+        rows = {
+            row["id"]: row["warp"]
+            for row in conn.execute("SELECT id, warp FROM text_blocks").fetchall()
+        }
+    assert json.loads(rows["w2"])["preset"] == "custom"
+    assert len(json.loads(rows["w2"])["grid"]) == 16
+    assert rows["w3"] is None
+    assert rows["w4"] is None
+
+    # Перспектива (4 угла) и отражение сохраняются; битый квад игнорируется.
+    quad = [[0, 0], [1, 0], [0.8, 1], [0.2, 1]]
+    save_page_blocks_service(
+        page_id,
+        [
+            _block("w5", rus_text="Экран", warp=json.dumps({"preset": "perspective", "quad": quad})),
+            _block("w6", rus_text="Флип", warp=json.dumps({"preset": "none", "flipH": True})),
+            _block("w7", rus_text="Битый", warp=json.dumps({"preset": "perspective", "quad": quad[:2]})),
+        ],
+    )
+    with get_db() as conn:
+        rows2 = {
+            row["id"]: row["warp"]
+            for row in conn.execute("SELECT id, warp FROM text_blocks").fetchall()
+        }
+    saved_quad = json.loads(rows2["w5"])
+    assert saved_quad["preset"] == "perspective"
+    assert saved_quad["quad"] == quad
+    saved_flip = json.loads(rows2["w6"])
+    assert saved_flip["preset"] == "none"
+    assert saved_flip["flipH"] is True
+    assert rows2["w7"] is None
+
+
 def test_save_blocks_recalculates_page_status(make_page, tmp_path):
     page_id = make_page(page_number=1)
 

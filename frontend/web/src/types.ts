@@ -8,6 +8,7 @@ export type Platform =
   | "kuragebunch"
   | "championcross"
   | "6b"
+  | "jumpplus"
   | "other";
 export type SeriesStatus = "ongoing" | "completed" | "hiatus";
 

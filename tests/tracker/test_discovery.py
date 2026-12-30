@@ -9,6 +9,7 @@ from scanlate.discovery import (
     comicdays,
     comicwalker,
     common,
+    jumpplus,
     kuragebunch,
     nicovideo,
     pocket,
@@ -88,6 +89,7 @@ def test_discovery_meta_and_validation(client):
         "nicovideo",
         "webry",
         "6b",
+        "jumpplus",
     }
     assert all("официальный" in item["description"] or item["site_url"] for item in sources.values())
     assert sources["comicdays"]["site_url"] == "https://comic-days.com"
@@ -96,6 +98,9 @@ def test_discovery_meta_and_validation(client):
     assert len(sources["webry"]["days"]) == 7
     assert len(sources["yanmaga"]["feeds"]) > 1
     assert len(sources["yanmaga"]["days"]) == 7
+    assert sources["jumpplus"]["site_url"] == "https://shonenjumpplus.com"
+    assert len(sources["jumpplus"]["feeds"]) > 1
+    assert len(sources["jumpplus"]["days"]) == 7
 
     assert client.get("/api/discovery/feed", params={"source": "unknown", "feed": "new"}).status_code == 400
     assert client.get("/api/discovery/feed", params={"source": "yanmaga", "feed": "unknown"}).status_code == 400
@@ -634,6 +639,149 @@ def test_kuragebunch_parsing_new_serials():
     assert cards[0]["next_update"] == "次回 ： 01月19日"
     parsed = common.parse_month_day(cards[0]["next_update"])
     assert parsed is not None and parsed.endswith("-01-19")
+
+
+def test_jumpplus_parsing_and_feed(monkeypatch):
+    series_html = """
+    <html><body>
+      <h2 class="series-list-date-week monday">月曜日</h2>
+      <ul class="series-list">
+        <li class="series-list-item">
+          <a href="https://shonenjumpplus.com/episode/111">
+            <div class="series-list-thumb">
+              <img data-src="https://cdn.example/cover1.jpg" src="spacer.png" />
+            </div>
+            <p class="series-list-tagline">Коротко 1</p>
+            <h2 class="series-list-title">Первый</h2>
+            <h3 class="series-list-author">Автор 1</h3>
+          </a>
+        </li>
+      </ul>
+      <h2 class="series-list-date-week tuesday">火曜日</h2>
+      <ul class="series-list">
+        <li class="series-list-item">
+          <a href="https://shonenjumpplus.com/episode/111">
+            <h2 class="series-list-title">Дубликат</h2>
+          </a>
+        </li>
+        <li class="series-list-item">
+          <a href="https://shonenjumpplus.com/episode/222">
+            <div class="series-list-thumb">
+              <img data-src="https://cdn.example/cover2.jpg" src="spacer.png" />
+            </div>
+            <p class="series-list-tagline">Коротко 2</p>
+            <h2 class="series-list-title">Второй</h2>
+            <h3 class="series-list-author">Автор 2</h3>
+          </a>
+        </li>
+      </ul>
+    </body></html>
+    """
+    cards = jumpplus._parse_series_page(series_html)
+    assert len(cards) == 2
+    assert cards[0]["id"] == "111"
+    assert cards[0]["title"] == "Первый"
+    assert cards[0]["author"] == "Автор 1"
+    assert cards[0]["description"] == "Коротко 1"
+    assert cards[0]["cover_url"] == "https://cdn.example/cover1.jpg"
+    assert cards[0]["day"] == "monday"
+    assert cards[1]["day"] == "tuesday"
+
+    detail_html = """
+    <html><head>
+      <meta property="og:image" content="https://cdn.example/cover-big.jpg" />
+      <meta property="og:description"
+        content="&lt;毎週月曜更新！最新3話無料&gt;Полное описание [JC1]" />
+      <script id="episode-json" type="application/json">
+        {"readableProduct": {"id": "111", "publishedAt": "2026-03-29T15:00:00Z",
+          "series": {"id": "9001", "title": "Первый"}}}
+      </script>
+    </head></html>
+    """
+    detail = jumpplus._parse_episode_detail(detail_html)
+    assert detail["series_id"] == "9001"
+    assert detail["aired_on"] == "2026-03-30"
+    assert detail["schedule"] == "毎週月曜更新！最新3話無料"
+    assert detail["description"] == "Полное описание [JC1]"
+    assert detail["cover_url"] == "https://cdn.example/cover-big.jpg"
+
+    ranking_html = """
+    <ul>
+      <li class="js-total-ranking-list">
+        <a href="https://shonenjumpplus.com/episode/111">
+          <img src="https://cdn.example/rank1.jpg" />
+          <h3 class="total-ranking-item-title-pc">Первый</h3>
+          <h4 class="total-ranking-item-author-pc">Автор 1</h4>
+        </a>
+      </li>
+    </ul>
+    """
+    ranking = jumpplus._parse_ranking_page(ranking_html)
+    assert len(ranking) == 1
+    assert ranking[0]["title"] == "Первый"
+    assert ranking[0]["rank"] == 1
+    assert ranking[0]["cover_url"] == "https://cdn.example/rank1.jpg"
+
+    catalog = [
+        _item(
+            id="jumpplus:9001",
+            source="jumpplus",
+            source_name="Shonen Jump+",
+            external_id="9001",
+            title="Первый",
+            url="https://shonenjumpplus.com/episode/111",
+            aired_on="2026-03-30",
+            updated_at="2026-12-27",
+            day="monday",
+            kind="manga",
+        ),
+        _item(
+            id="jumpplus:9002",
+            source="jumpplus",
+            source_name="Shonen Jump+",
+            external_id="9002",
+            title="Второй",
+            url="https://shonenjumpplus.com/episode/222",
+            aired_on="2026-12-14",
+            updated_at="2026-12-20",
+            day="tuesday",
+            kind="manga",
+        ),
+    ]
+    oneshots = [
+        _item(
+            id="jumpplus:333",
+            source="jumpplus",
+            source_name="Shonen Jump+",
+            external_id="333",
+            title="Ваншот",
+            url="https://shonenjumpplus.com/episode/333",
+            kind="one_shot",
+        )
+    ]
+    monkeypatch.setattr(jumpplus, "_load_ongoing", lambda refresh=False: catalog)
+    monkeypatch.setattr(
+        jumpplus,
+        "_load_ranking",
+        lambda refresh=False: [
+            {"id": "111", "url": catalog[1]["url"], "title": catalog[1]["title"], "rank": 1}
+        ],
+    )
+    monkeypatch.setattr(jumpplus, "_load_oneshots", lambda refresh=False: oneshots)
+
+    newest = jumpplus.fetch_feed("new", page=1, limit=10)
+    assert [item["external_id"] for item in newest["items"]] == ["9002", "9001"]
+    latest = jumpplus.fetch_feed("all", sort="latest", page=1, limit=10)
+    assert [item["external_id"] for item in latest["items"]] == ["9001", "9002"]
+    by_day = jumpplus.fetch_feed("all", day="monday", page=1, limit=10)
+    assert [item["external_id"] for item in by_day["items"]] == ["9001"]
+    by_query = jumpplus.fetch_feed("all", query="второй", page=1, limit=10)
+    assert [item["external_id"] for item in by_query["items"]] == ["9002"]
+    by_kind = jumpplus.fetch_feed("one_shot", kind="one_shot", page=1, limit=10)
+    assert [item["external_id"] for item in by_kind["items"]] == ["333"]
+    ranking_feed = jumpplus.fetch_feed("ranking", page=1, limit=10)
+    assert ranking_feed["items"][0]["external_id"] == "9002"
+    assert ranking_feed["items"][0]["rank"] == 1
 
 
 def test_nicovideo_parsing_items():

@@ -16,6 +16,7 @@ import {
   normalizePaddingMode,
 } from "./layout/bubble-padding"
 import { normalizeTextColor } from "./text-color"
+import { normalizeTextWarp } from "./warp"
 
 /** Разбор `original_ink_box` из БД/API: JSON-массив [x,y,w,h] в долях рамки. */
 export function parseOriginalInkBox(raw: unknown): OriginalInkBox | undefined {
@@ -164,5 +165,6 @@ export function mapDbBlockToTextBlock(dbBlock: any): TextBlock {
         ? dbBlock.text_align
         : "center"
     ) as TextAlign,
+    warp: normalizeTextWarp(dbBlock.warp),
   }
 }

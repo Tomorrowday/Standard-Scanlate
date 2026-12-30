@@ -39,6 +39,7 @@ export type HotkeyActionId =
   | "toggleItalic"
   | "toggleUppercase"
   | "toggleTextColor"
+  | "toggleWarp"
   | "setClassBubble"
   | "setClassThought"
   | "setClassText"
@@ -221,14 +222,17 @@ const BASE_HOTKEYS: HotkeyConfig = {
   toggleItalic: { code: "KeyI", label: "I", name: "Курсив", category: "bubble" },
   toggleUppercase: { code: "KeyU", label: "U", name: "Все заглавные", category: "bubble" },
   toggleTextColor: { code: "KeyB", label: "B", name: "Цвет текста: Black / White", category: "bubble" },
+  toggleWarp: { code: "KeyW", shift: true, label: "Shift+W", name: "Деформация текста (Warp)", category: "bubble" },
 
   // Клин и инструменты
   cleanPage: { code: "KeyC", label: "C", name: "Автоклин страницы (Smart Clean)", category: "cleaning" },
   cleanPageLama: { code: "KeyL", alt: true, label: "Alt+L", name: "Клин всей страницы: LaMa", category: "cleaning" },
   spotWhite: { code: "KeyW", label: "W", name: "Точечный клин: Белый", category: "cleaning" },
   spotLama: { code: "KeyL", label: "L", name: "Точечный клин: LaMa", category: "cleaning" },
-  brushSizeUp: { code: "ArrowUp", label: "↑", name: "Кисть: увеличить", category: "tools" },
-  brushSizeDown: { code: "ArrowDown", label: "↓", name: "Кисть: уменьшить", category: "tools" },
+  // Стрелки оставлены для прокрутки скана; размер кисти меняется Shift+колесом
+  // или слайдером в шапке. Пользователь может назначить свои клавиши.
+  brushSizeUp: { code: "", label: UNASSIGNED_HOTKEY_LABEL, name: "Кисть: увеличить", category: "tools" },
+  brushSizeDown: { code: "", label: UNASSIGNED_HOTKEY_LABEL, name: "Кисть: уменьшить", category: "tools" },
   toggleToolMode: { code: "KeyV", label: "V", name: "Инструмент: Box / Brush", category: "tools" },
   // Новые инструменты кисти по умолчанию без клавиш: пользователь назначает
   // их сам, а обновление не конфликтует с уже настроенными хоткеями.
@@ -380,6 +384,29 @@ export function loadHotkeys(fonts: MangaFontOption[] = getMangaFonts()): HotkeyC
       const bold = merged.toggleBold
       if (bold && bold.code === "KeyB" && !bold.ctrl && !bold.shift && !bold.alt) {
         merged.toggleBold = { ...DEFAULT_HOTKEYS.toggleBold }
+      }
+    }
+
+    // Миграция: стрелки вверх/вниз больше не меняют размер кисти (они
+    // прокручивают скан). Старые дефолтные бинды ArrowUp/ArrowDown очищаем,
+    // пользовательские нестандартные назначения сохраняем.
+    const legacyBrushSizeArrowMigrations: Array<
+      ["brushSizeUp" | "brushSizeDown", string]
+    > = [
+      ["brushSizeUp", "ArrowUp"],
+      ["brushSizeDown", "ArrowDown"],
+    ]
+    for (const [action, legacyCode] of legacyBrushSizeArrowMigrations) {
+      if (!parsed[action]) continue
+      const binding = merged[action]
+      if (
+        binding &&
+        binding.code === legacyCode &&
+        !binding.ctrl &&
+        !binding.shift &&
+        !binding.alt
+      ) {
+        merged[action] = { ...BASE_HOTKEYS[action] }
       }
     }
 

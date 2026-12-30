@@ -27,9 +27,10 @@ import { BatchChapterActions, type BatchAction } from "@/components/batch-chapte
 import { TranslatorHeader } from "@/components/translator-header"
 import { TranslationToolbar } from "@/components/translation-toolbar"
 import { TextBlocksList } from "@/components/text-blocks-list"
-import { HotkeysModal } from "@/components/hotkeys-modal"
-import { SettingsModal } from "@/components/settings-modal"
-import { StatisticsModal } from "@/components/statistics-modal"
+import {
+  ControlCenterModal,
+  type ControlCenterEntryTab,
+} from "@/components/control-center/control-center-modal"
 import { UiFeedbackHost } from "@/components/ui-feedback-host"
 import {
   applyChapterFontSize,
@@ -40,7 +41,7 @@ import {
   preloadAllModels,
   unloadAllModels,
 } from "@/lib/api"
-import { confirmAction, notifyError, notifySuccess, notifyWarning } from "@/lib/ui-feedback"
+import { confirmAction, notifyError, notifyInfo, notifySuccess, notifyWarning } from "@/lib/ui-feedback"
 import { useMangaFonts } from "@/lib/manga-fonts"
 import { useMangaHotkeys } from "@/hooks/use-manga-hotkeys"
 import { usePageBlocks } from "@/hooks/use-page-blocks"
@@ -87,12 +88,67 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
   // Активный инструмент вьювера: рамка бабла или кисть ретуши. Живёт здесь,
   // чтобы переключаться и кнопкой в шапке, и глобальным хоткеем (V).
   const [activeTool, setActiveTool] = useState<"box" | "brush">("box")
+  // Режим деформации текста (Photoshop-like Warp) для выделенного блока.
+  const [warpMode, setWarpMode] = useState(false)
   const [sidebarRefreshTrigger, setSidebarRefreshTrigger] = useState(0)
 
-  // Модальные окна
-  const [showHotkeysModal, setShowHotkeysModal] = useState(false)
-  const [showSettingsModal, setShowSettingsModal] = useState(false)
-  const [showStatisticsModal, setShowStatisticsModal] = useState(false)
+  // Единое окно «Центр управления»: открывается сразу на нужной вкладке.
+  const [controlCenterTab, setControlCenterTab] = useState<ControlCenterEntryTab | null>(null)
+
+  // Полноэкранный режим вьювера. Нативный Fullscreen API разворачивает весь
+  // документ редактора (включая модалки/уведомления), а layout-флаг скрывает
+  // окружающие панели. Если браузер запретил fullscreen, остаётся fallback
+  // «во всё окно» внутри приложения.
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const nativeFullscreenRef = useRef(false)
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      if (document.fullscreenElement) {
+        nativeFullscreenRef.current = true
+        setIsFullscreen(true)
+      } else if (nativeFullscreenRef.current) {
+        nativeFullscreenRef.current = false
+        setIsFullscreen(false)
+      }
+    }
+    document.addEventListener("fullscreenchange", handleFullscreenChange)
+    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange)
+  }, [])
+
+  // Fallback-режим без нативного fullscreen выходим по Esc вручную.
+  useEffect(() => {
+    if (!isFullscreen) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || nativeFullscreenRef.current) return
+      setIsFullscreen(false)
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [isFullscreen])
+
+  const handleToggleFullscreen = useCallback(() => {
+    if (isFullscreen) {
+      nativeFullscreenRef.current = false
+      setIsFullscreen(false)
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {})
+      }
+      return
+    }
+
+    setIsFullscreen(true)
+    const root = document.documentElement
+    if (typeof root.requestFullscreen === "function") {
+      void root
+        .requestFullscreen()
+        .then(() => {
+          nativeFullscreenRef.current = true
+        })
+        .catch(() => {
+          nativeFullscreenRef.current = false
+        })
+    }
+  }, [isFullscreen])
 
   // Прогрев моделей в VRAM/RAM (кнопка в шапке)
   const [isPreloadingModels, setIsPreloadingModels] = useState(false)
@@ -510,9 +566,48 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
 
   const uiLayerOpen = useUiLayerOpen()
 
+  const handleEnterWarp = useCallback(
+    (id?: string) => {
+      const targetId = id ?? blocks.selectedId
+      const target = blocks.textBlocks.find((b) => b.id === targetId)
+      if (!target || !target.rusText?.trim()) {
+        notifyInfo("Выделите облачко с переводом — деформация применяется к тексту блока.")
+        return
+      }
+      if (targetId && targetId !== blocks.selectedId) blocks.setSelectedId(targetId)
+      if (activeTool !== "box") setActiveTool("box")
+      setWarpMode(true)
+    },
+    [blocks.textBlocks, blocks.selectedId, blocks.setSelectedId, activeTool]
+  )
+
+  const handleToggleWarpMode = useCallback(() => {
+    if (warpMode) {
+      setWarpMode(false)
+      return
+    }
+    handleEnterWarp()
+  }, [warpMode, handleEnterWarp])
+
+  // Выход из деформации при смене страницы, уходе с Box или потере перевода.
+  useEffect(() => {
+    if (!warpMode) return
+    if (activeTool !== "box") {
+      setWarpMode(false)
+      return
+    }
+    const sel = blocks.textBlocks.find((b) => b.id === blocks.selectedId)
+    if (!sel || !sel.rusText?.trim()) setWarpMode(false)
+  }, [warpMode, activeTool, blocks.textBlocks, blocks.selectedId])
+
+  useEffect(() => {
+    setWarpMode(false)
+  }, [currentPage?.id])
+
   const handleToolChange = useCallback(
     (next: "box" | "brush") => {
       if (next === activeTool) return
+      if (next === "brush") setWarpMode(false)
       if (next === "box" && hasBrushDraftRef.current) {
         void (async () => {
           const ok = await confirmDiscardBrushDraft(
@@ -602,6 +697,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     onToggleViewMode: handleToggleViewMode,
     onToggleTypeset: actions.handleToggleTypeset,
     onToggleJapCheck: actions.handleToggleJapOverlay,
+    onToggleWarp: handleToggleWarpMode,
     onOcrBlock: actions.handleOcrSingleBlock,
     onSetClass: actions.handleSetBlockClass,
     onDeleteBlock: blocks.deleteBlock,
@@ -640,42 +736,48 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
         ))}
       </datalist>
 
-      <TranslatorHeader
-        currentPage={currentPage}
-        currentIndex={navigation.currentPageIdx}
-        totalPages={chapterPages.length}
-        currentChapterId={currentChapterId}
-        isSaving={blocks.isSaving}
-        isExporting={pipelines.isExporting}
-        isExportSuccess={pipelines.isExportSuccess}
-        isUnloadingModels={isUnloadingModels}
-        unloadMessage={unloadMessage}
-        onUnloadModels={handleUnloadModels}
-        isPreloadingModels={isPreloadingModels}
-        preloadMessage={preloadMessage}
-        onPreloadModels={handlePreloadModels}
-        onExportPage={pipelines.handleExportPage}
-        onSaveBlocks={() => blocks.saveBlocks(true)}
-        onPrevPage={navigation.handlePrevPage}
-        onNextPage={navigation.handleNextPage}
-        onOpenHotkeys={() => setShowHotkeysModal(true)}
-        onOpenSettings={() => setShowSettingsModal(true)}
-        onOpenStatistics={() => setShowStatisticsModal(true)}
-      />
+      {!isFullscreen && (
+        <TranslatorHeader
+          currentPage={currentPage}
+          currentIndex={navigation.currentPageIdx}
+          totalPages={chapterPages.length}
+          currentChapterId={currentChapterId}
+          isSaving={blocks.isSaving}
+          isExporting={pipelines.isExporting}
+          isExportSuccess={pipelines.isExportSuccess}
+          isUnloadingModels={isUnloadingModels}
+          unloadMessage={unloadMessage}
+          onUnloadModels={handleUnloadModels}
+          isPreloadingModels={isPreloadingModels}
+          preloadMessage={preloadMessage}
+          onPreloadModels={handlePreloadModels}
+          onExportPage={pipelines.handleExportPage}
+          onSaveBlocks={() => blocks.saveBlocks(true)}
+          onPrevPage={navigation.handlePrevPage}
+          onNextPage={navigation.handleNextPage}
+          onOpenHotkeys={() => setControlCenterTab("hotkeys")}
+          onOpenSettings={() => setControlCenterTab("settings")}
+          onOpenStatistics={() => setControlCenterTab("statistics")}
+        />
+      )}
 
-      <BatchChapterActions {...batchChapterProps} controller={batchActions} />
+      {!isFullscreen && (
+        <BatchChapterActions {...batchChapterProps} controller={batchActions} />
+      )}
 
       <div className="flex min-h-0 flex-1 overflow-hidden relative">
-        <Sidebar
-          currentPageId={currentPage?.id || null}
-          activePageUpdate={pageState.activePageUpdate}
-          refreshTrigger={sidebarRefreshTrigger}
-          onSelectPage={(page, pages) => navigation.handleSelectPage(page, false, pages)}
-          onChapterDeleted={handleChapterDeleted}
-          onDiskSynced={handleDiskSynced}
-          onTitleSelected={settings.handleTitleSelected}
-          onTitleDeleted={handleTitleDeleted}
-        />
+        <div className={isFullscreen ? "hidden" : "contents"}>
+          <Sidebar
+            currentPageId={currentPage?.id || null}
+            activePageUpdate={pageState.activePageUpdate}
+            refreshTrigger={sidebarRefreshTrigger}
+            onSelectPage={(page, pages) => navigation.handleSelectPage(page, false, pages)}
+            onChapterDeleted={handleChapterDeleted}
+            onDiskSynced={handleDiskSynced}
+            onTitleSelected={settings.handleTitleSelected}
+            onTitleDeleted={handleTitleDeleted}
+          />
+        </div>
 
         <ImageViewer
           imageSrc={activeImageSrc}
@@ -705,8 +807,12 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
           onBrushToolChange={handleBrushToolChange}
           onBrushDraftChange={handleBrushDraftChange}
           activeTool={activeTool}
+          warpMode={warpMode}
+          onToggleWarp={handleToggleWarpMode}
+          isFullscreen={isFullscreen}
           onToolChange={handleToolChange}
           onToggleViewMode={handleToggleViewMode}
+          onToggleFullscreen={handleToggleFullscreen}
           onSelect={blocks.setSelectedId}
           onDrawComplete={blocks.addOrUpdateDrawnBlock}
           onUpdateBlock={blocks.updateBlock}
@@ -716,20 +822,25 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
           onBrushClean={actions.handleBrushClean}
         />
 
-        <div
-          onMouseDown={startResizing}
-          className={[
-            "w-1.5 shrink-0 cursor-col-resize select-none transition-colors relative z-30 group",
-            isResizing ? "bg-indigo-500" : "bg-slate-800 hover:bg-indigo-500/70",
-          ].join(" ")}
-          title="Потяните, чтобы изменить ширину правой панели"
-        >
-          <div className="absolute inset-y-0 -left-1 -right-1" />
-        </div>
+        {!isFullscreen && (
+          <div
+            onMouseDown={startResizing}
+            className={[
+              "w-1.5 shrink-0 cursor-col-resize select-none transition-colors relative z-30 group",
+              isResizing ? "bg-indigo-500" : "bg-slate-800 hover:bg-indigo-500/70",
+            ].join(" ")}
+            title="Потяните, чтобы изменить ширину правой панели"
+          >
+            <div className="absolute inset-y-0 -left-1 -right-1" />
+          </div>
+        )}
 
         <section
-          style={{ width: `${panelWidth}px` }}
-          className="flex min-h-0 shrink-0 flex-col overflow-hidden bg-slate-950/60"
+          style={isFullscreen ? undefined : { width: `${panelWidth}px` }}
+          className={[
+            "min-h-0 shrink-0 flex-col overflow-hidden bg-slate-950/60",
+            isFullscreen ? "hidden" : "flex",
+          ].join(" ")}
         >
           <TranslationToolbar
             hasCurrentPage={Boolean(currentPage)}
@@ -772,23 +883,17 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
             onMoveUp={handleMoveBlockUp}
             onMoveDown={handleMoveBlockDown}
             onSpotClean={blocks.spotCleanBlock}
+            onEnterWarp={handleEnterWarp}
           />
         </section>
       </div>
 
-      {showHotkeysModal && <HotkeysModal onClose={() => setShowHotkeysModal(false)} />}
-
-      {showSettingsModal && (
-        <SettingsModal
-          onClose={() => setShowSettingsModal(false)}
+      {controlCenterTab && (
+        <ControlCenterModal
+          initialTab={controlCenterTab}
+          onClose={() => setControlCenterTab(null)}
           onSettingsUpdated={handleSettingsUpdated}
-        />
-      )}
-
-      {showStatisticsModal && (
-        <StatisticsModal
           currentChapterId={currentChapterId}
-          onClose={() => setShowStatisticsModal(false)}
         />
       )}
 

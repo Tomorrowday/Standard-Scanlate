@@ -31,6 +31,7 @@ export interface TextBlocksListProps {
   onMoveUp: (id: string) => void
   onMoveDown: (id: string) => void
   onSpotClean: (block: TextBlock, method: "auto" | "lama" | "white") => Promise<void>
+  onEnterWarp?: (id: string) => void
 }
 
 export function TextBlocksList({
@@ -54,6 +55,7 @@ export function TextBlocksList({
   onMoveUp,
   onMoveDown,
   onSpotClean,
+  onEnterWarp,
 }: TextBlocksListProps) {
   if (!currentPage) {
     return (
@@ -107,6 +109,7 @@ export function TextBlocksList({
           canMoveUp={index > 0}
           canMoveDown={index < textBlocks.length - 1}
           onSpotClean={onSpotClean}
+          onEnterWarp={onEnterWarp}
         />
       ))}
     </div>

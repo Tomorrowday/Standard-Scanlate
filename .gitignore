@@ -23,6 +23,7 @@ frontend/*/*.tsbuildinfo
 *.db-shm
 *.sqlite
 *.sqlite3
+!src/scanlate/translator/data/sfx_sounds.sqlite
 /logs/
 *.log
 /projects/

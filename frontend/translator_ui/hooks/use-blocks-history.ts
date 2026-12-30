@@ -14,7 +14,19 @@ interface HistorySnapshot {
 }
 
 function cloneBlocks(blocks: TextBlock[]): TextBlock[] {
-  return blocks.map((b) => ({ ...b }))
+  // Глубокая копия вложенных объектов (warp, japOffset, originalInkBox):
+  // иначе Undo/Redo делит мутируемые ссылки с текущими блоками.
+  return blocks.map((b) => ({
+    ...b,
+    warp: b.warp
+      ? {
+          ...b.warp,
+          grid: b.warp.grid ? b.warp.grid.map((p) => [p[0], p[1]] as [number, number]) : undefined,
+        }
+      : undefined,
+    japOffset: b.japOffset ? { ...b.japOffset } : undefined,
+    originalInkBox: b.originalInkBox ? { ...b.originalInkBox } : undefined,
+  }))
 }
 
 export interface UseBlocksHistoryProps {

@@ -17,6 +17,7 @@ PLATFORM_NAMES = {
     "kuragebunch": "Kurage Bunch",
     "championcross": "Champion Cross",
     "6b": "6B Manga",
+    "jumpplus": "Shonen Jump+",
     "other": "Другое",
 }
 
@@ -27,6 +28,7 @@ _FULLWIDTH = str.maketrans(
 
 _NUMBER_PATTERNS = [
     re.compile(r"第\s*(\d+(?:[.,]\d+)?)\s*[話话章回]"),
+    re.compile(r"(\d+(?:[.,]\d+)?)\s*[話话章回]"),
     re.compile(r"(?:chapter|chap\.?|ch\.?|episode|ep\.?|глава|гл\.?)\s*#?\s*(\d+(?:[.,]\d+)?)", re.I),
     re.compile(r"[【\[]\s*(\d+(?:[.,]\d+)?)\s*(?:話|话|章|回)"),
     re.compile(r"#\s*(\d+(?:[.,]\d+)?)"),
@@ -146,6 +148,8 @@ def detect_platform(url: str) -> str:
         return "championcross"
     if host == "6b-manga.com" or host.endswith(".6b-manga.com"):
         return "6b"
+    if host == "shonenjumpplus.com" or host.endswith(".shonenjumpplus.com"):
+        return "jumpplus"
     return "other"
 
 
@@ -163,7 +167,14 @@ def normalize_source_url(url: str, platform: str | None = None) -> str:
         match = re.search(r"/comic/(\d+)", parts.path)
         if match:
             return f"https://sp.manga.nicovideo.jp/comic/{match.group(1)}"
-    if platform in ("comicwalker", "yanmaga", "webry", "kuragebunch", "comicdays"):
+    if platform in (
+        "comicwalker",
+        "yanmaga",
+        "webry",
+        "kuragebunch",
+        "comicdays",
+        "jumpplus",
+    ):
         return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/") or "/", "", ""))
     if platform == "championcross":
         match = re.search(r"/series/([0-9a-zA-Z]+)", parts.path)

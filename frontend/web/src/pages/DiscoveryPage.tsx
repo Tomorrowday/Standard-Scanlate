@@ -29,6 +29,7 @@ const OFFICIAL_PLATFORMS: Platform[] = [
   "championcross",
   "nicovideo",
   "6b",
+  "jumpplus",
 ];
 
 function statusChipClass(status: string): string {

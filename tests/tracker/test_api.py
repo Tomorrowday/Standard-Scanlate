@@ -262,6 +262,11 @@ def test_new_platforms_detection_and_urls(client):
             "6b",
             "https://6b-manga.com/w/01M8ZW1DMXKEZD3E2EN4G5TX8E",
         ),
+        (
+            "https://shonenjumpplus.com/episode/14369603304938009871?foo=1",
+            "jumpplus",
+            "https://shonenjumpplus.com/episode/14369603304938009871",
+        ),
     ]
     for index, (url, platform, normalized) in enumerate(cases):
         created = create_series_via_api(

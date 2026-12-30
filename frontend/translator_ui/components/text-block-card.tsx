@@ -7,7 +7,7 @@
 
 import type { TextBlock } from "@/lib/types"
 import { useState, useRef, useEffect, useCallback, memo } from "react"
-import { WrapText, Languages, Pencil } from "lucide-react"
+import { WrapText, Languages, Pencil, Volume2 } from "lucide-react"
 import {
   analyzeBubbleJapText,
   DICT_GLOSSARY_UPDATED_EVENT,
@@ -17,6 +17,7 @@ import { TokenizedBubbleText } from "@/components/image-viewer/tokenized-bubble-
 import { BubbleStyleControls } from "@/components/text-block-card/bubble-style-controls"
 import { BlockCardHeader } from "@/components/text-block-card/block-card-header"
 import { useCardRusEditor } from "@/components/text-block-card/use-card-rus-editor"
+import { SfxHintPopup } from "@/components/sfx-hint-popup"
 
 export interface TextBlockCardProps {
   block: TextBlock
@@ -45,6 +46,7 @@ export interface TextBlockCardProps {
     block: TextBlock,
     method: "auto" | "lama" | "white"
   ) => Promise<void>
+  onEnterWarp?: (id: string) => void
 }
 
 export const TextBlockCard = memo(function TextBlockCard({
@@ -71,12 +73,15 @@ export const TextBlockCard = memo(function TextBlockCard({
   canMoveUp,
   canMoveDown,
   onSpotClean,
+  onEnterWarp,
 }: TextBlockCardProps) {
   const cardRef = useRef<HTMLElement>(null)
   const [localDictMode, setLocalDictMode] = useState(false)
   const [isEditingJapField, setIsEditingJapField] = useState(false)
   const [tokens, setTokens] = useState<TokenSpan[] | null>(null)
   const [glossaryTick, setGlossaryTick] = useState(0)
+  const [sfxHintsOpen, setSfxHintsOpen] = useState(false)
+  const isSfxBlock = block.class_id === 3 && Boolean(block.japText?.trim())
 
   // Стабильные обёртки с id внутри карточки: родитель передаёт неизменные
   // колбэки, поэтому React.memo не ломается.
@@ -94,6 +99,9 @@ export const TextBlockCard = memo(function TextBlockCard({
       onSpotClean ? onSpotClean(block, method) : Promise.resolve(),
     [onSpotClean, block]
   )
+  const handleEnterWarp = useCallback(() => {
+    onEnterWarp?.(blockId)
+  }, [onEnterWarp, blockId])
 
   const isDictActive = (showJapOverlay || localDictMode) && !isEditingJapField && Boolean(block.japText?.trim())
 
@@ -128,6 +136,16 @@ export const TextBlockCard = memo(function TextBlockCard({
       cardRef.current.scrollIntoView({ behavior: "auto", block: "nearest" })
     }
   }, [isSelected])
+
+  // При выборе SFX-блока подсказка открывается сразу — в том числе если
+  // перевод уже подставлен нейросетью. Кнопкой её можно свернуть/открыть снова.
+  useEffect(() => {
+    if (isSelected && isSfxBlock) {
+      setSfxHintsOpen(true)
+    } else if (!isSelected) {
+      setSfxHintsOpen(false)
+    }
+  }, [isSelected, isSfxBlock, block.id])
 
   useEffect(() => {
     const onGlossaryUpdate = () => setGlossaryTick((t) => t + 1)
@@ -176,6 +194,16 @@ export const TextBlockCard = memo(function TextBlockCard({
         canMoveDown={canMoveDown}
         onSpotClean={handleSpotClean}
       />
+
+      {isSfxBlock && sfxHintsOpen && (
+        <div className="mt-2">
+          <SfxHintPopup
+            japText={block.japText || ""}
+            currentRusText={block.rusText}
+            onPick={(value) => handleChange({ rusText: value, status: "translated" })}
+          />
+        </div>
+      )}
 
       <div className="mt-2 space-y-1.5">
         <div>
@@ -255,17 +283,38 @@ export const TextBlockCard = memo(function TextBlockCard({
         <div>
           <div className="flex items-center justify-between mb-0.5">
             <span className="block text-[9px] font-semibold uppercase tracking-wider text-slate-500">Russian</span>
-            {hasManualNewlines && (
-              <button
-                type="button"
-                onClick={handleClearManualBreaks}
-                className="flex items-center gap-0.5 rounded px-1 py-0.2 text-[9px] text-amber-300/90 hover:bg-amber-950/50 hover:text-amber-200 transition-colors"
-                title="Сбросить все ручные переносы строк (вернуть полный автоперенос)"
-              >
-                <WrapText className="h-2.5 w-2.5" />
-                <span>Авто-баланс</span>
-              </button>
-            )}
+            <div className="flex items-center gap-1">
+              {isSfxBlock && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setSfxHintsOpen((prev) => !prev)
+                  }}
+                  className={[
+                    "flex items-center gap-0.5 rounded px-1 py-0.2 text-[9px] font-medium transition-colors",
+                    sfxHintsOpen
+                      ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                      : "text-slate-400 hover:bg-slate-700 hover:text-amber-200",
+                  ].join(" ")}
+                  title="Показать/скрыть варианты перевода SFX из словаря звуков"
+                >
+                  <Volume2 className="h-2.5 w-2.5" />
+                  <span>SFX варианты</span>
+                </button>
+              )}
+              {hasManualNewlines && (
+                <button
+                  type="button"
+                  onClick={handleClearManualBreaks}
+                  className="flex items-center gap-0.5 rounded px-1 py-0.2 text-[9px] text-amber-300/90 hover:bg-amber-950/50 hover:text-amber-200 transition-colors"
+                  title="Сбросить все ручные переносы строк (вернуть полный автоперенос)"
+                >
+                  <WrapText className="h-2.5 w-2.5" />
+                  <span>Авто-баланс</span>
+                </button>
+              )}
+            </div>
           </div>
           <textarea
             ref={rusTextareaRef}
@@ -299,6 +348,7 @@ export const TextBlockCard = memo(function TextBlockCard({
         autoFontScaleWithBase={autoFontScaleWithBase}
         actualFontSize={actualBaseFontSize}
         fitLimited={fitLimited}
+        onEnterWarp={onEnterWarp ? handleEnterWarp : undefined}
         onChange={handleChange}
       />
     </article>

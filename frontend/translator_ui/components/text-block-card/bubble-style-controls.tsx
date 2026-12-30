@@ -16,6 +16,7 @@ import {
   AlignLeft,
   AlignCenter,
   AlignRight,
+  Grid3x3,
 } from "lucide-react"
 import { useMangaFonts, withCurrentFontOption } from "@/lib/manga-fonts"
 import { useHotkeysConfig } from "@/hooks/use-manga-hotkeys"
@@ -38,6 +39,7 @@ import {
   resolveBubblePaddingValues,
 } from "@/lib/typeset/layout/bubble-padding"
 import { normalizeTextAlign } from "@/lib/typeset/layout/line-alignment"
+import { isWarpActive } from "@/lib/typeset/warp"
 import { TextColorPicker } from "@/components/text-block-card/text-color-picker"
 
 export interface BubbleStyleControlsProps {
@@ -48,6 +50,8 @@ export interface BubbleStyleControlsProps {
   actualFontSize?: number
   /** true, если текст упёрся в границы бабла и увеличивать его уже некуда. */
   fitLimited?: boolean
+  /** Войти в режим деформации текста на скане (если передан). */
+  onEnterWarp?: () => void
   onChange: (patch: Partial<TextBlock>) => void
 }
 
@@ -57,8 +61,10 @@ export function BubbleStyleControls({
   autoFontScaleWithBase = true,
   actualFontSize,
   fitLimited = false,
+  onEnterWarp,
   onChange,
 }: BubbleStyleControlsProps) {
+  const isWarped = isWarpActive(block.warp)
   const { hotkeys } = useHotkeysConfig()
   const mangaFonts = useMangaFonts()
   const globalPadding = useBubblePaddingSettings()
@@ -278,6 +284,28 @@ export function BubbleStyleControls({
               </button>
             ))}
           </div>
+
+          {onEnterWarp && (
+            <button
+              type="button"
+              onClick={onEnterWarp}
+              disabled={!block.rusText?.trim()}
+              className={[
+                "flex items-center gap-1 px-1.5 h-6 rounded text-[10px] font-medium border transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                isWarped
+                  ? "border-indigo-400 bg-indigo-600/40 text-indigo-100"
+                  : "border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200",
+              ].join(" ")}
+              title={
+                block.rusText?.trim()
+                  ? "Режим деформации текста: пресеты (дуга, сжатие, волна…) и свободная сетка 4×4"
+                  : "Сначала введите перевод — деформация применяется к тексту"
+              }
+            >
+              <Grid3x3 className="h-3 w-3" />
+              {isWarped ? "Warp ✓" : "Warp"}
+            </button>
+          )}
 
           <TextColorPicker
             value={block.textColor}

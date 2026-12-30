@@ -30,6 +30,7 @@ export interface UseMangaHotkeysProps {
   onToggleViewMode?: () => void
   onToggleTypeset?: () => void
   onToggleJapCheck?: () => void
+  onToggleWarp?: () => void
   onOcrBlock?: (block: TextBlock) => Promise<void> | void
   onSetClass?: (classId: number) => void
   onDeleteBlock: (id: string) => void
@@ -79,6 +80,7 @@ export function useMangaHotkeys(props: UseMangaHotkeysProps): void {
         onToggleViewMode: p.onToggleViewMode,
         onToggleTypeset: p.onToggleTypeset,
         onToggleJapCheck: p.onToggleJapCheck,
+        onToggleWarp: p.onToggleWarp,
         onOcrBlock: p.onOcrBlock,
         onSetClass: p.onSetClass,
         onDeleteBlock: p.onDeleteBlock,

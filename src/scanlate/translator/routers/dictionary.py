@@ -5,7 +5,7 @@
 Зависимости: fastapi, schemas.dictionary, services.dictionary
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from scanlate.translator.database import db_session
 from scanlate.translator.schemas.dictionary import (
     DictAnalyzeRequest,
@@ -24,6 +24,7 @@ from scanlate.translator.services.dictionary import (
 from scanlate.translator.services.page_service_ops.active_settings import (
     get_active_global_settings,
 )
+from scanlate.translator.services.sfx_dictionary import lookup_sfx_hints
 
 router = APIRouter(prefix="/api/dictionary", tags=["Dictionary"])
 
@@ -152,3 +153,14 @@ def lookup_word(req: DictLookupRequest):
 def upsert_glossary_term(req: DictGlossaryUpsertRequest):
     """Мгновенное добавление или обновление термина в глоссарии тайтла из карточки словаря."""
     return upsert_glossary_from_dict_endpoint(req)
+
+
+@router.get("/sfx")
+def lookup_sfx_endpoint(q: str = Query(default="", description="Японский SFX (катакана/хирагана)")):
+    """Подсказки по словарю звуков J-E-R_Sounds: варианты перевода и смысл (rough/exact)."""
+    query = (q or "").strip()
+    return {
+        "success": True,
+        "query": query,
+        "matches": lookup_sfx_hints(query) if query else [],
+    }

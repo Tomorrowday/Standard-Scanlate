@@ -62,6 +62,9 @@ class TextBlockItem(BaseModel):
     min_hyphens: Optional[bool] = True
     hanging_punctuation: Optional[bool] = True
     text_align: Optional[str] = "center"
+    # Деформация текста: JSON-строка TextWarp; None — не менять (старый клиент),
+    # "" — сбросить, JSON — записать.
+    warp: Optional[str] = None
     status: str = "new"
 
 

@@ -35,6 +35,10 @@ def test_parse_chapter_number_variants():
     assert parse_chapter_number("【#1】") == 1.0
     assert parse_chapter_number("【#2-1】") == 2.01
     assert parse_chapter_number("【#2-2】") == 2.02
+    # Shonen Jump+: «15話» без префикса «第».
+    assert parse_chapter_number("15話") == 15.0
+    assert parse_chapter_number("第1179話 〝ネロナ・イム降臨〟") == 1179.0
+    assert parse_chapter_number("イラスト回") is None
 
 
 def test_final_chapter_label_detection():
@@ -59,6 +63,7 @@ def test_platform_and_url_normalization():
     assert detect_platform("https://sp.manga.nicovideo.jp/comic/10001") == "nicovideo"
     assert detect_platform("https://pocket.shonenmagazine.com/title/01001/episode/100001") == "pocket"
     assert detect_platform("https://6b-manga.com/read/01M8ZW1DNRRCMEAVY43NJYX1ZK") == "6b"
+    assert detect_platform("https://shonenjumpplus.com/episode/14369603304938009871") == "jumpplus"
     assert detect_platform("https://example.com/manga") == "other"
 
     assert (
@@ -80,6 +85,10 @@ def test_platform_and_url_normalization():
     assert (
         normalize_source_url("https://6b-manga.com/read/01M8ZW1DNRRCMEAVY43NJYX1ZK")
         == "https://6b-manga.com/read/01M8ZW1DNRRCMEAVY43NJYX1ZK"
+    )
+    assert (
+        normalize_source_url("https://shonenjumpplus.com/episode/14369603304938009871?foo=1")
+        == "https://shonenjumpplus.com/episode/14369603304938009871"
     )
 
 

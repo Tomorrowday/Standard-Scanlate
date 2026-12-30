@@ -7,6 +7,7 @@ import re
 from typing import Dict, Any, Tuple, Optional, List
 from scanlate.translator.database import get_db
 from scanlate.translator.services.prompts import get_export_instructions
+from scanlate.translator.services.sfx_dictionary import sfx_hints_for_export
 from scanlate.translator.services.chapter_service_ops.folder_finder import scripts_dir_for_chapter_folder
 from scanlate.translator.logger import logger
 
@@ -86,6 +87,10 @@ def build_chapter_export_payloads(chapter_id: int) -> Tuple[str, str, str, str, 
         if speaker.strip():
             item["speaker"] = speaker
         item["raw"] = b["jap_text"] or ""
+        if block_type == "sfx":
+            sfx_hints = sfx_hints_for_export(b["jap_text"] or "")
+            if sfx_hints:
+                item["sfx_hints"] = sfx_hints
         ru_text = b["rus_text"] or ""
         if ru_text.strip():
             item["ru"] = ru_text

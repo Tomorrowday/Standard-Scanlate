@@ -108,6 +108,8 @@ def init_db():
                 cursor.execute(
                     "ALTER TABLE text_blocks ADD COLUMN text_align TEXT DEFAULT 'center'"
                 )
+            if "warp" not in tb_cols:
+                cursor.execute("ALTER TABLE text_blocks ADD COLUMN warp TEXT")
 
         # Переключатель «масштабировать авто-кегль от базового кегля тайтла».
         if _table_exists(cursor, "translator_titles"):

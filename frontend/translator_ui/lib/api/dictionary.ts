@@ -35,6 +35,23 @@ export interface TokenSpan {
   dict_entries: DictSense[]
 }
 
+export interface SfxHintEntry {
+  row: number
+  reading_katakana: string
+  reading_hiragana: string
+  reading_romaji: string
+  reading_ru: string
+  suggestions: string[]
+  rough: string
+  exact: string
+}
+
+export interface SfxLookupResponse {
+  success: boolean
+  query: string
+  matches: SfxHintEntry[]
+}
+
 export interface DictStatusResponse {
   success: boolean
   db_path: string
@@ -221,6 +238,36 @@ export async function upsertGlossaryFromDictionary(params: {
   )
   clearDictionaryAnalyzeCache()
   return data.item
+}
+
+const sfxLookupCache = new Map<string, Promise<SfxHintEntry[]>>()
+
+export async function lookupSfxHints(query: string): Promise<SfxHintEntry[]> {
+  const trimmed = (query || "").trim()
+  if (!trimmed) return []
+  const cached = sfxLookupCache.get(trimmed)
+  if (cached) return cached
+
+  const request = (async () => {
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/dictionary/sfx?q=${encodeURIComponent(trimmed)}`
+      )
+      const data = await handleApiResponse<SfxLookupResponse>(
+        res,
+        "Ошибка поиска в словаре звуков"
+      )
+      return data.matches || []
+    } catch {
+      // Не кэшируем сетевую ошибку, чтобы при следующем выборе блока запрос повторился.
+      sfxLookupCache.delete(trimmed)
+      return []
+    }
+  })()
+
+  if (sfxLookupCache.size > 500) sfxLookupCache.clear()
+  sfxLookupCache.set(trimmed, request)
+  return request
 }
 
 export async function getDictionaryStatus(): Promise<DictStatusResponse> {

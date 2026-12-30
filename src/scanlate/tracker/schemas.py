@@ -15,6 +15,7 @@ Platform = Literal[
     "kuragebunch",
     "championcross",
     "6b",
+    "jumpplus",
     "other",
 ]
 SeriesStatus = Literal["ongoing", "completed", "hiatus"]

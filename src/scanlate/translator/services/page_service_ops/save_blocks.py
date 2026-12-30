@@ -1,6 +1,7 @@
 # services/page_service_ops/save_blocks.py
 # Сохранение баблов страницы с валидацией координат и пересчётом статуса страницы
 
+import json
 import os
 import re
 from typing import List
@@ -34,6 +35,120 @@ def _normalize_color_or_none(value) -> str | None:
     return raw
 
 
+WARP_PRESETS = {
+    "none",
+    "arc",
+    "arcLower",
+    "arcUpper",
+    "arch",
+    "bulge",
+    "shellLower",
+    "shellUpper",
+    "flag",
+    "wave",
+    "fish",
+    "rise",
+    "fishEye",
+    "inflate",
+    "squeeze",
+    "twist",
+    "perspective",
+    "custom",
+}
+
+
+def _clamp_float(value, low: float, high: float, default: float = 0.0) -> float:
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return default
+    if num != num or num in (float("inf"), float("-inf")):
+        return default
+    return max(low, min(high, num))
+
+
+def normalize_warp_json(value) -> str | None:
+    """Нормализует деформацию текста в канонический JSON или None (без варпа).
+
+    Мусор/неизвестный пресет трактуются как отсутствие деформации, чтобы
+    сохранение страницы не падало из-за одного битого блока.
+    """
+    if value is None:
+        return None
+    raw = value
+    if isinstance(raw, dict):
+        data = raw
+    else:
+        text = str(raw).strip()
+        if not text:
+            return None
+        try:
+            data = json.loads(text)
+        except (TypeError, ValueError):
+            return None
+    if not isinstance(data, dict):
+        return None
+
+    preset = str(data.get("preset") or "none")
+    if preset not in WARP_PRESETS:
+        return None
+
+    flip_h = bool(data.get("flipH"))
+    flip_v = bool(data.get("flipV"))
+    bend = round(_clamp_float(data.get("bend"), -100.0, 100.0), 2)
+    distort_h = round(_clamp_float(data.get("distortH"), -100.0, 100.0), 2)
+    distort_v = round(_clamp_float(data.get("distortV"), -100.0, 100.0), 2)
+
+    def _normalize_points(raw, expected_count: int):
+        if not isinstance(raw, list) or len(raw) != expected_count:
+            return None
+        points = []
+        for point in raw:
+            if not isinstance(point, (list, tuple)) or len(point) != 2:
+                return None
+            try:
+                px = float(point[0])
+                py = float(point[1])
+            except (TypeError, ValueError):
+                return None
+            if not (px == px and py == py) or px in (float("inf"), float("-inf")) or py in (float("inf"), float("-inf")):
+                return None
+            points.append([
+                round(max(-1.5, min(2.5, px)), 4),
+                round(max(-1.5, min(2.5, py)), 4),
+            ])
+        return points
+
+    grid_val = None
+    quad_val = None
+    if preset == "custom":
+        grid_val = _normalize_points(data.get("grid"), 16)
+        if grid_val is None:
+            return None
+    elif preset == "perspective":
+        quad_val = _normalize_points(data.get("quad"), 4)
+        if quad_val is None:
+            return None
+    elif preset == "none":
+        if not flip_h and not flip_v:
+            return None
+        bend = distort_h = distort_v = 0.0
+
+    payload = {
+        "preset": preset,
+        "bend": bend,
+        "distortH": distort_h,
+        "distortV": distort_v,
+        "flipH": flip_h,
+        "flipV": flip_v,
+    }
+    if grid_val is not None:
+        payload["grid"] = grid_val
+    if quad_val is not None:
+        payload["quad"] = quad_val
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+
+
 def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
     with db_session() as cursor:
         cursor.execute("SELECT status, clean_path FROM pages WHERE id = ?", (page_id,))
@@ -45,7 +160,7 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
         # Если старый клиент/фронт не прислал original_font_size, не теряем
         # уже измеренное значение при перезаписи блоков страницы.
         cursor.execute(
-            "SELECT id, original_font_size, original_ink_box, stroke_color FROM text_blocks WHERE page_id = ?",
+            "SELECT id, original_font_size, original_ink_box, stroke_color, warp FROM text_blocks WHERE page_id = ?",
             (page_id,),
         )
         existing_orig = {
@@ -53,6 +168,7 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
                 row["original_font_size"],
                 row["original_ink_box"],
                 row["stroke_color"],
+                row["warp"],
             )
             for row in cursor.fetchall()
         }
@@ -85,8 +201,8 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
 
             raw_rot = float(b.rotation or 0.0)
             normalized_rot = ((raw_rot + 180.0) % 360.0) - 180.0
-            existing_orig_size, existing_ink_box, existing_stroke_color = existing_orig.get(
-                str(b.id), (None, None, None)
+            existing_orig_size, existing_ink_box, existing_stroke_color, existing_warp = existing_orig.get(
+                str(b.id), (None, None, None, None)
             )
             orig_font_size = (
                 b.original_font_size
@@ -104,15 +220,20 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
             else:
                 # Пустая строка — явный сброс на авто-контраст.
                 stroke_color_val = _normalize_color_or_none(b.stroke_color)
+            if b.warp is None:
+                # Старый клиент не прислал поле — сохраняем уже выбранную деформацию.
+                warp_val = existing_warp
+            else:
+                warp_val = normalize_warp_json(b.warp)
 
             cursor.execute(
                 """
                 INSERT OR REPLACE INTO text_blocks (
                     id, page_id, class_id, x, y, width, height, rotation, jap_text, rus_text, speaker, order_index,
                     font_size, original_font_size, original_ink_box, font_family, is_bold, is_italic, is_uppercase, has_stroke,
-                    text_color, stroke_color, shape, padding_mode, padding_x, padding_y, min_hyphens, hanging_punctuation, text_align, status
+                    text_color, stroke_color, shape, padding_mode, padding_x, padding_y, min_hyphens, hanging_punctuation, text_align, warp, status
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     b.id, page_id, class_id_val, clamped_x, clamped_y, clamped_w, clamped_h, round(normalized_rot, 2),
@@ -120,7 +241,7 @@ def save_page_blocks_service(page_id: int, blocks: List[TextBlockItem]) -> str:
                     current_order, b.font_size, orig_font_size, orig_ink_box, b.font_family, int(b.is_bold or False),
                     int(b.is_italic or False), int(b.is_uppercase or False),
                     int(b.has_stroke or False), text_color_val, stroke_color_val, shape_val, pad_mode,
-                    b.padding_x, b.padding_y, min_hyphens_val, hanging_punctuation_val, text_align_val, b.status
+                    b.padding_x, b.padding_y, min_hyphens_val, hanging_punctuation_val, text_align_val, warp_val, b.status
                 )
             )
 

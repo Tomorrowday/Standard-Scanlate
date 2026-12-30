@@ -31,6 +31,7 @@ export interface HotkeyDispatchContext {
   onToggleViewMode?: () => void
   onToggleTypeset?: () => void
   onToggleJapCheck?: () => void
+  onToggleWarp?: () => void
   onOcrBlock?: (block: TextBlock) => Promise<void> | void
   onSetClass?: (classId: number) => void
   onDeleteBlock: (id: string) => void
@@ -397,6 +398,12 @@ export function dispatchMangaHotkey(e: KeyboardEvent, ctx: HotkeyDispatchContext
   if (matchHotkey(e, hotkeys.toggleTextColor)) {
     e.preventDefault()
     ctx.onUpdateBlock(selectedId, { textColor: activeBlock.textColor === "white" ? "black" : "white" })
+    return true
+  }
+  if (matchHotkey(e, hotkeys.toggleWarp)) {
+    if (!ctx.onToggleWarp) return false
+    e.preventDefault()
+    ctx.onToggleWarp()
     return true
   }
 

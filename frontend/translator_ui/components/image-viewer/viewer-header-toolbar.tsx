@@ -3,7 +3,17 @@
 
 "use client"
 
-import { BoxSelect, Image as ImageIcon, Paintbrush, Sparkles } from "lucide-react"
+import {
+  BoxSelect,
+  Grid3x3,
+  Image as ImageIcon,
+  Maximize2,
+  Minimize2,
+  Paintbrush,
+  Sparkles,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react"
 import {
   BRUSH_WHEEL_MODIFIER_LABEL,
   type BrushMode,
@@ -11,6 +21,7 @@ import {
   type BrushWorkflow,
 } from "@/hooks/use-brush-tool"
 import { assignedHotkeyLabel, type HotkeyConfig } from "@/lib/hotkeys"
+import { MAX_VIEWER_ZOOM, MIN_VIEWER_ZOOM } from "@/lib/viewer-zoom"
 
 export interface ViewerHeaderToolbarProps {
   pageNumber?: number
@@ -24,11 +35,20 @@ export interface ViewerHeaderToolbarProps {
   viewMode: "original" | "clean"
   hasCleanScan: boolean
   hotkeys: HotkeyConfig
+  zoom: number
+  isFullscreen?: boolean
+  warpMode?: boolean
+  canWarp?: boolean
+  onToggleWarp?: () => void
   onToolChange: (tool: "box" | "brush") => void
   onBrushModeChange: (mode: BrushMode) => void
   onBrushWorkflowChange: (workflow: BrushWorkflow) => void
   onBrushResize: (delta: number) => void
   onToggleViewMode: () => void
+  onZoomIn: () => void
+  onZoomOut: () => void
+  onZoomReset: () => void
+  onToggleFullscreen?: () => void
 }
 
 function hotkeyTitleHint(hotkeys: HotkeyConfig, action: string): string {
@@ -48,12 +68,28 @@ export function ViewerHeaderToolbar({
   viewMode,
   hasCleanScan,
   hotkeys,
+  zoom,
+  isFullscreen = false,
+  warpMode = false,
+  canWarp = false,
+  onToggleWarp,
   onToolChange,
   onBrushModeChange,
   onBrushWorkflowChange,
   onBrushResize,
   onToggleViewMode,
+  onZoomIn,
+  onZoomOut,
+  onZoomReset,
+  onToggleFullscreen,
 }: ViewerHeaderToolbarProps) {
+  const brushSizeHotkeyHint = [
+    assignedHotkeyLabel(hotkeys.brushSizeUp),
+    assignedHotkeyLabel(hotkeys.brushSizeDown),
+  ]
+    .filter(Boolean)
+    .join("/")
+
   const brushHint =
     brushWorkflow === "deferred"
       ? brushTool === "eraser"
@@ -66,8 +102,8 @@ export function ViewerHeaderToolbar({
           : "Заливка: закрасьте область чистым чёрным цветом"
 
   return (
-    <header className="flex items-center justify-between border-b border-slate-800 px-5 py-3 shrink-0">
-      <div className="flex items-center gap-3">
+    <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-3 shrink-0">
+      <div className="flex flex-wrap items-center gap-3">
         <div>
           <h2 className="text-sm font-semibold text-slate-100">
             {pageNumber !== undefined ? `Page ${pageNumber}` : "Page Viewer"}
@@ -75,9 +111,11 @@ export function ViewerHeaderToolbar({
           <p className="text-xs text-slate-500">
             {activeTool === "brush"
               ? brushHint
-              : imageSrc
-                ? "Выделяйте баблы рамкой"
-                : "Выберите страницу"}
+              : warpMode
+                ? "Деформация текста: тяните узлы сетки или выберите пресет"
+                : imageSrc
+                  ? "Выделяйте баблы рамкой"
+                  : "Выберите страницу"}
           </p>
         </div>
 
@@ -114,6 +152,36 @@ export function ViewerHeaderToolbar({
               Brush
             </button>
           </div>
+        )}
+
+        {imageSrc && onToggleWarp && (
+          <button
+            type="button"
+            onClick={onToggleWarp}
+            disabled={!warpMode && !canWarp}
+            aria-pressed={warpMode}
+            className={[
+              "flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-all disabled:cursor-not-allowed disabled:opacity-40",
+              warpMode
+                ? "border-indigo-400 bg-indigo-600 text-white shadow-sm"
+                : "border-slate-800 bg-slate-950 text-slate-300 hover:bg-slate-800 hover:text-white",
+            ].join(" ")}
+            title={
+              warpMode
+                ? "Выйти из режима деформации (Esc)"
+                : canWarp
+                  ? `Деформация текста выделенного блока${hotkeys.toggleWarp?.label ? ` (${hotkeys.toggleWarp.label})` : ""}`
+                  : "Сначала выделите облачко с переводом — деформация применяется к тексту"
+            }
+          >
+            <Grid3x3 className="h-3.5 w-3.5" />
+            Деформация
+            {hotkeys.toggleWarp?.label && (
+              <kbd className="rounded bg-black/20 px-1 py-0.5 font-mono text-[10px] opacity-80">
+                {hotkeys.toggleWarp.label}
+              </kbd>
+            )}
+          </button>
         )}
 
         {activeTool === "brush" && imageSrc && (
@@ -204,7 +272,8 @@ export function ViewerHeaderToolbar({
         {activeTool === "brush" && imageSrc && (
           <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-xs">
             <span className="text-[11px] font-medium text-slate-400">
-              Размер ({hotkeys.brushSizeUp.label}/{hotkeys.brushSizeDown.label} или {BRUSH_WHEEL_MODIFIER_LABEL}+колесо):
+              Размер ({brushSizeHotkeyHint ? `${brushSizeHotkeyHint} или ` : ""}
+              {BRUSH_WHEEL_MODIFIER_LABEL}+колесо):
             </span>
             <input
               type="range"
@@ -220,32 +289,86 @@ export function ViewerHeaderToolbar({
       </div>
 
       {imageSrc && (
-        <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 p-1">
-          <button
-            onClick={onToggleViewMode}
-            disabled={!hasCleanScan && viewMode === "original"}
-            className={[
-              "flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-all",
-              viewMode === "original" ? "bg-slate-800 text-white shadow-sm" : "text-slate-400 hover:text-slate-200",
-            ].join(" ")}
-            title={`Показать исходный скан (${hotkeys.toggleViewMode.label})`}
-          >
-            <ImageIcon className="h-3.5 w-3.5 text-slate-400" />
-            Original
-          </button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 p-1">
+            <button
+              onClick={onToggleViewMode}
+              disabled={!hasCleanScan && viewMode === "original"}
+              className={[
+                "flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-all",
+                viewMode === "original" ? "bg-slate-800 text-white shadow-sm" : "text-slate-400 hover:text-slate-200",
+              ].join(" ")}
+              title={`Показать исходный скан (${hotkeys.toggleViewMode.label})`}
+            >
+              <ImageIcon className="h-3.5 w-3.5 text-slate-400" />
+              Original
+            </button>
 
-          <button
-            onClick={onToggleViewMode}
-            disabled={!hasCleanScan}
-            className={[
-              "flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-all disabled:opacity-40",
-              viewMode === "clean" ? "bg-purple-600 text-white shadow-sm" : "text-slate-400 hover:text-slate-200",
-            ].join(" ")}
-            title={hasCleanScan ? `Показать заклиненный скан (${hotkeys.toggleViewMode.label})` : "Сначала выполните клин"}
+            <button
+              onClick={onToggleViewMode}
+              disabled={!hasCleanScan}
+              className={[
+                "flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-all disabled:opacity-40",
+                viewMode === "clean" ? "bg-purple-600 text-white shadow-sm" : "text-slate-400 hover:text-slate-200",
+              ].join(" ")}
+              title={hasCleanScan ? `Показать заклиненный скан (${hotkeys.toggleViewMode.label})` : "Сначала выполните клин"}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-purple-300" />
+              Cleaned
+            </button>
+          </div>
+
+          <div
+            className="flex items-center gap-0.5 rounded-lg border border-slate-800 bg-slate-950 p-1"
+            title="Масштаб: Ctrl+колесо над сканом. 100% — по ширине окна. Пробел+перетаскивание или средняя кнопка — панорамирование."
           >
-            <Sparkles className="h-3.5 w-3.5 text-purple-300" />
-            Cleaned
-          </button>
+            <button
+              type="button"
+              onClick={onZoomOut}
+              disabled={zoom <= MIN_VIEWER_ZOOM + 1e-6}
+              className="rounded p-1.5 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white disabled:opacity-30"
+              title="Уменьшить (Ctrl+колесо вниз)"
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onZoomReset}
+              className="min-w-[48px] rounded px-1.5 py-1 font-mono text-[11px] text-slate-200 transition-colors hover:bg-slate-800 hover:text-white"
+              title="Сбросить масштаб на 100% (по ширине окна)"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={onZoomIn}
+              disabled={zoom >= MAX_VIEWER_ZOOM - 1e-6}
+              className="rounded p-1.5 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white disabled:opacity-30"
+              title="Увеличить (Ctrl+колесо вверх)"
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {onToggleFullscreen && (
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+              title={
+                isFullscreen
+                  ? "Выйти из полноэкранного режима (Esc)"
+                  : "Развернуть вьювер на весь экран"
+              }
+            >
+              {isFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+              {isFullscreen ? "Свернуть" : "Во весь экран"}
+            </button>
+          )}
         </div>
       )}
     </header>

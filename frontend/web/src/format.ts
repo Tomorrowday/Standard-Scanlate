@@ -10,6 +10,7 @@ export const PLATFORM_NAMES: Record<Platform, string> = {
   kuragebunch: "Kurage Bunch",
   championcross: "Champion Cross",
   "6b": "6B Manga",
+  jumpplus: "Shonen Jump+",
   other: "Другое",
 };
 
@@ -23,6 +24,7 @@ export const PLATFORM_OPTIONS: Array<{ value: Platform; label: string }> = [
   { value: "kuragebunch", label: "Kurage Bunch" },
   { value: "championcross", label: "Champion Cross" },
   { value: "6b", label: "6B Manga" },
+  { value: "jumpplus", label: "Shonen Jump+" },
   { value: "other", label: "Другое (без мониторинга)" },
 ];
 
@@ -44,6 +46,7 @@ export function detectPlatformCode(url: string): Platform | null {
     if (host.endsWith("kuragebunch.com")) return "kuragebunch";
     if (host.endsWith("championcross.jp")) return "championcross";
     if (host === "6b-manga.com" || host.endsWith(".6b-manga.com")) return "6b";
+    if (host === "shonenjumpplus.com" || host.endsWith(".shonenjumpplus.com")) return "jumpplus";
     return null;
   } catch {
     return null;

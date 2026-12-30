@@ -7,6 +7,7 @@
 import type { PageItem, TextBlock } from "../types"
 import { API_BASE_URL, handleApiResponse } from "./client"
 import { normalizeTextColor } from "../typeset/text-color"
+import { serializeTextWarp } from "../typeset/warp"
 
 /** Payload одного бабла для POST /api/pages/{id}/blocks. */
 export interface PageBlockPayload {
@@ -38,6 +39,7 @@ export interface PageBlockPayload {
   min_hyphens?: boolean
   hanging_punctuation?: boolean
   text_align?: "left" | "center" | "right"
+  warp?: string
   status: string
 }
 
@@ -88,6 +90,8 @@ export function toPageBlocksPayload(blocks: TextBlock[]): PageBlockPayload[] {
     min_hyphens: b.minHyphens !== undefined ? Boolean(b.minHyphens) : true,
     hanging_punctuation: b.hangingPunctuation !== undefined ? Boolean(b.hangingPunctuation) : true,
     text_align: b.textAlign === "left" || b.textAlign === "right" ? b.textAlign : "center",
+    // "" — явный сброс деформации; JSON — записать.
+    warp: serializeTextWarp(b.warp ?? null),
     status: b.status,
   }))
 }

@@ -211,6 +211,43 @@ describe("loadHotkeys: миграция KeyC -> Shift+C", () => {
     expect(merged[fontHotkeyActionId("CustomFont")].label).toBe("Ctrl+K")
   })
 
+  it("освобождает стрелки вверх/вниз от старого изменения размера кисти", () => {
+    storage.set(
+      HOTKEYS_STORAGE_KEY,
+      JSON.stringify({
+        brushSizeUp: { code: "ArrowUp", label: "↑", name: "Кисть: увеличить", category: "tools" },
+        brushSizeDown: { code: "ArrowDown", label: "↓", name: "Кисть: уменьшить", category: "tools" },
+      })
+    )
+
+    const loaded = loadHotkeys()
+    expect(loaded.brushSizeUp.code).toBe("")
+    expect(loaded.brushSizeDown.code).toBe("")
+    expect(loaded.brushSizeUp.label).toBe(UNASSIGNED_HOTKEY_LABEL)
+    expect(loaded.brushSizeDown.label).toBe(UNASSIGNED_HOTKEY_LABEL)
+  })
+
+  it("сохраняет нестандартные пользовательские бинды размера кисти", () => {
+    storage.set(
+      HOTKEYS_STORAGE_KEY,
+      JSON.stringify({
+        brushSizeUp: { code: "BracketRight", label: "]", name: "Кисть: увеличить", category: "tools" },
+        brushSizeDown: {
+          code: "ArrowDown",
+          shift: true,
+          label: "Shift+↓",
+          name: "Кисть: уменьшить",
+          category: "tools",
+        },
+      })
+    )
+
+    const loaded = loadHotkeys()
+    expect(loaded.brushSizeUp.code).toBe("BracketRight")
+    expect(loaded.brushSizeDown.code).toBe("ArrowDown")
+    expect(loaded.brushSizeDown.shift).toBe(true)
+  })
+
   it("удаляет устаревшие действия W&Del / L&Del из сохранённой раскладки", () => {
     storage.set(
       HOTKEYS_STORAGE_KEY,
@@ -364,6 +401,18 @@ describe("dispatchMangaHotkey", () => {
     const plusEvent = keyEvent({ code: "Equal" })
     expect(dispatchMangaHotkey(plusEvent, makeCtx({ onUpdateBlock }))).toBe(true)
     expect(onUpdateBlock).toHaveBeenCalledWith("b1", { fontSize: 15 })
+  })
+
+  it("не перехватывает стрелки вверх/вниз под изменение размера кисти по умолчанию", () => {
+    const onBrushResize = vi.fn()
+    for (const code of ["ArrowUp", "ArrowDown"]) {
+      const event = keyEvent({ code })
+      expect(dispatchMangaHotkey(event, makeCtx({ onBrushResize }))).toBe(false)
+      expect(wasPrevented(event)).toBe(false)
+    }
+    expect(onBrushResize).not.toHaveBeenCalled()
+    expect(DEFAULT_HOTKEYS.brushSizeUp.code).toBe("")
+    expect(DEFAULT_HOTKEYS.brushSizeDown.code).toBe("")
   })
 
   it("переключает страницы по Q/E", () => {

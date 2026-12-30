@@ -142,6 +142,8 @@ class TextBlock(Base):
     hanging_punctuation = Column(Integer, default=1)
     # Выравнивание строк: left | center | right.
     text_align = Column(Text, default="center")
+    # Деформация текста (JSON TextWarp: пресет/параметры или сетка 4x4); NULL — без деформации.
+    warp = Column(Text, nullable=True)
     status = Column(Text, default="new")
 
 

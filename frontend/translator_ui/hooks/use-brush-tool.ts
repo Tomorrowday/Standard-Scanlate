@@ -186,10 +186,15 @@ export function useBrushTool({
     const img = imgRef.current
     if (!canvas || !img) return
     if (isBrushPaintingRef.current) return
-    if (img.clientWidth > 0 && img.clientHeight > 0) {
-      if (canvas.width !== img.clientWidth || canvas.height !== img.clientHeight) {
-        canvas.width = img.clientWidth
-        canvas.height = img.clientHeight
+    // offsetWidth/Height включают рамку img: канвас позиционирован по
+    // внешнему краю страницы, поэтому его bitmap должен совпадать с ним,
+    // иначе при масштабировании кисть смещается относительно курсора.
+    const targetWidth = img.offsetWidth
+    const targetHeight = img.offsetHeight
+    if (targetWidth > 0 && targetHeight > 0) {
+      if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+        canvas.width = targetWidth
+        canvas.height = targetHeight
       }
     }
     // Размер canvas сбрасывает bitmap — восстанавливаем накопленную маску.

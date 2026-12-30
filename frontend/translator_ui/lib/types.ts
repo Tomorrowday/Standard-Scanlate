@@ -18,6 +18,47 @@ export type ExportFormat = "png" | "webp" | "avif"
 
 export type TextAntialiasingMode = "none" | "sharp" | "crisp" | "strong" | "smooth"
 
+export type WarpPreset =
+  | "none"
+  | "arc"
+  | "arcLower"
+  | "arcUpper"
+  | "arch"
+  | "bulge"
+  | "shellLower"
+  | "shellUpper"
+  | "flag"
+  | "wave"
+  | "fish"
+  | "rise"
+  | "fishEye"
+  | "inflate"
+  | "squeeze"
+  | "twist"
+  | "perspective"
+  | "custom"
+
+/** Точка сетки деформации в долях рамки блока (может выходить за 0..1). */
+export type WarpPoint = [number, number]
+
+export interface TextWarp {
+  preset: WarpPreset
+  /** Изгиб, -100..100. */
+  bend: number
+  /** Искажение по горизонтали, -100..100. */
+  distortH: number
+  /** Искажение по вертикали, -100..100. */
+  distortV: number
+  /** Отражение по горизонтали (влево-вправо). */
+  flipH?: boolean
+  /** Отражение по вертикали (вверх-вниз). */
+  flipV?: boolean
+  /** 16 точек сетки 4x4 (по строкам) в координатах текстовой области, для "custom". */
+  grid?: WarpPoint[]
+  /** 4 угла [TL, TR, BR, BL] в координатах текстовой области, для "perspective". */
+  quad?: WarpPoint[]
+}
+
 export interface OriginalInkBox {
   x: number
   y: number
@@ -63,6 +104,8 @@ export interface TextBlock {
   hangingPunctuation?: boolean
   /** Выравнивание строк текста внутри бабла. */
   textAlign?: TextAlign
+  /** Неразрушающая деформация текстового слоя (пресет + параметры или сетка 4x4). */
+  warp?: TextWarp
   japOffset?: { x: number; y: number }
 }
 

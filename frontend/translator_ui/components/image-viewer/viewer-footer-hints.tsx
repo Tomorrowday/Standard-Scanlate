@@ -17,6 +17,7 @@ export interface ViewerFooterHintsProps {
   brushMode: BrushMode
   brushWorkflow: BrushWorkflow
   brushTool: BrushPaintTool
+  warpMode?: boolean
   hotkeys: HotkeyConfig
 }
 
@@ -25,10 +26,13 @@ export function ViewerFooterHints({
   brushMode,
   brushWorkflow,
   brushTool,
+  warpMode = false,
   hotkeys,
 }: ViewerFooterHintsProps) {
   const applyLabel =
     brushMode === "white" ? "Залить белым" : brushMode === "black" ? "Залить чёрным" : "Очистить LaMa"
+  const brushSizeUpLabel = assignedHotkeyLabel(hotkeys.brushSizeUp)
+  const brushSizeDownLabel = assignedHotkeyLabel(hotkeys.brushSizeDown)
   const brushHotkeyEntries = [
     { action: "brushModeLama", text: "LaMa", color: "text-pink-300" },
     { action: "brushModeWhite", text: "White", color: "text-slate-200" },
@@ -54,6 +58,10 @@ export function ViewerFooterHints({
                 : `Маска: кисть | Закрасьте области, поправьте ластиком и нажмите «${applyLabel}».`
               : `Режим кисти: ${brushMode.toUpperCase()} | Закрасьте область и отпустите мышь.`}
           </span>
+        ) : warpMode ? (
+          <span className="truncate text-indigo-300 font-medium">
+            Деформация: тяните узлы сетки 4×4, выберите пресет или ползунки. Esc / «Готово» — выйти, деформация останется на тексте.
+          </span>
         ) : (
           <span className="truncate">8 точек для размера. Двойной клик — редактирование текста.</span>
         )}
@@ -63,14 +71,28 @@ export function ViewerFooterHints({
         {activeTool === "brush" ? (
           <>
             <span className="text-slate-400">Размер кисти:</span>
-            <kbd className="inline-flex items-center gap-0.5 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-pink-300 border border-slate-700">
-              {hotkeys.brushSizeUp.label}
-            </kbd>
-            больше
-            <kbd className="inline-flex items-center gap-0.5 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-pink-300 border border-slate-700">
-              {hotkeys.brushSizeDown.label}
-            </kbd>
-            меньше
+            {brushSizeUpLabel && (
+              <>
+                <kbd className="inline-flex items-center gap-0.5 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-pink-300 border border-slate-700">
+                  {brushSizeUpLabel}
+                </kbd>
+                больше
+              </>
+            )}
+            {brushSizeDownLabel && (
+              <>
+                <kbd className="inline-flex items-center gap-0.5 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-pink-300 border border-slate-700">
+                  {brushSizeDownLabel}
+                </kbd>
+                меньше
+              </>
+            )}
+            <span className="inline-flex items-center gap-1">
+              <kbd className="inline-flex items-center gap-0.5 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-pink-300 border border-slate-700">
+                {BRUSH_WHEEL_MODIFIER_LABEL}
+              </kbd>
+              +колесо
+            </span>
             <span className="mx-1 text-slate-700">|</span>
             {brushHotkeyEntries.length > 0 ? (
               brushHotkeyEntries.map((entry) => (
@@ -108,6 +130,15 @@ export function ViewerFooterHints({
             </kbd>{" "}
             LaMa
             <span className="mx-1 text-slate-700">|</span>
+            {hotkeys.toggleWarp?.label && (
+              <>
+                <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-indigo-300 border border-slate-700">
+                  {hotkeys.toggleWarp.label}
+                </kbd>{" "}
+                Warp
+                <span className="mx-1 text-slate-700">|</span>
+              </>
+            )}
             <span>Бабл:</span>
             <kbd className="rounded bg-slate-800 px-1 py-0.5 font-mono text-indigo-300 border border-slate-700">
               {hotkeys.toggleShape.label}
@@ -134,6 +165,17 @@ export function ViewerFooterHints({
           {hotkeys.toggleViewMode.label}
         </kbd>{" "}
         Scan
+        <span className="mx-1 text-slate-700">|</span>
+        <span>
+          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-300 border border-slate-700">
+            Ctrl
+          </kbd>
+          +колесо — масштаб,{" "}
+          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-300 border border-slate-700">
+            Space
+          </kbd>
+          +drag — сдвиг
+        </span>
       </div>
     </footer>
   )

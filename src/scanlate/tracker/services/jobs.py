@@ -33,6 +33,7 @@ CHECK_PLATFORMS = {
     "kuragebunch",
     "championcross",
     "6b",
+    "jumpplus",
 }
 ACTIVE_JOB_STATUSES = ("queued", "running")
 

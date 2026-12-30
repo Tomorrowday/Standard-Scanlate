@@ -62,6 +62,29 @@ describe("splitHangingPunctuation", () => {
     })
   })
 
+  it("выносит знаки в начале предложения: многоточие и прямые кавычки", () => {
+    expect(splitHangingPunctuation("…Привет", { maxChars: 3 })).toEqual({
+      leading: "…",
+      core: "Привет",
+      trailing: "",
+    })
+    expect(splitHangingPunctuation("...Привет", { maxChars: 3 })).toEqual({
+      leading: "...",
+      core: "Привет",
+      trailing: "",
+    })
+    expect(splitHangingPunctuation("\"Привет\"")).toEqual({
+      leading: "\"",
+      core: "Привет",
+      trailing: "\"",
+    })
+    expect(splitHangingPunctuation("?!Привет", { maxChars: 2 })).toEqual({
+      leading: "?!",
+      core: "Привет",
+      trailing: "",
+    })
+  })
+
   it("выносит открывающие кавычки/скобки и закрывающие вместе с точкой", () => {
     expect(splitHangingPunctuation("«Привет»")).toEqual({
       leading: "«",
@@ -133,6 +156,9 @@ describe("resolveHangingCenterShift", () => {
     expect(resolveHangingCenterShift(ctx, "«Привет")).toBeCloseTo(-5)
     expect(resolveHangingCenterShift(ctx, "«Привет»")).toBeCloseTo(0)
     expect(resolveHangingCenterShift(ctx, "моло-")).toBeCloseTo(5)
+    expect(resolveHangingCenterShift(ctx, "…Привет", { maxChars: 3 })).toBeCloseTo(-5)
+    expect(resolveHangingCenterShift(ctx, "\"Привет\"")).toBeCloseTo(0)
+    expect(resolveHangingCenterShift(ctx, "?!Привет", { maxChars: 2 })).toBeCloseTo(-10)
   })
 
   it("учитывает лимит знаков подряд и отключение", () => {

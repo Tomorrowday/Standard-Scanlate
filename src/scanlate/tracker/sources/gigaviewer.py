@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -22,6 +23,7 @@ GIGAVIEWER_SITES = {
     "webry": ("https://www.sunday-webry.com", "Sunday Webry"),
     "kuragebunch": ("https://kuragebunch.com", "Kurage Bunch"),
     "comicdays": ("https://comic-days.com", "Comic DAYS"),
+    "jumpplus": ("https://shonenjumpplus.com", "Shonen Jump+"),
 }
 
 
@@ -246,7 +248,14 @@ class GigaViewerAdapter:
             'meta[name="description"]'
         )
         if desc_meta and desc_meta.get("content"):
-            meta.description = clean_space(str(desc_meta.get("content")))[:2000] or None
+            description = clean_space(str(desc_meta.get("content")))
+            schedule_match = re.match(r"^\s*[<＜]([^>＞]+)[>＞]\s*", description)
+            if schedule_match:
+                schedule = clean_space(schedule_match.group(1))
+                description = description[schedule_match.end() :].strip()
+                if schedule and any(word in schedule for word in ("更新", "配信", "掲載")):
+                    meta.update_schedule = schedule
+            meta.description = description[:2000] or None
         if future:
             future.sort(key=lambda pair: pair[0])
             next_date, next_label = future[0]

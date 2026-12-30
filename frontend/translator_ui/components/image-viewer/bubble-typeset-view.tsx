@@ -5,8 +5,10 @@
 
 import type React from "react"
 import { useMemo } from "react"
-import type { TextBlock } from "@/lib/types"
+import type { TextBlock, TextWarp } from "@/lib/types"
 import type { EditAction } from "@/hooks/use-box-transform"
+import { DEFAULT_STROKE_WIDTH } from "@/lib/typeset/stroke"
+import { WarpedTextLayer } from "./warped-text-layer"
 import { fontFamilyCssStack } from "@/lib/font-registry"
 import {
   buildCanvasFont,
@@ -23,6 +25,7 @@ import {
   useHangingPunctuationSettings,
   usePageImageMetrics,
   useTextAntialiasingSettings,
+  type WarpFrame,
 } from "@/lib/typeset"
 import type { KerningMode } from "@/lib/types"
 import { buildTextStrokeShadow } from "@/lib/typeset/stroke"
@@ -106,6 +109,15 @@ export interface BubbleTypesetViewProps {
   finalScreenLineHeight: number
   /** Видимая толщина обводки на экране, px. */
   finalScreenStrokeWidth: number
+  /** Деформация текста (с учётом черновика перетаскивания). */
+  warp?: TextWarp | null
+  /** Плотная рамка текста (доли рамки блока) для сетки/деформации. */
+  warpFrame?: WarpFrame
+  /** Рисовать текст через Canvas-слой с деформацией вместо DOM-строк. */
+  showWarpCanvas?: boolean
+  defaultFontSize?: number
+  autoFontScaleWithBase?: boolean
+  strokeWidth?: number
   onMouseDown: (e: React.MouseEvent, action: EditAction) => void
   onDoubleClick: (e: React.MouseEvent) => void
   handles: React.ReactNode
@@ -130,6 +142,12 @@ export function BubbleTypesetView({
   finalScreenFontSize,
   finalScreenLineHeight,
   finalScreenStrokeWidth,
+  warp,
+  warpFrame,
+  showWarpCanvas = false,
+  defaultFontSize = 14,
+  autoFontScaleWithBase = true,
+  strokeWidth = DEFAULT_STROKE_WIDTH,
   onMouseDown,
   onDoubleClick,
   handles,
@@ -156,6 +174,12 @@ export function BubbleTypesetView({
     ? resolveBoldStrokeWidthPx(finalScreenFontSize)
     : 0
   const thickenStrokeWidth = strongStrokeWidth + boldStrokeWidth
+  // Стабильный объект для Canvas-слоя: перемещение блока (currentX/Y) и
+  // черновик деформации не должны менять ссылку и перерисовывать текст.
+  const layoutBox = useMemo(
+    () => ({ ...box, width: currentW, height: currentH }),
+    [box, currentW, currentH]
+  )
   const textAntialiasingStyle: React.CSSProperties =
     thickenStrokeWidth > 0
       ? {
@@ -226,6 +250,18 @@ export function BubbleTypesetView({
         </svg>
       )}
 
+      {showWarpCanvas && (
+        <WarpedTextLayer
+          box={layoutBox}
+          warp={warp}
+          frame={warpFrame}
+          defaultFontSize={defaultFontSize}
+          autoFontScaleWithBase={autoFontScaleWithBase}
+          strokeWidth={strokeWidth}
+        />
+      )}
+
+      {!showWarpCanvas && (
       <div
         className="relative z-10 flex flex-col justify-center w-full h-full pointer-events-none"
         style={{
@@ -282,6 +318,7 @@ export function BubbleTypesetView({
           )
         })}
       </div>
+      )}
 
       {handles}
     </div>

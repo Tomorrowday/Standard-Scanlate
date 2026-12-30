@@ -16,7 +16,7 @@ def get_downloader(platform: str) -> BaseDownloader:
     if platform == "yanmaga":
         from .yanmaga import YanMagaDownloader
         return YanMagaDownloader()
-    if platform in ("webry", "kuragebunch", "comicdays"):
+    if platform in ("webry", "kuragebunch", "comicdays", "jumpplus"):
         from .gigaviewer import GigaViewerDownloader
         return GigaViewerDownloader()
     if platform == "championcross":

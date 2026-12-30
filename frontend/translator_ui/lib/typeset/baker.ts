@@ -5,39 +5,23 @@
  */
 
 import type { TextBlock } from "../types"
+import { resolveWarpField, isWarpActive } from "./warp"
+import { drawWarpedLayer } from "./warp-render"
 import {
-  BASE_PAGE_HEIGHT,
-  layoutBubbleTextLines,
-  resolveBubbleMasterFontSize,
-} from "./layout"
-import { resolveEffectiveFontFamily } from "../font-registry"
-import { splitHangingPunctuation } from "./layout/hanging-punctuation"
-import { resolveBubbleTextFrame } from "./layout/bubble-padding"
-import {
-  allowedLineWidthFor,
-  normalizeTextAlign,
-  resolveLineAnchorBox,
-} from "./layout/line-alignment"
-import { drawTextWithKerning, measureTextWidth } from "./kerning"
-import { resolveKerningModeForBlock } from "./kerning-settings"
-import {
-  resolveBoldStrokeWidthPx,
-  resolveCanvasFontWeight,
-} from "./layout/font-weight"
-import { DEFAULT_STROKE_WIDTH, resolveCanvasStrokeLineWidth } from "./stroke"
-import { resolveEffectiveBubblePadding } from "./bubble-padding-settings"
+  drawBlockTextLocal,
+  renderBlockTextSourceLayer,
+  type BlockTextRenderEnv,
+} from "./block-text-render"
+import { DEFAULT_STROKE_WIDTH } from "./stroke"
 import { getHangingPunctuationSettings } from "./hanging-punctuation-settings"
+import { getBubblePaddingSettings } from "./bubble-padding-settings"
+import { getKerningSettingsSnapshot } from "./kerning-settings"
 import {
   applyTextAntialiasingToImageData,
   normalizeTextAntialiasingMode,
-  resolveStrongStrokeWidthPx,
   resolveTextAntialiasingBlurPx,
 } from "./text-antialiasing"
 import { getTextAntialiasingSettings } from "./text-antialiasing-settings"
-import {
-  resolveTextFillColor,
-  resolveTextStrokeColor,
-} from "./text-color"
 import { clampLineHeightRatio, DEFAULT_LINE_HEIGHT_RATIO } from "./line-height"
 import { getLineHeightSettings } from "./line-height-settings"
 
@@ -48,6 +32,13 @@ export interface CropRect {
   height: number
   rotation?: number
 }
+
+/** Поля исходного слоя вокруг рамки блока при деформации (доли рамки). */
+const WARP_SOURCE_MARGIN = 0.25
+/** Подшаги меша при экспорте на ячейку сетки деформации (качество итоговой картинки). */
+const WARP_EXPORT_SUBDIVISION = 8
+/** Суперсэмплинг исходного текстового слоя: при растяжении/сжатии буквы остаются чёткими. */
+const WARP_EXPORT_SOURCE_SCALE = 2
 
 // Переиспользуемый offscreen canvas для устранения утечек памяти DOM-узлов
 let sharedCropCanvas: HTMLCanvasElement | null = null
@@ -155,7 +146,6 @@ export async function bakePageBlob(
   const ctx = canvas.getContext("2d")
   if (!ctx) return null
 
-  const hangingSettings = getHangingPunctuationSettings()
   const antialiasingMode = normalizeTextAntialiasingMode(
     textAntialiasing !== undefined
       ? textAntialiasing
@@ -166,6 +156,19 @@ export async function bakePageBlob(
       ? lineHeight
       : getLineHeightSettings().ratio ?? DEFAULT_LINE_HEIGHT_RATIO
   )
+  const globalPadding = getBubblePaddingSettings()
+  const env: BlockTextRenderEnv = {
+    pageWidth: canvas.width,
+    pageHeight: canvas.height,
+    defaultFontSize,
+    autoFontScaleWithBase,
+    strokeWidth,
+    lineHeightRatio,
+    antialiasingMode,
+    kerningSettings: getKerningSettingsSnapshot(),
+    bubblePadding: { x: globalPadding.x, y: globalPadding.y },
+    hangingPunctuation: getHangingPunctuationSettings(),
+  }
 
   // Текст сначала рисуем на отдельном прозрачном слое: так можно применить
   // к краям букв порог/гамму/размытие, не затрагивая фон скана.
@@ -181,133 +184,44 @@ export async function bakePageBlob(
     const rawText = box.rusText || ""
     if (!rawText.trim()) continue
 
-    const displayText = box.isUppercase ? rawText.toUpperCase() : rawText
     const bx = box.x * canvas.width
     const by = box.y * canvas.height
     const bw = box.width * canvas.width
     const bh = box.height * canvas.height
     const rot = box.rotation || 0
-    const minHyphens = box.minHyphens !== undefined ? box.minHyphens : true
-    const fillColor = resolveTextFillColor(box.textColor)
-    const strokeColor = resolveTextStrokeColor(box.textColor, box.strokeColor)
-
-    const currentFontSize = resolveBubbleMasterFontSize(
-      box,
-      { naturalW: canvas.width, naturalH: canvas.height },
-      defaultFontSize,
-      box.width,
-      box.height,
-      autoFontScaleWithBase
-    )
-    const fontName = resolveEffectiveFontFamily(box.fontFamily || "v_CCFaceFront")
-
-    const padding = resolveEffectiveBubblePadding(box)
-    const kerningMode = resolveKerningModeForBlock(
-      box,
-      defaultFontSize,
-      autoFontScaleWithBase
-    )
-    const { lines, actualFontSize, lineHeight } = layoutBubbleTextLines(
-      textCtx,
-      displayText,
-      bw,
-      bh,
-      currentFontSize,
-      fontName,
-      box.shape || "rect",
-      padding.x,
-      padding.y,
-      box.isBold,
-      box.isItalic,
-      minHyphens,
-      {
-        classId: box.class_id ?? 0,
-        pageScale: canvas.height / BASE_PAGE_HEIGHT,
-        autoSize: box.fontSize === undefined,
-        lineHeightRatio,
-        kerningMode,
-      }
-    )
-
-    const totalHeight = lines.length * lineHeight
-    const startY = by + (bh - totalHeight) / 2 + lineHeight / 2
-    const centerX = bx + bw / 2
-    const centerY = by + bh / 2
-    const align = normalizeTextAlign(box.textAlign)
-    const shape = box.shape || "rect"
-    const isEllipse = shape === "ellipse"
-    const frame = resolveBubbleTextFrame(
-      bw,
-      bh,
-      shape,
-      box.class_id ?? 0,
-      padding.x,
-      padding.y
-    )
 
     textCtx.save()
     if (Math.abs(rot) >= 0.5) {
+      const centerX = bx + bw / 2
+      const centerY = by + bh / 2
       textCtx.translate(centerX, centerY)
       textCtx.rotate((rot * Math.PI) / 180)
       textCtx.translate(-centerX, -centerY)
     }
+    // Локальные координаты блока: (0, 0) — левый верхний угол рамки.
+    textCtx.translate(bx, by)
 
-    const fontStyle = box.isItalic ? "italic " : ""
-    const fontWeight = resolveCanvasFontWeight(box.isBold)
-    textCtx.font = `${fontStyle}${fontWeight}${actualFontSize}px '${fontName}', sans-serif`
-    textCtx.textAlign = "left"
-    textCtx.textBaseline = "middle"
-    const hangingEnabled = hangingSettings.enabled && box.hangingPunctuation !== false
-    const strongStrokeWidth =
-      antialiasingMode === "strong"
-        ? resolveStrongStrokeWidthPx(actualFontSize)
-        : 0
-    const boldStrokeWidth = box.isBold
-      ? resolveBoldStrokeWidthPx(actualFontSize)
-      : 0
-    const thickenStrokeWidth = boldStrokeWidth + strongStrokeWidth
-
-    const drawGlyph = (ctx: CanvasRenderingContext2D, text: string, gx: number, gy: number) => {
-      if (box.hasStroke) {
-        ctx.strokeStyle = strokeColor
-        ctx.lineWidth = resolveCanvasStrokeLineWidth(strokeWidth, canvas.height)
-        ctx.lineJoin = "round"
-        ctx.strokeText(text, gx, gy)
-      }
-      if (thickenStrokeWidth > 0) {
-        ctx.strokeStyle = fillColor
-        ctx.lineWidth = thickenStrokeWidth
-        ctx.lineJoin = "round"
-        ctx.strokeText(text, gx, gy)
-      }
-      ctx.fillStyle = fillColor
-      ctx.fillText(text, gx, gy)
-    }
-
-    lines.forEach((line, idx) => {
-      const ly = startY + idx * lineHeight
-      const allowedW = allowedLineWidthFor(frame, isEllipse, idx, lines.length, lineHeight)
-      const anchors = resolveLineAnchorBox(frame, isEllipse, bw, allowedW)
-      const lineWidth = measureTextWidth(textCtx, line, kerningMode)
-      let drawLeft = anchors.left
-      if (hangingEnabled) {
-        const { leading, core } = splitHangingPunctuation(line, {
-          maxChars: hangingSettings.maxChars,
+    if (isWarpActive(box.warp)) {
+      const field = resolveWarpField(box.warp)
+      const layer = renderBlockTextSourceLayer(box, env, {
+        scale: WARP_EXPORT_SOURCE_SCALE,
+        margin: WARP_SOURCE_MARGIN,
+      })
+      if (layer) {
+        drawWarpedLayer(textCtx, layer.canvas, field, layer.frame, {
+          sourceMargin: WARP_SOURCE_MARGIN,
+          subdivision: WARP_EXPORT_SUBDIVISION,
+          blockDestW: bw,
+          blockDestH: bh,
+          offsetX: 0,
+          offsetY: 0,
         })
-        const leadingW = leading ? measureTextWidth(textCtx, leading, kerningMode) : 0
-        const coreW = core ? measureTextWidth(textCtx, core, kerningMode) : 0
-        let coreLeft = anchors.left
-        if (align === "right") coreLeft = anchors.right - coreW
-        else if (align === "center") coreLeft = anchors.centerX - coreW / 2
-        drawLeft = coreLeft - leadingW
-      } else if (align === "right") {
-        drawLeft = anchors.right - lineWidth
-      } else if (align === "center") {
-        drawLeft = anchors.centerX - lineWidth / 2
+      } else {
+        drawBlockTextLocal(textCtx, box, env)
       }
-      const drawX = bx + drawLeft
-      drawTextWithKerning(textCtx, line, drawX, ly, drawGlyph, kerningMode)
-    })
+    } else {
+      drawBlockTextLocal(textCtx, box, env)
+    }
 
     textCtx.restore()
   }

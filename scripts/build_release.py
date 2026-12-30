@@ -104,6 +104,11 @@ INCLUDED_BUILD_DIRS = {
     "frontend/web/dist",
     "frontend/translator_ui/out",
 }
+# Встроенная SQLite-база словаря SFX должна попадать в релиз, несмотря на
+# общее исключение *.sqlite.
+BUNDLED_SQLITE_FILES = {
+    "src/scanlate/translator/data/sfx_sounds.sqlite",
+}
 # Базовый редактируемый промпт кладём в data/prompts/: в свежей распаковке
 # файл сразу на месте, а апдейтер не перезаписывает data/ (правки сохраняются).
 RELEASE_PROMPT_SOURCE = (
@@ -147,7 +152,7 @@ def collect_files(root: Path) -> list[Path]:
                 continue
             if relative.startswith("scripts/") and relative not in RELEASE_SCRIPTS:
                 continue
-            if path.suffix.lower() in EXCLUDED_SUFFIXES:
+            if path.suffix.lower() in EXCLUDED_SUFFIXES and relative not in BUNDLED_SQLITE_FILES:
                 continue
             if path.name == ".update_tmp" or path.name.endswith(".update_tmp"):
                 continue
