@@ -11,6 +11,7 @@ export const PLATFORM_NAMES: Record<Platform, string> = {
   championcross: "Champion Cross",
   "6b": "6B Manga",
   jumpplus: "Shonen Jump+",
+  tonarinoyj: "Tonari no Young Jump",
   other: "Другое",
 };
 
@@ -25,6 +26,7 @@ export const PLATFORM_OPTIONS: Array<{ value: Platform; label: string }> = [
   { value: "championcross", label: "Champion Cross" },
   { value: "6b", label: "6B Manga" },
   { value: "jumpplus", label: "Shonen Jump+" },
+  { value: "tonarinoyj", label: "Tonari no Young Jump" },
   { value: "other", label: "Другое (без мониторинга)" },
 ];
 
@@ -47,6 +49,7 @@ export function detectPlatformCode(url: string): Platform | null {
     if (host.endsWith("championcross.jp")) return "championcross";
     if (host === "6b-manga.com" || host.endsWith(".6b-manga.com")) return "6b";
     if (host === "shonenjumpplus.com" || host.endsWith(".shonenjumpplus.com")) return "jumpplus";
+    if (host === "tonarinoyj.jp" || host.endsWith(".tonarinoyj.jp")) return "tonarinoyj";
     return null;
   } catch {
     return null;
@@ -56,6 +59,23 @@ export function detectPlatformCode(url: string): Platform | null {
 export function detectPlatformHint(url: string): string | null {
   const code = detectPlatformCode(url);
   return code ? PLATFORM_NAMES[code] : null;
+}
+
+/**
+ * Название читалки для единой ссылки семейства Lib.
+ * Домены могут меняться (например, shlib.life), поэтому смотрим на узнаваемые части хоста
+ * и не требуем жёсткого совпадения.
+ */
+export function libSiteLabel(url: string): string {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    if (host.includes("mangalib")) return "MangaLib";
+    if (host.includes("hentailib")) return "HentaiLib";
+    if (host.includes("shlib") || host.includes("slashlib") || host.includes("slib")) return "SlashLib";
+  } catch {
+    // некорректный адрес — покажем общую подпись
+  }
+  return "Читалка";
 }
 
 function parseDateOnly(value: string): Date {
@@ -170,6 +190,8 @@ export const JOB_TYPE_NAMES: Record<string, string> = {
 export const JOB_STATUS_NAMES: Record<string, string> = {
   queued: "В очереди",
   running: "Выполняется",
+  cancelling: "Отмена…",
+  cancelled: "Отменено",
   succeeded: "Готово",
   failed: "Ошибка",
 };

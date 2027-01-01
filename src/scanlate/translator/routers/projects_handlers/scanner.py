@@ -4,14 +4,13 @@ from pathlib import Path
 from typing import Optional, Tuple, Set
 from fastapi import HTTPException
 from scanlate.translator.database import get_db
-from scanlate.translator.schemas import ScanProjectRequest, AddChapterRequest
+from scanlate.translator.schemas import ScanProjectRequest
 from scanlate.translator.config import natural_sort_key
 from scanlate.translator.logger import logger
 from scanlate.translator.services.library_paths import LibraryError, is_within, library_root
 from scanlate.translator.services.library_canonical import create_translator_chapter
 from scanlate.translator.services.library_import import (
     import_library_series,
-    import_new_chapters,
     import_new_project,
     rescan_library_project,
 )
@@ -236,40 +235,4 @@ def rescan_project(title_id: int):
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error(f"Ошибка рескана проекта {title_id}: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-def add_chapters_to_title(title_id: int, req: AddChapterRequest):
-    folder = Path(req.folder_path)
-    if not folder.exists() or not folder.is_dir():
-        raise HTTPException(status_code=400, detail="Папка не найдена или путь некорректен")
-
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("SELECT id, name FROM translator_titles WHERE id = ?", (title_id,))
-        title_row = cursor.fetchone()
-    if not title_row:
-        raise HTTPException(status_code=404, detail="Тайтл не найден")
-
-    try:
-        chapters = _discover_chapters(folder, req.chapter_number)
-        if not chapters:
-            raise LibraryError("В папке не найдено изображений")
-        result = import_new_chapters(title_id, chapters)
-        logger.info(
-            "В тайтл %s импортировано глав: %s, страниц: %s",
-            title_id, result["chapters_added"], result["pages_added"],
-        )
-        return {
-            "success": True,
-            "message": f"Добавлено глав: {result['chapters_added']}, страниц: {result['pages_added']}",
-            **result,
-        }
-    except LibraryError as e:
-        logger.warning("Отклонено добавление главы в тайтл %s: %s", title_id, e)
-        raise HTTPException(status_code=400, detail=str(e))
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Ошибка добавления главы в тайтл {title_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))

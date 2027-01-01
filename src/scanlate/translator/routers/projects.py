@@ -7,7 +7,6 @@ from typing import Optional
 from fastapi import APIRouter, Query
 from scanlate.translator.schemas import (
     ScanProjectRequest,
-    AddChapterRequest,
     GlossaryItemCreate,
     GlossaryItemUpdate,
     CharacterCreate,
@@ -41,12 +40,6 @@ def scan_project(req: ScanProjectRequest):
 def rescan_project(title_id: int):
     """Повторное сканирование папки тайтла с добавлением новых глав."""
     return _h.rescan_project(title_id)
-
-
-@router.post("/{title_id}/chapters")
-def add_chapters_to_title(title_id: int, req: AddChapterRequest):
-    """Добавить отдельную главу в тайтл."""
-    return _h.add_chapters_to_title(title_id, req)
 
 
 @router.get("")

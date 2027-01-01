@@ -16,7 +16,14 @@ from ..parsing import (
     parse_chapter_number,
     parse_slash_date,
 )
-from .base import AdapterContext, CheckResult, ReleaseInfo, SourceError, SourceMetadata
+from .base import (
+    AdapterContext,
+    CheckResult,
+    ReleaseInfo,
+    SourceError,
+    SourceMetadata,
+    resolve_release_numbers,
+)
 from .http import make_client
 
 
@@ -26,6 +33,33 @@ def _external_id(url: str) -> str:
     if len(segments) >= 3:
         return segments[-1]
     return hashlib.sha1(url.encode("utf-8")).hexdigest()[:16]
+
+
+def _episode_access(item: Any, text: str) -> str:
+    """Определяет доступность главы по разметке цены YanMaga.
+
+    Кампания «90 → 無料» (mod-episode-campaign) — это глава, временно
+    открытая для бесплатного чтения, поэтому считаем её бесплатной.
+    «初回無料» (by_first_time) и «無料» по ожиданию (by_wait) требуют
+    входа/билета/ожидания — такие главы считаем закрытыми.
+    """
+    price = item.select_one(".mod-episode-price") or item
+    if price.select_one(".by_first_time, .by_wait"):
+        return "locked"
+    if price.select_one(".mod-episode-campaign"):
+        return "free"
+    if price.select_one(".mod-episode-point--free"):
+        return "free"
+    if price.select_one(".mod-episode-point--normal, .mod-icon-point"):
+        return "locked"
+    is_free = item.get("data-is-free")
+    if is_free is not None:
+        return "free" if str(is_free).lower() == "true" else "locked"
+    if "無料" in text:
+        return "free"
+    if any(word in text for word in ("ポイント", "コイン", "購入", "有料")):
+        return "locked"
+    return "unknown"
 
 
 class YanMagaAdapter:
@@ -117,15 +151,7 @@ class YanMagaAdapter:
                 continue
 
             number = parse_chapter_number(label)
-            is_free = str(item.get("data-is-free", "")).lower() == "true"
-            if is_free:
-                access = "free"
-            elif "無料" in text:
-                access = "free"
-            elif any(word in text for word in ("ポイント", "コイン", "購入", "有料")):
-                access = "locked"
-            else:
-                access = "unknown"
+            access = _episode_access(item, text)
 
             releases.append(
                 ReleaseInfo(
@@ -142,6 +168,7 @@ class YanMagaAdapter:
 
         if not releases:
             raise SourceError("На странице YanMaga не найдено ни одной вышедшей главы")
+        resolve_release_numbers(releases)
 
         meta = SourceMetadata()
         cover = soup.select_one('meta[property="og:image"]')

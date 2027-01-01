@@ -56,6 +56,7 @@ export type HotkeyActionId =
   | "brushModeLama"
   | "brushModeWhite"
   | "brushModeBlack"
+  | "brushUnetMask"
   | "chapterDetectAll"
   | "chapterCleanAll"
   | "chapterExportAll"
@@ -241,6 +242,7 @@ const BASE_HOTKEYS: HotkeyConfig = {
   brushModeLama: { code: "", label: UNASSIGNED_HOTKEY_LABEL, name: "Кисть: режим LaMa", category: "tools" },
   brushModeWhite: { code: "", label: UNASSIGNED_HOTKEY_LABEL, name: "Кисть: заливка белым", category: "tools" },
   brushModeBlack: { code: "", label: UNASSIGNED_HOTKEY_LABEL, name: "Кисть: заливка чёрным", category: "tools" },
+  brushUnetMask: { code: "", label: UNASSIGNED_HOTKEY_LABEL, name: "Маска U-Net по LaMa-блокам", category: "tools" },
 
   // Действия с главой
   chapterDetectAll: { code: "KeyD", alt: true, label: "Alt+D", name: "Глава: Detect & OCR", category: "chapter" },

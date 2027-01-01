@@ -13,7 +13,14 @@ from ..parsing import (
     parse_slash_date,
 )
 from ..models import utcnow
-from .base import AdapterContext, CheckResult, ReleaseInfo, SourceError, SourceMetadata
+from .base import (
+    AdapterContext,
+    CheckResult,
+    ReleaseInfo,
+    SourceError,
+    SourceMetadata,
+    resolve_release_numbers,
+)
 from .http import make_client
 
 WORK_API = "https://comic-walker.com/api/contents/details/work"
@@ -132,6 +139,7 @@ class ComicWalkerAdapter:
 
         if not releases:
             raise SourceError("ComicWalker не вернул ни одной вышедшей главы")
+        resolve_release_numbers(releases)
 
         try:
             numeric_code = int(work_code.split("_")[1]) if "_" in work_code else None

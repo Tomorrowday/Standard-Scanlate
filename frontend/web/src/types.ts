@@ -9,6 +9,7 @@ export type Platform =
   | "championcross"
   | "6b"
   | "jumpplus"
+  | "tonarinoyj"
   | "other";
 export type SeriesStatus = "ongoing" | "completed" | "hiatus";
 
@@ -36,7 +37,7 @@ export interface CheckRun {
 export interface Job {
   id: number;
   type: "check_series" | "download_chapter" | string;
-  status: "queued" | "running" | "succeeded" | "failed" | string;
+  status: "queued" | "running" | "cancelling" | "cancelled" | "succeeded" | "failed" | string;
   series_id: number | null;
   chapter_id: number | null;
   progress: number;
@@ -61,6 +62,7 @@ export interface Chapter {
   title: string | null;
   kind: "regular" | "special" | string;
   official_url: string | null;
+  fallback_url: string | null;
   released: boolean;
   released_at: string | null;
   first_seen_at: string;
@@ -101,10 +103,17 @@ export interface SeriesSummary {
   platform: Platform;
   platform_name: string;
   source_url: string;
+  alternate_source_url: string | null;
+  alternate_platform: Platform | null;
+  alternate_platform_name: string | null;
   cover_url: string | null;
   status: SeriesStatus;
   is_tracked: boolean;
   auto_download_new: boolean;
+  archived: boolean;
+  sort_order: number;
+  lib_url: string | null;
+  shikimori_url: string | null;
   next_release: NextRelease | null;
   next_release_date: string | null;
   update_schedule: string | null;
@@ -197,13 +206,18 @@ export interface SeriesPayload {
   title_original: string;
   title_ru?: string | null;
   source_url: string;
+  alternate_source_url?: string | null;
   platform?: Platform | null;
+  alternate_platform?: Platform | null;
   cover_url?: string | null;
+  lib_url?: string | null;
+  shikimori_url?: string | null;
   description?: string | null;
   notes?: string | null;
   status?: SeriesStatus;
   is_tracked?: boolean;
   auto_download_new?: boolean;
+  archived?: boolean;
   next_release_date?: string | null;
   check_interval_minutes?: number | null;
 }
@@ -212,8 +226,11 @@ export interface SeriesDraft {
   title_original: string;
   title_ru?: string | null;
   source_url: string;
+  alternate_source_url?: string | null;
   platform?: Platform | "";
   cover_url?: string | null;
+  lib_url?: string | null;
+  shikimori_url?: string | null;
   description?: string | null;
   notes?: string | null;
   status?: SeriesStatus;

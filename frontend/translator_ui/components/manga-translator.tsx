@@ -15,8 +15,8 @@
  */
 
 import { useState, useCallback, useMemo, useEffect, useRef } from "react"
-import type { PageItem, ProjectTree, TitleSettings } from "@/lib/types"
-import { ImageViewer } from "@/components/image-viewer"
+import type { PageItem, ProjectTree, TextBlock, TitleSettings } from "@/lib/types"
+import { ImageViewer, type BrushAutoMaskRequest } from "@/components/image-viewer"
 import type {
   BrushMode,
   BrushPaintTool,
@@ -40,7 +40,9 @@ import {
   getPageCleanImageUrl,
   preloadAllModels,
   unloadAllModels,
+  runBrushUnetMask,
 } from "@/lib/api"
+import { selectLamaCleanBlocks } from "@/lib/auto-mask"
 import { confirmAction, notifyError, notifyInfo, notifySuccess, notifyWarning } from "@/lib/ui-feedback"
 import { useMangaFonts } from "@/lib/manga-fonts"
 import { useMangaHotkeys } from "@/hooks/use-manga-hotkeys"
@@ -199,6 +201,14 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
   }, [isUnloadingModels])
 
   const currentChapterId = currentPage?.chapter_id || chapterPages[0]?.chapter_id || null
+
+  // U-Net-маска по всем блокам, у которых в Smart Clean выбран LaMa.
+  const [autoMaskRequest, setAutoMaskRequest] = useState<BrushAutoMaskRequest | null>(null)
+  const [isAutoMaskProcessing, setIsAutoMaskProcessing] = useState(false)
+  const autoMaskBusyRef = useRef(false)
+  const autoMaskSeqRef = useRef(0)
+  const autoMaskEligibleRef = useRef<TextBlock[]>([])
+  // Текущий список нужен и в hotkey-колбэке без переподписки; ref обновляется ниже.
 
   const { panelWidth, isResizing, startResizing } = usePanelResize()
   const settings = useMangaSettings()
@@ -362,6 +372,73 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     discardLastSnapshot: blocks.discardLastSnapshot,
     handlePageStatusUpdate: pageState.handlePageStatusUpdate,
   })
+
+  const autoMaskEligibleBlocks = useMemo(
+    () => selectLamaCleanBlocks(blocks.textBlocks, settings.globalSettings),
+    [blocks.textBlocks, settings.globalSettings]
+  )
+  autoMaskEligibleRef.current = autoMaskEligibleBlocks
+
+  const handleAutoMaskHandled = useCallback((id: number) => {
+    setAutoMaskRequest((prev) => (prev && prev.id === id ? null : prev))
+  }, [])
+
+  const handleAutoMask = useCallback(async () => {
+    if (!currentPage || autoMaskBusyRef.current) return
+    const eligible = autoMaskEligibleRef.current
+    if (eligible.length === 0) {
+      notifyWarning("Нет блоков, у которых в Smart Clean выбран метод клина LaMa")
+      return
+    }
+    const targetPageId = currentPage.id
+    const payload = eligible.map((block) => ({
+      x: block.x,
+      y: block.y,
+      width: block.width,
+      height: block.height,
+      rotation: block.rotation || 0,
+    }))
+
+    // Сначала переключаем просмотр на Cleaned (пока маска ещё не добавлена):
+    // U-Net считает маску по тому же источнику, к которому применится кисть.
+    if (currentPage.clean_path && viewMode !== "clean" && !hasBrushDraftRef.current) {
+      actions.handleToggleViewMode()
+    }
+
+    autoMaskBusyRef.current = true
+    setIsAutoMaskProcessing(true)
+    try {
+      const res = await runBrushUnetMask(targetPageId, payload)
+      if (!blocks.isCurrentPage(targetPageId)) return
+
+      setActiveTool("brush")
+      setBrushWorkflow("deferred")
+      setBrushMode("lama")
+
+      if (res.success && !res.empty && res.mask_base64 && res.mask_rect) {
+        const id = ++autoMaskSeqRef.current
+        setAutoMaskRequest({
+          id,
+          pageId: targetPageId,
+          maskBase64: res.mask_base64,
+          maskRect: res.mask_rect,
+        })
+        notifySuccess(
+          `Маска U-Net построена (блоков: ${res.blocks_total ?? payload.length}). Поправьте кистью/ластиком и примените.`
+        )
+      } else {
+        notifyWarning("U-Net не нашла текст в выбранных блоках")
+      }
+    } catch (e) {
+      console.error("Ошибка U-Net-маски:", e)
+      if (blocks.isCurrentPage(targetPageId)) {
+        notifyError("Ошибка U-Net-маски: " + String(e))
+      }
+    } finally {
+      autoMaskBusyRef.current = false
+      setIsAutoMaskProcessing(false)
+    }
+  }, [currentPage, viewMode, actions, blocks.isCurrentPage])
 
   // Смена глобального тоггла переносов принудительно применяется ко всем
   // баблам текущей главы (в БД и в открытой странице), чтобы старые блоки
@@ -712,6 +789,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     onBrushModeLama: () => handleSelectBrushMode("lama"),
     onBrushModeWhite: () => handleSelectBrushMode("white"),
     onBrushModeBlack: () => handleSelectBrushMode("black"),
+    onBrushUnetMask: () => void handleAutoMask(),
     onChapterDetectAll: batchActions.detectAll,
     onChapterCleanAll: () => batchActions.cleanChapter("auto"),
     onChapterExportAll: batchActions.exportAll,
@@ -806,6 +884,11 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
           onBrushWorkflowChange={handleBrushWorkflowChange}
           onBrushToolChange={handleBrushToolChange}
           onBrushDraftChange={handleBrushDraftChange}
+          autoMaskRequest={autoMaskRequest}
+          autoMaskBusy={isAutoMaskProcessing}
+          autoMaskEligibleCount={autoMaskEligibleBlocks.length}
+          onAutoMask={handleAutoMask}
+          onAutoMaskHandled={handleAutoMaskHandled}
           activeTool={activeTool}
           warpMode={warpMode}
           onToggleWarp={handleToggleWarpMode}
@@ -876,6 +959,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
             hasCleanScan={Boolean(currentPage?.clean_path)}
             fontBubble={settings.globalSettings.font_bubble}
             fontThought={settings.globalSettings.font_thought}
+            fontFreeText={settings.globalSettings.font_free_text}
             fontSfx={settings.globalSettings.font_sfx}
             onSelect={blocks.setSelectedId}
             onUpdate={blocks.updateBlock}

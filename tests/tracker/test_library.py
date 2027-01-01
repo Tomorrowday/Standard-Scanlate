@@ -104,6 +104,24 @@ def test_attach_raw_copies_into_library_and_delete_stage(client, tmp_path):
         assert sidecar["stages"]["raw"] is True
         assert sidecar["tracker_chapter_id"] == chapter["id"]
 
+        # Привязка папки сразу подключает главу к переводу без апскейла.
+        from scanlate.translator.models import Page as TranslatorPage
+        from scanlate.translator.models import TranslatorChapter
+
+        tch = session.scalar(
+            select(TranslatorChapter).where(
+                TranslatorChapter.canonical_chapter_id == chapter["id"]
+            )
+        )
+        assert tch is not None
+        pages = list(
+            session.scalars(
+                select(TranslatorPage).where(TranslatorPage.chapter_id == tch.id)
+            ).all()
+        )
+        assert [Path(p.file_path).name for p in pages] == ["001.png", "002.png"]
+        assert all(Path(p.file_path).parent == raw_dir for p in pages)
+
         # Удаление raw чистит папку и поля, не трогая флаги трекера
         chapter_row = session.get(Chapter, chapter["id"])
         chapter_row.downloaded = True

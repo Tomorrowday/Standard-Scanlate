@@ -15,6 +15,7 @@ from scanlate.discovery import (
     pocket,
     service,
     sixb,
+    tonarinoyj,
     webry,
     yanmaga,
 )
@@ -90,6 +91,7 @@ def test_discovery_meta_and_validation(client):
         "webry",
         "6b",
         "jumpplus",
+        "tonarinoyj",
     }
     assert all("официальный" in item["description"] or item["site_url"] for item in sources.values())
     assert sources["comicdays"]["site_url"] == "https://comic-days.com"
@@ -101,6 +103,8 @@ def test_discovery_meta_and_validation(client):
     assert sources["jumpplus"]["site_url"] == "https://shonenjumpplus.com"
     assert len(sources["jumpplus"]["feeds"]) > 1
     assert len(sources["jumpplus"]["days"]) == 7
+    assert sources["tonarinoyj"]["site_url"] == "https://tonarinoyj.jp"
+    assert len(sources["tonarinoyj"]["feeds"]) > 1
 
     assert client.get("/api/discovery/feed", params={"source": "unknown", "feed": "new"}).status_code == 400
     assert client.get("/api/discovery/feed", params={"source": "yanmaga", "feed": "unknown"}).status_code == 400
@@ -780,6 +784,166 @@ def test_jumpplus_parsing_and_feed(monkeypatch):
     by_kind = jumpplus.fetch_feed("one_shot", kind="one_shot", page=1, limit=10)
     assert [item["external_id"] for item in by_kind["items"]] == ["333"]
     ranking_feed = jumpplus.fetch_feed("ranking", page=1, limit=10)
+    assert ranking_feed["items"][0]["external_id"] == "9002"
+    assert ranking_feed["items"][0]["rank"] == 1
+
+
+def test_tonarinoyj_parsing_and_feed(monkeypatch):
+    series_html = """
+    <html><body>
+      <h2 class="series-title ongoing" id="連載中">連載中</h2>
+      <ul class="series-table-list">
+        <li class="subpage-table-list-item" id="series-9001">
+          <a href="https://tonarinoyj.jp/episode/111">
+            <div class="subpage-image-wrapper">
+              <img data-src="https://cdn.example/cover1.jpg" src="spacer.png" />
+            </div>
+            <p class="description"><span>Описание 1</span></p>
+            <h4 class="title">Первый тайтл</h4>
+            <p class="author">Автор 1</p>
+          </a>
+          <ul class="episode-link-container">
+            <li class="link-first-episode"><a href="https://tonarinoyj.jp/episode/111">第1話へ</a></li>
+            <li class="link-latest"><a href="https://tonarinoyj.jp/episode/112">最新話へ</a></li>
+          </ul>
+        </li>
+      </ul>
+      <h2 class="series-title ongoing" id="完結作品">完結作品</h2>
+      <ul class="series-table-list">
+        <li class="subpage-table-list-item" id="series-9002">
+          <a href="https://tonarinoyj.jp/episode/221">
+            <h4 class="title">Второй тайтл</h4>
+            <p class="author">Автор 2</p>
+          </a>
+        </li>
+      </ul>
+    </body></html>
+    """
+    cards = tonarinoyj._parse_series_page(series_html, kind="manga")
+    assert len(cards) == 2
+    assert cards[0]["id"] == "9001"
+    assert cards[0]["title"] == "Первый тайтл"
+    assert cards[0]["author"] == "Автор 1"
+    assert cards[0]["description"] == "Описание 1"
+    assert cards[0]["cover_url"] == "https://cdn.example/cover1.jpg"
+    assert cards[0]["latest_url"] == "https://tonarinoyj.jp/episode/112"
+    assert cards[0]["status"] == "ongoing"
+    assert cards[1]["status"] == "completed"
+
+    oneshot_html = """
+    <html><body>
+      <ul class="series-table-list">
+        <li class="subpage-table-list-item" id="series-333">
+          <a href="https://tonarinoyj.jp/episode/333">
+            <h4 class="title">Ваншот</h4>
+            <p class="author">Автор 3</p>
+          </a>
+        </li>
+      </ul>
+    </body></html>
+    """
+    oneshot_cards = tonarinoyj._parse_series_page(oneshot_html, kind="one_shot")
+    assert oneshot_cards[0]["kind"] == "one_shot"
+    assert oneshot_cards[0]["status_name"] == "Ваншот"
+
+    detail_html = """
+    <html><head>
+      <meta property="og:image" content="https://cdn.example/cover-big.jpg" />
+      <meta property="og:description" content="Описание тайтла" />
+      <script id="episode-json" type="application/json">
+        {"readableProduct": {"id": "111", "publishedAt": "2026-03-29T15:00:00Z",
+          "series": {"id": "9001", "title": "Первый тайтл"}}}
+      </script>
+    </head></html>
+    """
+    detail = tonarinoyj._parse_episode_detail(detail_html)
+    assert detail["series_id"] == "9001"
+    assert detail["aired_on"] == "2026-03-30"
+    assert detail["description"] == "Описание тайтла"
+    assert detail["cover_url"] == "https://cdn.example/cover-big.jpg"
+
+    ranking_html = """
+    <div class="koma-stream-ranking-list">
+      <ul class="koma-stream-ranking-list-block first-block">
+        <li><a href="/episode/111" style="background-image:url(https://cdn.example/rank1.jpg);"><span>Первый тайтл</span></a></li>
+      </ul>
+    </div>
+    """
+    ranking = tonarinoyj._parse_ranking_page(ranking_html)
+    assert len(ranking) == 1
+    assert ranking[0]["title"] == "Первый тайтл"
+    assert ranking[0]["url"] == "https://tonarinoyj.jp/episode/111"
+    assert ranking[0]["cover_url"] == "https://cdn.example/rank1.jpg"
+    assert ranking[0]["rank"] == 1
+
+    catalog = [
+        _item(
+            id="tonarinoyj:9001",
+            source="tonarinoyj",
+            source_name="Tonari no Young Jump",
+            external_id="9001",
+            title="Первый тайтл",
+            url="https://tonarinoyj.jp/episode/111",
+            aired_on="2026-03-30",
+            updated_at="2026-12-27",
+            kind="manga",
+            status="ongoing",
+        ),
+        _item(
+            id="tonarinoyj:9002",
+            source="tonarinoyj",
+            source_name="Tonari no Young Jump",
+            external_id="9002",
+            title="Второй тайтл",
+            url="https://tonarinoyj.jp/episode/221",
+            aired_on="2026-02-01",
+            updated_at="2026-11-20",
+            kind="manga",
+            status="ongoing",
+        ),
+        _item(
+            id="tonarinoyj:9100",
+            source="tonarinoyj",
+            source_name="Tonari no Young Jump",
+            external_id="9100",
+            title="Завершённый тайтл",
+            url="https://tonarinoyj.jp/episode/901",
+            kind="manga",
+            status="completed",
+        ),
+    ]
+    oneshots = [
+        _item(
+            id="tonarinoyj:333",
+            source="tonarinoyj",
+            source_name="Tonari no Young Jump",
+            external_id="333",
+            title="Ваншот",
+            url="https://tonarinoyj.jp/episode/333",
+            kind="one_shot",
+        )
+    ]
+    monkeypatch.setattr(tonarinoyj, "_load_series", lambda refresh=False: catalog)
+    monkeypatch.setattr(tonarinoyj, "_load_oneshots", lambda refresh=False: oneshots)
+    monkeypatch.setattr(
+        tonarinoyj,
+        "_load_ranking",
+        lambda refresh=False: [
+            {"id": "112", "url": "https://tonarinoyj.jp/episode/112", "title": "Второй тайтл", "rank": 1}
+        ],
+    )
+
+    newest = tonarinoyj.fetch_feed("new", page=1, limit=10)
+    assert [item["external_id"] for item in newest["items"]] == ["9001", "9002"]
+    latest = tonarinoyj.fetch_feed("all", sort="latest", page=1, limit=10)
+    assert [item["external_id"] for item in latest["items"]] == ["9001", "9002", "9100"]
+    finished = tonarinoyj.fetch_feed("finished", page=1, limit=10)
+    assert [item["external_id"] for item in finished["items"]] == ["9100"]
+    by_query = tonarinoyj.fetch_feed("new", query="второй", page=1, limit=10)
+    assert [item["external_id"] for item in by_query["items"]] == ["9002"]
+    by_kind = tonarinoyj.fetch_feed("one_shot", kind="one_shot", page=1, limit=10)
+    assert [item["external_id"] for item in by_kind["items"]] == ["333"]
+    ranking_feed = tonarinoyj.fetch_feed("ranking", page=1, limit=10)
     assert ranking_feed["items"][0]["external_id"] == "9002"
     assert ranking_feed["items"][0]["rank"] == 1
 

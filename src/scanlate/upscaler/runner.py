@@ -8,6 +8,10 @@ import shutil
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
+from PIL import Image
+
+from scanlate.core.image_modes import image_has_color
+
 from .backend import executable_prefix
 from .config import DEFAULT_PROFILE, IMAGE_EXTENSIONS, UpscalerError
 
@@ -129,6 +133,52 @@ def expected_output_names(input_files: Sequence[Path], format: str = "png") -> l
     return names
 
 
+def preserve_output_channel_layouts(
+    input_files: Sequence[str | Path],
+    output_dir: str | Path,
+) -> None:
+    """Вернуть выходным PNG ту же раскладку каналов, что была у исходника.
+
+    Бэкенд превращает цветной RGBA в RGB, а серые страницы — в L. Для
+    исходных RGBA-страниц сохраняем 32-битный RGBA, а серые страницы
+    оставляем одноканальными 8-битными.
+    """
+    target_dir = Path(output_dir)
+    for input_value in input_files:
+        source_path = Path(input_value)
+        output_path = target_dir / f"{source_path.stem}.png"
+        if not output_path.is_file():
+            continue
+        try:
+            with Image.open(source_path) as source:
+                source.load()
+                source_mode = source.mode
+                source_color = image_has_color(source)
+                source_alpha = None
+                if source_mode in ("RGBA", "LA") or "transparency" in source.info:
+                    source_alpha = source.convert("RGBA").getchannel("A")
+                    source_alpha.load()
+
+            with Image.open(output_path) as output:
+                output.load()
+                output_mode = output.mode
+                if not source_color:
+                    if output_mode != "L":
+                        output.convert("L").save(output_path, format="PNG")
+                    continue
+                if source_alpha is not None:
+                    if output_mode != "RGBA":
+                        rgba = output.convert("RGBA")
+                        if source_alpha.getextrema() != (255, 255):
+                            alpha = source_alpha.resize(rgba.size, Image.Resampling.LANCZOS)
+                            rgba.putalpha(alpha)
+                        rgba.save(output_path, format="PNG")
+                elif output_mode == "RGBA":
+                    output.convert("RGB").save(output_path, format="PNG")
+        except Exception:  # noqa: BLE001 - раскладка каналов не должна валить апскейл
+            continue
+
+
 def build_profile_args() -> list[str]:
     return list(DEFAULT_PROFILE["flags"])
 
@@ -214,6 +264,7 @@ __all__ = [
     "install_upscale_dir",
     "list_images",
     "natural_key",
+    "preserve_output_channel_layouts",
     "retouch_is_complete",
     "retouch_output_names",
     "select_input",

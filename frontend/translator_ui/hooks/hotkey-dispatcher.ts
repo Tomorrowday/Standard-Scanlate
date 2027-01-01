@@ -46,6 +46,7 @@ export interface HotkeyDispatchContext {
   onBrushModeLama?: () => void
   onBrushModeWhite?: () => void
   onBrushModeBlack?: () => void
+  onBrushUnetMask?: () => void
   onChapterDetectAll?: () => void
   onChapterCleanAll?: () => void
   onChapterExportAll?: () => void
@@ -184,6 +185,13 @@ export function dispatchMangaHotkey(e: KeyboardEvent, ctx: HotkeyDispatchContext
     if (ctx.onBrushModeBlack) {
       e.preventDefault()
       ctx.onBrushModeBlack()
+      return true
+    }
+  }
+  if (matchHotkey(e, hotkeys.brushUnetMask)) {
+    if (ctx.onBrushUnetMask) {
+      e.preventDefault()
+      ctx.onBrushUnetMask()
       return true
     }
   }

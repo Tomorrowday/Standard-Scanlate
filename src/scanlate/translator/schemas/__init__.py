@@ -8,7 +8,6 @@ from .blocks import (
 )
 from .projects import (
     ScanProjectRequest,
-    AddChapterRequest,
     UpdateTitleSettingsRequest,
     GlossaryItemCreate,
     GlossaryItemUpdate,
@@ -29,7 +28,6 @@ __all__ = [
     "TextBlockItem",
     "SavePageBlocksRequest",
     "ScanProjectRequest",
-    "AddChapterRequest",
     "UpdateTitleSettingsRequest",
     "GlossaryItemCreate",
     "GlossaryItemUpdate",

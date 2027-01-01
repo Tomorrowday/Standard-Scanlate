@@ -125,7 +125,7 @@ class BackgroundWorker:
                         settings = get_settings(session, self.config)
                     context = self._context(settings)
                     execute_job(self.db, context, job_id)
-                    self._handle_download_next_step(job_id)
+                    self._handle_download_followup(job_id)
 
                 now = time.monotonic()
                 if not did_work and now - self._last_schedule_check >= 20.0:
@@ -138,43 +138,32 @@ class BackgroundWorker:
                 logger.exception("Необработанная ошибка фонового воркера: %s", exc)
                 self._stop.wait(3.0)
 
-    def _handle_download_next_step(self, job_id: int) -> None:
-        """Выполняет выбранное действие после успешного скачивания главы."""
-        import json
-
+    def _handle_download_followup(self, job_id: int) -> None:
+        """После успешного скачивания подключает главу к переводу без апскейла."""
         from .library import connect_chapter_to_translation, resolve_library_root
-        from .models import Job
+        from .models import Job, Series
+        from .services.jobs import promote_next_auto_download
 
         with self.db.session() as session:
             job = session.get(Job, job_id)
             if job is None or job.type != "download_chapter" or job.status != "succeeded":
                 return
-            if job.chapter_id is None or not job.payload:
+            if job.series_id is not None:
+                series = session.get(Series, job.series_id)
+                if series is not None and series.auto_download_queue:
+                    promote_next_auto_download(session, series)
+            if job.chapter_id is None:
                 return
-            try:
-                payload = json.loads(job.payload)
-            except ValueError:
-                return
-            next_step = str(payload.get("next_step") or "none")
             chapter_id = int(job.chapter_id)
-            if next_step == "translation":
-                root = resolve_library_root(session, self.config)
-                try:
-                    connect_chapter_to_translation(
-                        session, root, chapter_id, mode="without_upscale"
-                    )
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning(
-                        "Глава %s скачана, но не подключена к переводу: %s", chapter_id, exc
-                    )
-            elif next_step == "upscale":
-                if self.upscaler is not None:
-                    try:
-                        self.upscaler.start_chapter(chapter_id)
-                    except Exception as exc:  # noqa: BLE001
-                        logger.warning(
-                            "Глава %s скачана, но апскейл не запущен: %s", chapter_id, exc
-                        )
+            root = resolve_library_root(session, self.config)
+            try:
+                connect_chapter_to_translation(
+                    session, root, chapter_id, mode="without_upscale"
+                )
+            except Exception as exc:  # noqa: BLE001 - перевод не должен отменять скачивание
+                logger.warning(
+                    "Глава %s скачана, но не подключена к переводу: %s", chapter_id, exc
+                )
 
     def _schedule_due(self) -> None:
         with self.db.session() as session:

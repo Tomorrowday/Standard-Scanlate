@@ -52,7 +52,7 @@ export function SidebarChapterTree({
         </div>
       ) : !projectTree || !projectTree.chapters || projectTree.chapters.length === 0 ? (
         <div className="p-4 text-center text-xs text-slate-600">
-          В этом тайтле пока нет глав. Нажмите «+ Глава» или «Скан», чтобы добавить.
+          В этом тайтле пока нет глав. Добавьте их через трекер или нажмите «Сверить».
         </div>
       ) : (
         <div className="space-y-1">

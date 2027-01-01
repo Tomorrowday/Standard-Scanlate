@@ -92,8 +92,8 @@ export function BrushMaskToolbar({
 
       <span className="text-[11px] text-slate-500">
         {hasMask
-          ? `Мазков в маске: ${maskStrokeCount}`
-          : "Закрасьте области кистью — они уйдут на очистку только по кнопке"}
+          ? `Элементов маски: ${maskStrokeCount}`
+          : "Закрасьте области кистью или постройте маску U-Net — они уйдут на очистку только по кнопке"}
       </span>
 
       <div className="ml-auto flex items-center gap-2">

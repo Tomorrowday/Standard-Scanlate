@@ -435,6 +435,7 @@ describe("хоткеи инструментов кисти", () => {
       "brushModeLama",
       "brushModeWhite",
       "brushModeBlack",
+      "brushUnetMask",
     ] as const) {
       expect(DEFAULT_HOTKEYS[action].code).toBe("")
       expect(DEFAULT_HOTKEYS[action].label).toBe(UNASSIGNED_HOTKEY_LABEL)
@@ -489,6 +490,30 @@ describe("хоткеи инструментов кисти", () => {
     expect(onBrushModeLama).toHaveBeenCalledTimes(1)
     expect(onBrushModeWhite).toHaveBeenCalledTimes(1)
     expect(onBrushModeBlack).toHaveBeenCalledTimes(1)
+  })
+
+  it("диспетчеризует пользовательский бинд U-Net-маски", () => {
+    const onBrushUnetMask = vi.fn()
+    const hotkeys: HotkeyConfig = {
+      ...DEFAULT_HOTKEYS,
+      brushUnetMask: { ...DEFAULT_HOTKEYS.brushUnetMask, code: "KeyU", label: "U" },
+    }
+    const ctx: HotkeyDispatchContext = {
+      hotkeys,
+      selectedId: null,
+      textBlocks: [],
+      defaultFontSize: 14,
+      onPrevPage: vi.fn(),
+      onNextPage: vi.fn(),
+      onSave: vi.fn(),
+      onDeleteBlock: vi.fn(),
+      onMoveBlock: vi.fn(),
+      onUpdateBlock: vi.fn(),
+      onBrushUnetMask,
+    }
+
+    expect(dispatchMangaHotkey(keyEvent({ code: "KeyU" }), ctx)).toBe(true)
+    expect(onBrushUnetMask).toHaveBeenCalledTimes(1)
   })
 
   it("сохраняет пользовательские бинды и не сбрасывает их новыми пустыми дефолтами", () => {

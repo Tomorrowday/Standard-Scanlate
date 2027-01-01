@@ -227,6 +227,7 @@ class GlobalSettings(Base):
     text_antialiasing = Column(Text, default="crisp")
     font_bubble = Column(Text, default="v_CCFaceFront")
     font_thought = Column(Text, default="v_CCFaceFront")
+    font_free_text = Column(Text, default="v_CCFaceFront")
     font_sfx = Column(Text, default="v_Mighty Zeo 2.0")
     lama_precision = Column(Text, default="fp32")
     lama_downscale = Column(Integer, default=0)

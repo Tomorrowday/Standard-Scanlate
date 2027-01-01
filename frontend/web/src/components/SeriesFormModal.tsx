@@ -17,8 +17,11 @@ interface FormState {
   title_original: string;
   title_ru: string;
   source_url: string;
+  alternate_source_url: string;
   platform: Platform | "";
   cover_url: string;
+  lib_url: string;
+  shikimori_url: string;
   description: string;
   status: SeriesStatus;
   is_tracked: boolean;
@@ -33,8 +36,11 @@ function emptyForm(): FormState {
     title_original: "",
     title_ru: "",
     source_url: "",
+    alternate_source_url: "",
     platform: "",
     cover_url: "",
+    lib_url: "",
+    shikimori_url: "",
     description: "",
     status: "ongoing",
     is_tracked: true,
@@ -50,8 +56,11 @@ function formFromSeries(series: SeriesDetail): FormState {
     title_original: series.title_original,
     title_ru: series.title_ru || "",
     source_url: series.source_url,
+    alternate_source_url: series.alternate_source_url || "",
     platform: series.platform,
     cover_url: series.cover_url || "",
+    lib_url: series.lib_url || "",
+    shikimori_url: series.shikimori_url || "",
     description: series.description || "",
     status: series.status,
     is_tracked: series.is_tracked,
@@ -68,8 +77,11 @@ function formFromDraft(draft: SeriesDraft): FormState {
     title_original: draft.title_original || "",
     title_ru: draft.title_ru || "",
     source_url: draft.source_url || "",
+    alternate_source_url: draft.alternate_source_url || "",
     platform: draft.platform ?? "",
     cover_url: draft.cover_url || "",
+    lib_url: draft.lib_url || "",
+    shikimori_url: draft.shikimori_url || "",
     description: draft.description || "",
     status: draft.status || "ongoing",
     is_tracked: draft.is_tracked ?? true,
@@ -85,6 +97,8 @@ export function SeriesFormModal({ open, initial, draft, onClose, onSaved }: Seri
   const [form, setForm] = useState<FormState>(emptyForm);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
 
   // Заполняем форму только в момент открытия, чтобы фоновое обновление
   // карточки во время активных задач не сбрасывало введённые поля.
@@ -92,8 +106,24 @@ export function SeriesFormModal({ open, initial, draft, onClose, onSaved }: Seri
     if (!open) return;
     setForm(initial ? formFromSeries(initial) : draft ? formFromDraft(draft) : emptyForm());
     setError(null);
+    setCoverFile(null);
+    setCoverPreview(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (coverPreview) URL.revokeObjectURL(coverPreview);
+    };
+  }, [coverPreview]);
+
+  const onCoverFileChange = (file: File | null) => {
+    setCoverFile(file);
+    setCoverPreview((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return file ? URL.createObjectURL(file) : null;
+    });
+  };
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -110,7 +140,10 @@ export function SeriesFormModal({ open, initial, draft, onClose, onSaved }: Seri
       title_original: form.title_original.trim(),
       title_ru: form.title_ru.trim() || null,
       source_url: form.source_url.trim(),
+      alternate_source_url: form.alternate_source_url.trim() || null,
       cover_url: form.cover_url.trim() || null,
+      lib_url: form.lib_url.trim() || null,
+      shikimori_url: form.shikimori_url.trim() || null,
       description: form.description.trim() || null,
       status: form.status,
       is_tracked: form.is_tracked,
@@ -125,9 +158,18 @@ export function SeriesFormModal({ open, initial, draft, onClose, onSaved }: Seri
     setBusy(true);
     setError(null);
     try {
-      const saved = initial
+      let saved = initial
         ? await api.patch<SeriesDetail>(`/series/${initial.id}`, payload)
         : await api.post<SeriesDetail>("/series", payload);
+      if (coverFile) {
+        try {
+          const data = new FormData();
+          data.append("file", coverFile);
+          saved = await api.upload<SeriesDetail>(`/series/${saved.id}/cover`, data);
+        } catch (uploadErr) {
+          toast.push(`Тайтл сохранён, но обложка не загрузилась: ${errorMessage(uploadErr)}`, "error");
+        }
+      }
       toast.push(initial ? "Тайтл сохранён" : "Тайтл добавлен");
       onSaved(saved);
       onClose();
@@ -139,6 +181,9 @@ export function SeriesFormModal({ open, initial, draft, onClose, onSaved }: Seri
   };
 
   const detected = form.source_url ? detectPlatformHint(form.source_url) : null;
+  const detectedAlternate = form.alternate_source_url
+    ? detectPlatformHint(form.alternate_source_url)
+    : null;
 
   return (
     <Modal
@@ -224,6 +269,23 @@ export function SeriesFormModal({ open, initial, draft, onClose, onSaved }: Seri
           ) : null}
         </label>
         <label className="field span-2">
+          <span>Дополнительный источник</span>
+          <input
+            value={form.alternate_source_url}
+            onChange={(event) => update("alternate_source_url", event.target.value)}
+            placeholder="https://... (необязательно)"
+            inputMode="url"
+          />
+          <small>
+            {detectedAlternate
+              ? `Определяется площадка: ${detectedAlternate}. `
+              : ""}
+            При проверке объединяются главы обоих источников. Для главы выбирается бесплатная ссылка, если она есть,
+            иначе — ссылка основного источника. Удобно, когда старые главы скачиваются по билету с одной площадки, а
+            новые бесплатные выходят на другой.
+          </small>
+        </label>
+        <label className="field span-2">
           <span>Ссылка на обложку</span>
           <input
             value={form.cover_url}
@@ -231,6 +293,68 @@ export function SeriesFormModal({ open, initial, draft, onClose, onSaved }: Seri
             placeholder="https://..."
             inputMode="url"
           />
+        </label>
+        <div className="field span-2">
+          <span>Обложка с ПК</span>
+          <div className="cover-upload-row">
+            {coverPreview || form.cover_url ? (
+              <div className="cover-upload-preview">
+                <img src={coverPreview || form.cover_url} alt="" />
+              </div>
+            ) : null}
+            <div className="cover-upload-controls">
+              <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                <Icon name="upload" size={14} />
+                {coverFile ? "Выбрать другую" : "Выбрать файл"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0] || null;
+                    onCoverFileChange(file);
+                    event.currentTarget.value = "";
+                  }}
+                />
+              </label>
+              {coverFile ? (
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => onCoverFileChange(null)}>
+                  <Icon name="x" size={14} />
+                  Убрать
+                </button>
+              ) : null}
+              {coverFile ? <span className="muted">{coverFile.name}</span> : null}
+            </div>
+          </div>
+          <small>
+            Файл сохранится в отдельной папке <code>cover</code> внутри папки тайтла и заменит ссылку на обложку.
+          </small>
+        </div>
+        <label className="field span-2">
+          <span>Ссылка на MangaLib / HentaiLib / SlashLib</span>
+          <input
+            value={form.lib_url}
+            onChange={(event) => update("lib_url", event.target.value)}
+            placeholder="https://mangalib.me/…, https://hentailib.me/… или https://shlib.life/…"
+            inputMode="url"
+          />
+          <small>
+            Одна ссылка на любое из семейства Lib-сайтов (MangaLib, HentaiLib, SlashLib) — они взаимоисключающие.
+            Появится в карточке тайтла как быстрая ссылка для перехода в новой вкладке.
+          </small>
+        </label>
+        <label className="field span-2">
+          <span>Ссылка на Shikimori</span>
+          <input
+            value={form.shikimori_url}
+            onChange={(event) => update("shikimori_url", event.target.value)}
+            placeholder="https://shikimori.io/mangas/…"
+            inputMode="url"
+          />
+          <small>
+            Отдельная быстрая ссылка на Shikimori. Проверяется только формат http(s), поэтому смена домена
+            (io, one и т. п.) ничего не сломает.
+          </small>
         </label>
         <label className="field span-2">
           <span>Описание</span>

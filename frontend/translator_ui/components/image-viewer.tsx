@@ -43,6 +43,13 @@ import { ViewerFooterHints } from "@/components/image-viewer/viewer-footer-hints
 import { BrushMaskToolbar } from "@/components/image-viewer/brush-mask-toolbar"
 import { WarpToolbar, type WarpParamKey } from "@/components/image-viewer/warp-toolbar"
 
+export interface BrushAutoMaskRequest {
+  id: number
+  pageId: number
+  maskBase64: string
+  maskRect: BrushMaskRect
+}
+
 export interface ImageViewerProps {
   imageSrc: string | null
   pageId?: number | null
@@ -75,6 +82,12 @@ export interface ImageViewerProps {
   onBrushWorkflowChange: (workflow: BrushWorkflow) => void
   onBrushToolChange: (tool: BrushPaintTool) => void
   onBrushDraftChange?: (hasDraft: boolean) => void
+  /** Результат U-Net-маски для добавления в текущий набросок. */
+  autoMaskRequest?: BrushAutoMaskRequest | null
+  autoMaskBusy?: boolean
+  autoMaskEligibleCount?: number
+  onAutoMask?: () => void
+  onAutoMaskHandled?: (id: number) => void
   activeTool: "box" | "brush"
   /** Режим деформации текста выделенного блока. */
   warpMode?: boolean
@@ -145,6 +158,11 @@ export function ImageViewer({
   onBrushWorkflowChange,
   onBrushToolChange,
   onBrushDraftChange,
+  autoMaskRequest = null,
+  autoMaskBusy = false,
+  autoMaskEligibleCount = 0,
+  onAutoMask,
+  onAutoMaskHandled,
   activeTool,
   warpMode = false,
   onToggleWarp,
@@ -392,6 +410,7 @@ export function ImageViewer({
     handleBrushMouseLeave,
     handleApplyMask,
     handleClearMask,
+    handleAddRasterMask,
   } = useBrushTool({
     imgRef,
     pageId,
@@ -408,6 +427,24 @@ export function ImageViewer({
 
   const isBrushProcessingRef = useRef(isBrushProcessing)
   isBrushProcessingRef.current = isBrushProcessing
+
+  // Добавление U-Net-маски в набросок после успешного ответа бэкенда.
+  useEffect(() => {
+    if (!autoMaskRequest) return
+    const request = autoMaskRequest
+    let cancelled = false
+    void (async () => {
+      if (request.pageId !== pageId) {
+        onAutoMaskHandled?.(request.id)
+        return
+      }
+      await handleAddRasterMask(request.maskBase64, request.maskRect)
+      if (!cancelled) onAutoMaskHandled?.(request.id)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [autoMaskRequest, pageId, handleAddRasterMask, onAutoMaskHandled])
 
   // Ctrl+колесо — масштаб. Нативный не-пассивный слушатель нужен, чтобы
   // отменить встроенный зум браузера; Shift+колесо (размер кисти) обрабатывает
@@ -768,6 +805,9 @@ export function ImageViewer({
         brushWorkflow={brushWorkflow}
         brushTool={brushTool}
         brushBusy={isBrushProcessing}
+        autoMaskBusy={autoMaskBusy}
+        autoMaskEligibleCount={autoMaskEligibleCount}
+        onAutoMask={onAutoMask}
         brushSize={brushSize}
         viewMode={viewMode}
         hasCleanScan={hasCleanScan}

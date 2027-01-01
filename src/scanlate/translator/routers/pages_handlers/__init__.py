@@ -22,6 +22,7 @@ _MAP = {
     "undo_last_clean_step": "clean_page",
     "spot_clean_page": "spot_clean",
     "brush_clean_page": "brush_clean",
+    "brush_unet_mask_page": "brush_unet_mask",
     "save_translated_page": "translated_export",
     "open_translated_folder": "translated_export",
 }

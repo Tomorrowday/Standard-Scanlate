@@ -129,7 +129,8 @@ export function usePageActions({
 
       let fontFamily = globalSettings.font_bubble || "v_CCFaceFront"
       if (classId === 1) fontFamily = globalSettings.font_thought || "v_CCFaceFront"
-      if (classId === 2 || classId === 3) fontFamily = globalSettings.font_sfx || "v_Mighty Zeo 2.0"
+      if (classId === 2) fontFamily = globalSettings.font_free_text || "v_CCFaceFront"
+      if (classId === 3) fontFamily = globalSettings.font_sfx || "v_Mighty Zeo 2.0"
 
       updateBlock(selectedId, { class_id: classId, shape, fontFamily })
     },

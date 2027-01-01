@@ -15,10 +15,15 @@ DEFAULT_PRESET = "manga"
 DEFAULT_FORMAT = "png"
 DEFAULT_SCALE = 2
 DEFAULT_FILENAME_TEMPLATE = "%filename%"
+# Считать цветной любую страницу с заметным цветом, даже если цвет занимает
+# небольшую часть листа (например, цветной логотип на серой странице).
+DEFAULT_GRAY_THRESHOLD = "1"
 DEFAULT_PROFILE_FLAGS: tuple[str, ...] = (
     "--no-config",
     "--preset",
     DEFAULT_PRESET,
+    "--gray-threshold",
+    DEFAULT_GRAY_THRESHOLD,
     "--format",
     DEFAULT_FORMAT,
     "--scale",

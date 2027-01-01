@@ -267,6 +267,11 @@ def test_new_platforms_detection_and_urls(client):
             "jumpplus",
             "https://shonenjumpplus.com/episode/14369603304938009871",
         ),
+        (
+            "https://tonarinoyj.jp/episode/13932016480028985383?foo=1",
+            "tonarinoyj",
+            "https://tonarinoyj.jp/episode/13932016480028985383",
+        ),
     ]
     for index, (url, platform, normalized) in enumerate(cases):
         created = create_series_via_api(

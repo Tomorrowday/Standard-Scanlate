@@ -45,6 +45,7 @@ export interface UseMangaHotkeysProps {
   onBrushModeLama?: () => void
   onBrushModeWhite?: () => void
   onBrushModeBlack?: () => void
+  onBrushUnetMask?: () => void
   onChapterDetectAll?: () => void
   onChapterCleanAll?: () => void
   onChapterExportAll?: () => void
@@ -95,6 +96,7 @@ export function useMangaHotkeys(props: UseMangaHotkeysProps): void {
         onBrushModeLama: p.onBrushModeLama,
         onBrushModeWhite: p.onBrushModeWhite,
         onBrushModeBlack: p.onBrushModeBlack,
+        onBrushUnetMask: p.onBrushUnetMask,
         onChapterDetectAll: p.onChapterDetectAll,
         onChapterCleanAll: p.onChapterCleanAll,
         onChapterExportAll: p.onChapterExportAll,

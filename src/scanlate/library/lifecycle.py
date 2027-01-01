@@ -251,6 +251,8 @@ def sync_chapter_folders_and_labels(
                 (sdir, target_dir if cdir_item == old_dir else cdir_item)
                 for sdir, cdir_item in index.chapter_dirs
             ]
+        # Освобождаем блокировку БД до записи sidecar на диск.
+        session.commit()
         refresh_chapter_sidecar(
             target_dir,
             root=root_path,
@@ -304,6 +306,8 @@ def sync_series_chapter_sources(session: Session, root: str | Path, series: Seri
             chapter.downloaded_at = date.today()
         if chapter.uid and stage in ("raw", "retouch", "upscale"):
             set_stage_state(session, chapter.uid, stage, "ready")
+        # Не держим блокировку записи SQLite, пока пишем sidecar на диск.
+        session.commit()
         refresh_chapter_sidecar(
             cdir,
             root=root_path,
@@ -314,6 +318,7 @@ def sync_series_chapter_sources(session: Session, root: str | Path, series: Seri
         changed += 1
     if changed:
         session.flush()
+        session.commit()
     # Имена папок и подписи в переводчике должны совпадать с актуальными
     # номерами/лейблами глав (в том числе после перенумерации источника).
     sync_chapter_folders_and_labels(session, root_path, series, index=index)
@@ -396,12 +401,16 @@ def consolidate_all_source_dirs(
         for op_stage, applied in (result.get("operations") or {}).items():
             if applied:
                 set_sidecar_operation(cdir, op_stage, True, root=root_path)
+        series_row = session.get(Series, chapter.series_id) if chapter is not None else None
+        # Коммитим изменения по главе и только потом пишем sidecar/переходим
+        # к следующей главе, чтобы не держать блокировку SQLite долго.
+        session.commit()
         refresh_chapter_sidecar(
             cdir,
             root=root_path,
             session=session,
             chapter=chapter,
-            series=session.get(Series, chapter.series_id) if chapter is not None else None,
+            series=series_row,
         )
 
     # Тома серий.
@@ -432,6 +441,7 @@ def consolidate_all_source_dirs(
                         set_sidecar_operation(vdir, op_stage, True, root=root_path)
                         if uid:
                             set_stage_state(session, uid, op_stage, "ready")
+                session.commit()
                 refresh_volume_sidecar_file(vdir, root_path)
     session.flush()
     return {
@@ -448,6 +458,7 @@ def connect_chapter_to_translation(
     chapter_id: int,
     *,
     mode: str = "auto",
+    chapter_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Явное подключение главы к переводу.
 
@@ -466,10 +477,20 @@ def connect_chapter_to_translation(
     series = session.get(Series, chapter.series_id)
     if series is None:
         raise LookupError("Тайтл главы не найден")
-    index = scan_library(root_path)
-    from .core import chapter_dir_existing
+    if chapter_dir is not None:
+        from .core import ensure_within_root
 
-    cdir = chapter_dir_existing(root_path, chapter, index, session=session)
+        candidate = Path(chapter_dir).expanduser()
+        if not candidate.is_absolute():
+            candidate = root_path / candidate
+        try:
+            candidate = ensure_within_root(candidate.resolve(strict=False), root_path)
+        except Exception:  # noqa: BLE001
+            candidate = None
+        cdir = candidate if candidate is not None and candidate.is_dir() else None
+    else:
+        index = scan_library(root_path)
+        cdir = chapter_dir_existing(root_path, chapter, index, session=session)
     if mode == "after_upscale":
         if cdir is None or not has_images(cdir / "raw"):
             raise ValueError("У главы нет исходных страниц raw для перевода.")
@@ -491,7 +512,11 @@ def connect_chapter_to_translation(
         cdir = ensure_chapter_dir(session, root_path, chapter, series=series, create=True)
     # Если связь уже есть — возвращаем её без дубля.
     result = ensure_translation_for_chapter(
-        session, root_path, chapter_id, source_stage=source_stage
+        session,
+        root_path,
+        chapter_id,
+        source_stage=source_stage,
+        source_chapter_dir=cdir,
     )
     refresh_chapter_sidecar(
         cdir, root=root_path, session=session, chapter=chapter, series=series

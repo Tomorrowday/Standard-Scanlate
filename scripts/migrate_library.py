@@ -414,9 +414,11 @@ def parse_chapter_number(raw: str | None) -> dict[str, Any]:
         if m:
             base = Decimal(m.group(1))
     if base is not None:
-        cm = re.search("[" + CIRCLED + "]", s)
+        # Кружок считается частью главы только сразу после «話»/«章»/«回»:
+        # в названиях вроде «第123話 ベルクローゼとモニカ②» он относится к сюжету.
+        cm = re.search(r"[話话章回]\s*([" + CIRCLED + "])", s)
         if cm:
-            idx = CIRCLED.index(cm.group(0)) + 1
+            idx = CIRCLED.index(cm.group(1)) + 1
             if base == base.to_integral_value():
                 base = Decimal(f"{int(base)}.{idx:02d}")
 

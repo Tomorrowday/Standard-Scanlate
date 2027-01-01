@@ -21,6 +21,7 @@ from .core import (
     IMAGE_EXTENSIONS,
     ensure_chapter_dir,
     ensure_uid,
+    ensure_within_root,
     refresh_chapter_sidecar,
 )
 
@@ -194,6 +195,7 @@ def ensure_translation_for_chapter(
     chapter_id: int,
     *,
     source_stage: str | None = None,
+    source_chapter_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Гарантирует наличие главы и страниц в переводчике для канонической главы.
 
@@ -211,11 +213,24 @@ def ensure_translation_for_chapter(
         raise LookupError("Тайтл главы не найден")
     title = ensure_translator_title_orm(session, root_path, series)
 
+    def resolve_chapter_dir() -> Path:
+        if source_chapter_dir is not None:
+            candidate = Path(source_chapter_dir).expanduser()
+            if not candidate.is_absolute():
+                candidate = root_path / candidate
+            try:
+                candidate = ensure_within_root(candidate.resolve(strict=False), root_path)
+            except Exception:  # noqa: BLE001
+                candidate = None
+            if candidate is not None and candidate.is_dir():
+                return candidate
+        return ensure_chapter_dir(session, root_path, chapter, series=series, create=True)
+
     existing = session.scalar(
         select(TranslatorChapter).where(TranslatorChapter.canonical_chapter_id == chapter.id)
     )
     if existing is not None:
-        chapter_dir = ensure_chapter_dir(session, root_path, chapter, series=series, create=True)
+        chapter_dir = resolve_chapter_dir()
         if existing.folder_path != str(chapter_dir):
             existing.folder_path = str(chapter_dir)
         desired_number = chapter.label or (
@@ -236,7 +251,7 @@ def ensure_translation_for_chapter(
             "rebound_pages": rebound,
         }
 
-    chapter_dir = ensure_chapter_dir(session, root_path, chapter, series=series, create=True)
+    chapter_dir = resolve_chapter_dir()
     sources = _chapter_translation_sources(chapter_dir, source_stage=source_stage)
     if not sources:
         raise ValueError(

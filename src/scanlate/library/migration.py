@@ -447,9 +447,10 @@ def migrate_structure(
     if not series_root.is_dir():
         return {"apply": bool(apply), "chapters": [], "summary": {"chapters": 0}}
 
-    conn = sqlite3.connect(str(db_path))
+    conn = sqlite3.connect(str(db_path), timeout=15.0)
     conn.row_factory = sqlite3.Row
     try:
+        conn.execute("PRAGMA busy_timeout=15000")
         chapter_dirs: list[Path] = []
         for series_dir in sorted(series_root.iterdir(), key=lambda p: natural_key(p.name)):
             chapters_dir = series_dir / "chapters"
@@ -489,9 +490,19 @@ def migrate_structure(
                 json.dumps({"root": str(root_path), "plans": plans}, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
-            try:
-                conn.execute("BEGIN IMMEDIATE")
-                for plan in plans:
+            # Каждую главу применяем отдельной короткой транзакцией, чтобы
+            # не держать блокировку записи SQLite на всю миграцию библиотеки.
+            for plan in plans:
+                has_updates = bool(
+                    plan["actions"]
+                    or plan["page_updates"]
+                    or plan["chapter_update"]
+                    or plan.get("translator_folder_updates")
+                )
+                if not has_updates:
+                    continue
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
                     for action in plan["actions"]:
                         _apply_actions([action], apply=True)
                     for update in plan["page_updates"]:
@@ -510,10 +521,11 @@ def migrate_structure(
                             "UPDATE translator_chapters SET folder_path = ? WHERE id = ?",
                             (upd["folder_path"], upd["id"]),
                         )
-                conn.execute("COMMIT")
-            except Exception:
-                conn.execute("ROLLBACK")
-                raise
+                    conn.execute("COMMIT")
+                except Exception:
+                    if conn.in_transaction:
+                        conn.execute("ROLLBACK")
+                    raise
             # Обновляем sidecar-файлы после успешных переносов.
             from .core import refresh_chapter_sidecar_file
 

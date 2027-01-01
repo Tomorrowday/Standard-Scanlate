@@ -21,3 +21,7 @@ class ConflictError(AppError):
 
 class LockedContentError(AppError):
     status_code = 423
+
+
+class JobCancelled(Exception):
+    """Задачу отменил пользователь во время выполнения."""

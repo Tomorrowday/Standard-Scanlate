@@ -1,11 +1,54 @@
 from __future__ import annotations
 
+import logging
+import time
 from contextlib import contextmanager
-from typing import Iterator
+from typing import Callable, Iterator, TypeVar
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+
+def is_locked_error(exc: BaseException) -> bool:
+    """True, если ошибка — временная блокировка SQLite другим соединением."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        message = str(current).lower()
+        if "database is locked" in message or "database table is locked" in message:
+            return True
+        orig = getattr(current, "orig", None)
+        if isinstance(orig, BaseException):
+            current = orig
+            continue
+        current = current.__cause__ or current.__context__
+    return False
+
+
+def run_with_db_retry(
+    operation: Callable[[], T],
+    *,
+    attempts: int = 4,
+    delay: float = 0.4,
+) -> T:
+    """Повторяет короткую операцию с БД, если SQLite временно заблокирован."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return operation()
+        except Exception as exc:  # noqa: BLE001 - проверяем именно блокировку SQLite
+            if not is_locked_error(exc) or attempt >= attempts:
+                raise
+            logger.warning(
+                "База данных занята (попытка %s/%s), повторяем операцию", attempt, attempts
+            )
+            time.sleep(delay)
+    raise AssertionError("unreachable")
 
 
 class Base(DeclarativeBase):
@@ -28,6 +71,7 @@ class Database:
                 cursor.execute("PRAGMA busy_timeout=15000")
                 if ":memory:" not in url:
                     cursor.execute("PRAGMA journal_mode=WAL")
+                    cursor.execute("PRAGMA synchronous=NORMAL")
                 cursor.close()
 
         self.SessionLocal = sessionmaker(bind=self.engine, expire_on_commit=False, autoflush=False)

@@ -92,6 +92,7 @@ def test_safe_migration_adds_missing_columns(tmp_path, monkeypatch):
         "hanging_punctuation",
         "hanging_punctuation_max_chars",
         "kerning_metric_below",
+        "font_free_text",
     } <= columns
 
 
@@ -137,13 +138,18 @@ def test_partial_settings_update_preserves_other_fields_and_invalidates_cache():
     assert float(after["detect_conf"]) == pytest.approx(0.42)
     # Поля, которые не передавались, обязаны сохраниться.
     assert after["font_sfx"] == before["font_sfx"]
+    assert after["font_free_text"] == before["font_free_text"]
     assert int(after["default_font_size"]) == int(before["default_font_size"])
 
     # Точечное обновление не должно сбрасывать ранее изменённые поля.
-    update_global_settings_endpoint(UpdateTitleSettingsRequest(font_thought="v_Augie"))
+    update_global_settings_endpoint(
+        UpdateTitleSettingsRequest(font_thought="v_Augie", font_free_text="Betina Script")
+    )
     final = get_active_global_settings()
     assert final["font_bubble"] == "Betina Script"
     assert final["font_thought"] == "v_Augie"
+    assert final["font_free_text"] == "Betina Script"
+    assert final["font_sfx"] == before["font_sfx"]
     assert float(final["detect_conf"]) == pytest.approx(0.42)
 
 

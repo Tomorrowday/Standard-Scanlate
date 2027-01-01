@@ -24,6 +24,7 @@ import {
   fmtDate,
   fmtDateShort,
   fmtDateTime,
+  libSiteLabel,
   nextReleaseSourceLabel,
   relativeTime,
   truncate,
@@ -128,7 +129,7 @@ export function SeriesDetailPage() {
   const [deletingVolume, setDeletingVolume] = useState<LibraryVolumeInfo | null>(null);
   const [deletingVolumeBusy, setDeletingVolumeBusy] = useState(false);
   const [ensuringChapter, setEnsuringChapter] = useState<number | null>(null);
-  const [attachMode, setAttachMode] = useState<"none" | "upscale" | "translation">("none");
+  const [coverUploading, setCoverUploading] = useState(false);
 
   const load = useCallback(
     async (silent = false) => {
@@ -161,16 +162,86 @@ export function SeriesDetailPage() {
 
   const openTranslation = async (chapter: Chapter) => {
     if (ensuringChapter !== null) return;
+    // Открываем вкладку сразу по клику (до запроса), чтобы браузер не заблокировал popup.
+    const tab = window.open("", "_blank");
+    if (tab) tab.opener = null;
     setEnsuringChapter(chapter.id);
     try {
       const res = await api.post<{ translator_title_id: number; translator_chapter_id: number }>(
         `/chapters/${chapter.id}/ensure-translation`,
       );
-      navigate(`/translation?title=${res.translator_title_id}&chapter=${res.translator_chapter_id}`);
+      const url = `/translator-ui/?title=${res.translator_title_id}&chapter=${res.translator_chapter_id}`;
+      if (tab && !tab.closed) {
+        tab.location.href = url;
+      } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
     } catch (err) {
+      if (tab && !tab.closed) tab.close();
       toast.push(errorMessage(err), "error");
     } finally {
       setEnsuringChapter(null);
+    }
+  };
+
+  const uploadCoverFile = async (file: File) => {
+    if (!series || coverUploading) return;
+    setCoverUploading(true);
+    try {
+      const data = new FormData();
+      data.append("file", file);
+      const updated = await api.upload<SeriesDetail>(`/series/${series.id}/cover`, data);
+      setSeries((current) => (current ? { ...current, ...updated } : updated));
+      toast.push("Обложка сохранена в папке тайтла");
+      await load(true);
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setCoverUploading(false);
+    }
+  };
+
+  const downloadAllRaw = async () => {
+    if (!series || pending["download-all-raw"]) return;
+    setPending((current) => ({ ...current, "download-all-raw": true }));
+    try {
+      const res = await api.post<{ created: number; skipped: number }>(
+        `/series/${series.id}/download-all-raw`,
+      );
+      toast.push(
+        res.created > 0
+          ? `Запущено скачивание raw: ${res.created}${res.skipped > 0 ? ` (пропущено ${res.skipped})` : ""}`
+          : "Нет доступных глав для скачивания raw",
+        res.created > 0 ? "success" : "info",
+      );
+      await load(true);
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setPending((current) => {
+        const copy = { ...current };
+        delete copy["download-all-raw"];
+        return copy;
+      });
+    }
+  };
+
+  const toggleArchived = async () => {
+    if (!series || pending.archive) return;
+    const next = !series.archived;
+    setPending((current) => ({ ...current, archive: true }));
+    try {
+      const updated = await api.patch<SeriesDetail>(`/series/${series.id}`, { archived: next });
+      setSeries((current) => (current ? { ...current, ...updated } : updated));
+      toast.push(next ? "Тайтл перенесён в архив" : "Тайтл возвращён из архива");
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setPending((current) => {
+        const copy = { ...current };
+        delete copy.archive;
+        return copy;
+      });
     }
   };
 
@@ -282,22 +353,14 @@ export function SeriesDetailPage() {
     }
   };
 
-  const startDownload = async (
-    chapter: Chapter,
-    nextStep: "none" | "upscale" | "translation" = "none",
-    overwrite = false,
-  ) => {
+  const startDownload = async (chapter: Chapter, overwrite = false) => {
     setBusy(`download:${chapter.id}`, true);
     try {
-      await api.post(`/chapters/${chapter.id}/download`, { next_step: nextStep, overwrite });
+      await api.post(`/chapters/${chapter.id}/download`, { overwrite });
       toast.push(
         overwrite
           ? `«${chapter.label}»: перекачивание поставлено в очередь`
-          : nextStep === "upscale"
-            ? `«${chapter.label}»: скачивание в очереди, затем апскейл и перевод`
-            : nextStep === "translation"
-              ? `«${chapter.label}»: скачивание в очереди, затем сразу в перевод без апскейла`
-              : `«${chapter.label}»: скачивание поставлено в очередь`,
+          : `«${chapter.label}»: скачивание в очереди, затем сразу в перевод`,
       );
       await load(true);
     } catch (err) {
@@ -310,7 +373,7 @@ export function SeriesDetailPage() {
   const confirmRedownload = async () => {
     if (!redownloadChapter) return;
     const target = redownloadChapter;
-    await startDownload(target, "none", true);
+    await startDownload(target, true);
     setRedownloadChapter(null);
   };
 
@@ -400,24 +463,12 @@ export function SeriesDetailPage() {
     if (!attachChapter || !attachPath.trim()) return;
     setAttaching(true);
     try {
-      const attached = await api.post<Chapter>(`/chapters/${attachChapter.id}/attach-raw`, {
+      await api.post<Chapter>(`/chapters/${attachChapter.id}/attach-raw`, {
         path: attachPath.trim(),
-        mode: attachMode,
       });
-      if (attachMode === "upscale") {
-        toast.push(
-          attached.upscale_error
-            ? `Папка привязана, но апскейл не запущен: ${attached.upscale_error}`
-            : "Папка привязана, апскейл запущен",
-        );
-      } else if (attachMode === "translation") {
-        toast.push("Папка привязана и глава подключена к переводу без апскейла");
-      } else {
-        toast.push("Папка с raw привязана к главе");
-      }
+      toast.push("Папка привязана и глава подключена к переводу");
       setAttachChapter(null);
       setAttachPath("");
-      setAttachMode("none");
       await load(true);
     } catch (err) {
       toast.push(errorMessage(err), "error");
@@ -492,6 +543,7 @@ export function SeriesDetailPage() {
           <div className="series-hero-badges">
             <PlatformBadge platform={series.platform} name={series.platform_name} />
             <span className="status-chip chip-muted">{SERIES_STATUS_NAMES[series.status] || series.status}</span>
+            {series.archived ? <span className="status-chip chip-muted">В архиве</span> : null}
             {!series.is_tracked ? <span className="status-chip chip-muted">Не отслеживается</span> : null}
             {series.last_check_status === "error" ? (
               <span className="status-chip chip-red">
@@ -509,10 +561,54 @@ export function SeriesDetailPage() {
             <a href={series.source_url} target="_blank" rel="noreferrer" className="text-link">
               Официальный источник <Icon name="external" size={14} />
             </a>
+            {series.alternate_source_url ? (
+              <>
+                <span className="meta-dot">·</span>
+                <a
+                  href={series.alternate_source_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-link"
+                  title={series.alternate_platform_name || undefined}
+                >
+                  Дополнительный источник
+                  {series.alternate_platform_name ? ` (${series.alternate_platform_name})` : ""}{" "}
+                  <Icon name="external" size={14} />
+                </a>
+              </>
+            ) : null}
             <span className="meta-dot">·</span>
             <span className="meta-text">
               {series.last_checked_at ? `Проверен ${relativeTime(series.last_checked_at)}` : "Ещё не проверялся"}
             </span>
+            {series.lib_url ? (
+              <>
+                <span className="meta-dot">·</span>
+                <a
+                  href={series.lib_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-link outside-link"
+                  title={`Открыть на ${libSiteLabel(series.lib_url)}`}
+                >
+                  {libSiteLabel(series.lib_url)} <Icon name="external" size={14} />
+                </a>
+              </>
+            ) : null}
+            {series.shikimori_url ? (
+              <>
+                <span className="meta-dot">·</span>
+                <a
+                  href={series.shikimori_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-link outside-link"
+                  title="Открыть на Shikimori"
+                >
+                  Shikimori <Icon name="external" size={14} />
+                </a>
+              </>
+            ) : null}
             {series.update_schedule ? (
               <>
                 <span className="meta-dot">·</span>
@@ -555,6 +651,31 @@ export function SeriesDetailPage() {
             <button type="button" className="btn" onClick={() => setEditOpen(true)}>
               <Icon name="edit" size={15} />
               Редактировать
+            </button>
+            <label className="btn" style={{ cursor: "pointer", gap: 7 }}>
+              <Icon name="upload" size={15} />
+              {coverUploading ? "Загружаем обложку…" : "Обложка с ПК"}
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                disabled={coverUploading}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.currentTarget.value = "";
+                  if (file) void uploadCoverFile(file);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => void toggleArchived()}
+              disabled={Boolean(pending.archive)}
+              title={series.archived ? "Вернуть тайтл из архива" : "Перенести тайтл в архив"}
+            >
+              <Icon name="archive" size={15} />
+              {series.archived ? "Из архива" : "В архив"}
             </button>
             <label className="btn" style={{ cursor: "pointer", gap: 8 }}>
               <input
@@ -756,6 +877,31 @@ export function SeriesDetailPage() {
           <div className="head-actions">
             <button
               type="button"
+              className="btn"
+              onClick={() => void downloadAllRaw()}
+              disabled={
+                !downloadSupported ||
+                Boolean(pending["download-all-raw"]) ||
+                chapters.filter(
+                  (chapter) =>
+                    chapter.raw_status !== "ready" &&
+                    chapter.raw_status !== "queued" &&
+                    chapter.raw_status !== "downloading" &&
+                    chapter.access_status !== "locked" &&
+                    chapter.access_status !== "expired",
+                ).length === 0
+              }
+              title={
+                !downloadSupported
+                  ? "Скачивание raw для этой площадки не поддерживается"
+                  : "Поставить в очередь скачивание raw всех доступных глав"
+              }
+            >
+              <Icon name="download" size={16} />
+              {pending["download-all-raw"] ? "Ставим в очередь…" : "Скачать все raw"}
+            </button>
+            <button
+              type="button"
               className="btn btn-primary"
               onClick={() => {
                 setEditingChapter(null);
@@ -839,6 +985,17 @@ export function SeriesDetailPage() {
                                   title="Открыть главу на официальном сайте"
                                 >
                                   <Icon name="external" size={14} />
+                                </a>
+                              ) : null}
+                              {chapter.fallback_url && chapter.fallback_url !== chapter.official_url ? (
+                                <a
+                                  href={chapter.fallback_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="chapter-link"
+                                  title="Открыть главу на дополнительном источнике"
+                                >
+                                  <Icon name="book" size={14} />
                                 </a>
                               ) : null}
                             </div>
@@ -1020,28 +1177,6 @@ export function SeriesDetailPage() {
                               <Icon name="download" size={14} />
                               {pending[`download:${chapter.id}`] ? "Ставим в очередь…" : "Скачать raw"}
                             </button>
-                            {downloadSupported ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn btn-xs btn-ghost"
-                                  onClick={() => void startDownload(chapter, "upscale")}
-                                  disabled={Boolean(pending[`download:${chapter.id}`])}
-                                  title="Скачать, затем апскейл и автоматически в перевод"
-                                >
-                                  + апскейл
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-xs btn-ghost"
-                                  onClick={() => void startDownload(chapter, "translation")}
-                                  disabled={Boolean(pending[`download:${chapter.id}`])}
-                                  title="Скачать и сразу подключить в перевод без апскейла"
-                                >
-                                  + перевод без апскейла
-                                </button>
-                              </>
-                            ) : null}
                             {chapter.access_status === "locked" ? (
                               <span className="raw-msg" title="Скачивание возможно, только если глава доступна для чтения в вашем аккаунте">
                                 на сайте платно / по билету
@@ -1301,7 +1436,7 @@ export function SeriesDetailPage() {
         title="Привязать папку с raw"
         subtitle={
           attachChapter
-            ? `Глава «${attachChapter.label}». Папка копируется в библиотеку проекта (raw), исходную можно удалить вручную.`
+            ? `Глава «${attachChapter.label}». Папка копируется в библиотеку проекта (raw) и глава сразу подключается к переводу, исходную можно удалить вручную.`
             : undefined
         }
         onClose={() => setAttachChapter(null)}
@@ -1327,17 +1462,9 @@ export function SeriesDetailPage() {
               autoFocus
             />
             <small>
-              Папка копируется в каноническое место библиотеки (raw главы), исходную можно удалить вручную.
-              Поддерживаются jpg, jpeg, png, webp, gif, avif, bmp, tif.
+              Папка копируется в каноническое место библиотеки (raw главы), глава сразу подключается к переводу,
+              исходную можно удалить вручную. Поддерживаются jpg, jpeg, png, webp, gif, avif, bmp, tif.
             </small>
-          </label>
-          <label className="field span-2">
-            <span>После привязки</span>
-            <select value={attachMode} onChange={(event) => setAttachMode(event.target.value as "none" | "upscale" | "translation")}>
-              <option value="none">Только отметить «Скачено»</option>
-              <option value="upscale">Запустить апскейл (потом автоматически в перевод)</option>
-              <option value="translation">Сразу в перевод без апскейла</option>
-            </select>
           </label>
         </form>
       </Modal>

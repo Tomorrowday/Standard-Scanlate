@@ -14,13 +14,14 @@ import { notifyError, notifyWarning } from "@/lib/ui-feedback"
 import {
   MASK_OVERLAY_COLOR,
   clientToImagePoint,
+  createMaskRasterLayer,
   drawMaskDot,
   drawMaskSegment,
   redrawMaskCanvas,
   renderMaskExport,
   type BrushPaintTool,
   type BrushWorkflow,
-  type MaskPoint,
+  type MaskLayer,
   type MaskStroke,
 } from "@/lib/brush-mask"
 
@@ -88,6 +89,8 @@ export interface UseBrushToolReturn {
   handleBrushMouseLeave: () => void
   handleApplyMask: () => Promise<boolean>
   handleClearMask: () => void
+  /** Добавляет растровую U-Net-маску в текущий набросок (режим «Маска»). */
+  handleAddRasterMask: (maskBase64: string, maskRect: BrushMaskRect) => Promise<boolean>
 }
 
 export function useBrushTool({
@@ -114,9 +117,10 @@ export function useBrushTool({
   const isBrushPaintingRef = useRef(false)
   const isBrushProcessingRef = useRef(false)
 
-  // Накопленная маска (только для deferred). Мазки хранятся в координатах
-  // страницы, поэтому переживают изменение размера окна/панелей.
-  const strokesRef = useRef<MaskStroke[]>([])
+  // Накопленная маска (только для deferred): упорядоченные слои мазков и
+  // растровых U-Net-областей. Мазки хранятся в координатах страницы, поэтому
+  // переживают изменение размера окна/панелей.
+  const layersRef = useRef<MaskLayer[]>([])
   const activeStrokeRef = useRef<MaskStroke | null>(null)
   const lastScreenPointRef = useRef<{ x: number; y: number } | null>(null)
 
@@ -167,14 +171,20 @@ export function useBrushTool({
     if (!canvas) return
     canvas.style.opacity = workflowRef.current === "deferred" ? DEFERRED_OVERLAY_OPACITY : "1"
     if (workflowRef.current === "deferred") {
-      redrawMaskCanvas(canvas, strokesRef.current)
+      const img = imgRef.current
+      redrawMaskCanvas(
+        canvas,
+        layersRef.current,
+        img?.naturalWidth ?? 0,
+        img?.naturalHeight ?? 0
+      )
     } else {
       clearCanvas()
     }
-  }, [clearCanvas])
+  }, [clearCanvas, imgRef])
 
   const dropDraft = useCallback(() => {
-    strokesRef.current = []
+    layersRef.current = []
     activeStrokeRef.current = null
     lastScreenPointRef.current = null
     setMaskStrokeCount(0)
@@ -226,11 +236,17 @@ export function useBrushTool({
     if (!canvas) return
     canvas.style.opacity = brushWorkflow === "deferred" ? DEFERRED_OVERLAY_OPACITY : "1"
     if (brushWorkflow === "deferred") {
-      redrawMaskCanvas(canvas, strokesRef.current)
+      const img = imgRef.current
+      redrawMaskCanvas(
+        canvas,
+        layersRef.current,
+        img?.naturalWidth ?? 0,
+        img?.naturalHeight ?? 0
+      )
     } else {
       clearCanvas()
     }
-  }, [brushWorkflow, clearCanvas])
+  }, [brushWorkflow, clearCanvas, imgRef])
 
   // Принудительный сброс маски родителем (подтверждённая смена инструмента/страницы).
   const lastResetKeyRef = useRef(maskResetKey)
@@ -245,7 +261,7 @@ export function useBrushTool({
   useEffect(() => {
     if (prevPageIdRef.current === pageId) return
     prevPageIdRef.current = pageId
-    const hadDraft = strokesRef.current.length > 0
+    const hadDraft = layersRef.current.length > 0
     dropDraft()
     if (hadDraft) {
       notifyWarning("Неприменённая маска сброшена при переходе на другую страницу")
@@ -258,7 +274,7 @@ export function useBrushTool({
     if (prevImageSrcRef.current === imageSrc) return
     prevImageSrcRef.current = imageSrc
     if (isBrushProcessingRef.current) return
-    if (strokesRef.current.length > 0) {
+    if (layersRef.current.length > 0) {
       dropDraft()
       notifyWarning("Изображение изменилось — неприменённая маска сброшена")
     }
@@ -405,8 +421,8 @@ export function useBrushTool({
     activeStrokeRef.current = null
     lastScreenPointRef.current = null
     if (stroke && stroke.points.length > 0) {
-      strokesRef.current = [...strokesRef.current, stroke]
-      setMaskStrokeCount(strokesRef.current.length)
+      layersRef.current = [...layersRef.current, { kind: "stroke", stroke }]
+      setMaskStrokeCount(layersRef.current.length)
     }
   }, [])
 
@@ -523,7 +539,7 @@ export function useBrushTool({
   const handleApplyMask = useCallback(async (): Promise<boolean> => {
     if (isBrushProcessingRef.current || !onBrushClean) return false
     if (workflowRef.current !== "deferred") return false
-    if (strokesRef.current.length === 0) {
+    if (layersRef.current.length === 0) {
       notifyWarning("Маска пуста — закрасьте область кистью")
       return false
     }
@@ -531,12 +547,12 @@ export function useBrushTool({
     if (!img || img.naturalWidth <= 0 || img.naturalHeight <= 0) return false
 
     const targetPageId = pageIdRef.current
-    const strokes = strokesRef.current
+    const layers = layersRef.current
     isBrushProcessingRef.current = true
     setIsBrushProcessing(true)
 
     try {
-      const exported = renderMaskExport(strokes, img.naturalWidth, img.naturalHeight)
+      const exported = renderMaskExport(layers, img.naturalWidth, img.naturalHeight)
       if (!exported) {
         notifyWarning("Маска пуста — все области стёрты ластиком")
         dropDraft()
@@ -563,6 +579,25 @@ export function useBrushTool({
     dropDraft()
   }, [dropDraft])
 
+  const handleAddRasterMask = useCallback(
+    async (maskBase64: string, maskRect: BrushMaskRect): Promise<boolean> => {
+      const targetPageId = pageIdRef.current
+      const layer = await createMaskRasterLayer(maskBase64, maskRect)
+      if (!layer) {
+        notifyError("Не удалось загрузить U-Net-маску")
+        return false
+      }
+      if (pageIdRef.current !== targetPageId) return false
+      if (workflowRef.current !== "deferred") return false
+      layersRef.current = [...layersRef.current, layer]
+      setMaskStrokeCount(layersRef.current.length)
+      syncBrushCanvasSize()
+      redrawStoredMask()
+      return true
+    },
+    [syncBrushCanvasSize, redrawStoredMask]
+  )
+
   return {
     brushCanvasRef,
     cursorRef,
@@ -574,5 +609,6 @@ export function useBrushTool({
     handleBrushMouseLeave,
     handleApplyMask,
     handleClearMask,
+    handleAddRasterMask,
   }
 }

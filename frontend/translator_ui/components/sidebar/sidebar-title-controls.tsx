@@ -1,7 +1,7 @@
 // manga_ui/components/sidebar/sidebar-title-controls.tsx
-// Выбор тайтла и кнопки управления: «О тайтле», «Скан», «+ Глава», удаление тайтла
+// Выбор тайтла и кнопки управления: «О тайтле», «Сверить», удаление тайтла
 
-import { Trash2, BookOpen, RefreshCw, Loader2, FolderPlus } from "lucide-react"
+import { Trash2, BookOpen, RefreshCw, Loader2 } from "lucide-react"
 import type { TitleProject } from "@/lib/types"
 
 export interface SidebarTitleControlsProps {
@@ -12,7 +12,6 @@ export interface SidebarTitleControlsProps {
   onDeleteTitle: (titleId: number) => void
   onOpenGlossary: () => void
   onRescan: () => void
-  onAddChapterClick: () => void
 }
 
 export function SidebarTitleControls({
@@ -23,7 +22,6 @@ export function SidebarTitleControls({
   onDeleteTitle,
   onOpenGlossary,
   onRescan,
-  onAddChapterClick,
 }: SidebarTitleControlsProps) {
   return (
     <div className="border-b border-slate-800 p-3 space-y-2">
@@ -56,7 +54,7 @@ export function SidebarTitleControls({
       </div>
 
       {selectedTitleId && (
-        <div className="grid grid-cols-3 gap-1 pt-0.5">
+        <div className="grid grid-cols-2 gap-1 pt-0.5">
           <button
             onClick={onOpenGlossary}
             className="flex items-center justify-center gap-1 rounded border border-slate-800 bg-slate-900 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
@@ -78,15 +76,6 @@ export function SidebarTitleControls({
               <RefreshCw className="h-3 w-3 text-sky-400" />
             )}
             Сверить
-          </button>
-
-          <button
-            onClick={onAddChapterClick}
-            className="flex items-center justify-center gap-1 rounded border border-slate-800 bg-indigo-950/40 py-1 text-[11px] font-medium text-indigo-300 hover:bg-indigo-900/60 hover:text-indigo-100 transition-colors"
-            title="Добавить главу в этот тайтл"
-          >
-            <FolderPlus className="h-3 w-3 text-indigo-400" />
-            + Глава
           </button>
         </div>
       )}

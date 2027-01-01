@@ -7,20 +7,17 @@
 
 import type { PageStatus } from "@/lib/types"
 import { useState, useEffect, useCallback, useRef } from "react"
-import { FolderTree, Plus, PanelLeftClose, PanelLeftOpen } from "lucide-react"
+import { FolderTree, PanelLeftClose, PanelLeftOpen } from "lucide-react"
 import type { TitleProject, ProjectTree, PageItem, ChapterItem } from "@/lib/types"
 import {
   getProjects,
   getProjectTree,
-  scanProjectFolder,
   rescanProject,
   syncChapterFiles,
-  addChapterToProject,
   deleteChapter,
   deleteProject,
 } from "@/lib/api"
 import { ProjectModal } from "@/components/project-modal"
-import { SidebarModals } from "@/components/sidebar/sidebar-modals"
 import { SidebarTitleControls } from "@/components/sidebar/sidebar-title-controls"
 import { SidebarChapterTree } from "@/components/sidebar/sidebar-chapter-tree"
 import { currentTranslatorDeepLink } from "@/lib/deep-link"
@@ -72,9 +69,6 @@ export function Sidebar({
   const [loadingTree, setLoadingTree] = useState(false)
   const [isRescanning, setIsRescanning] = useState(false)
   const [syncingChapterId, setSyncingChapterId] = useState<number | null>(null)
-
-  const [showScanModal, setShowScanModal] = useState(false)
-  const [showAddChapterModal, setShowAddChapterModal] = useState(false)
 
   const [showProjectModal, setShowProjectModal] = useState(false)
   const [projectModalTab, setProjectModalTab] = useState<"glossary" | "synopsis">("glossary")
@@ -215,37 +209,6 @@ export function Sidebar({
     setExpandedChapters((prev) => ({ ...prev, [chapterId]: !prev[chapterId] }))
   }
 
-  const handleScanProject = async (name: string, path: string): Promise<boolean> => {
-    try {
-      const res = await scanProjectFolder(name, path)
-      if (res.success) {
-        await loadProjects()
-        return true
-      }
-      notifyError("Ошибка: " + (res.error || "Неизвестная ошибка"))
-      return false
-    } catch (e) {
-      notifyError("Не удалось отсканировать папку: " + String(e))
-      return false
-    }
-  }
-
-  const handleAddChapter = async (path: string, chNum?: string): Promise<boolean> => {
-    if (!selectedTitleId) return false
-    try {
-      const res = await addChapterToProject(selectedTitleId, path, chNum)
-      if (res.success) {
-        await loadTree(selectedTitleId)
-        return true
-      }
-      notifyError("Ошибка: " + (res.error || res.detail || "Неизвестная ошибка"))
-      return false
-    } catch (e) {
-      notifyError("Не удалось добавить главу: " + String(e))
-      return false
-    }
-  }
-
   const handleRescanTitle = async () => {
     if (!selectedTitleId || isRescanning) return
     setIsRescanning(true)
@@ -353,13 +316,6 @@ export function Sidebar({
         </div>
         <div className="flex items-center gap-1">
           <button
-            onClick={() => setShowScanModal(true)}
-            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-indigo-300 transition-colors"
-            title="Сканировать новый тайтл"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
-          <button
             onClick={() => setIsOpen(false)}
             className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
             title="Свернуть Explorer"
@@ -380,7 +336,6 @@ export function Sidebar({
           setShowProjectModal(true)
         }}
         onRescan={handleRescanTitle}
-        onAddChapterClick={() => setShowAddChapterModal(true)}
       />
 
       <SidebarChapterTree
@@ -393,16 +348,6 @@ export function Sidebar({
         onDeleteChapter={handleDeleteChapter}
         onSyncChapter={handleSyncChapter}
         onSelectPage={onSelectPage}
-      />
-
-      <SidebarModals
-        showScanModal={showScanModal}
-        showAddChapterModal={showAddChapterModal}
-        selectedProjectName={selectedProject?.name}
-        onCloseScanModal={() => setShowScanModal(false)}
-        onCloseAddChapterModal={() => setShowAddChapterModal(false)}
-        onScanProject={handleScanProject}
-        onAddChapter={handleAddChapter}
       />
 
       {showProjectModal && selectedTitleId && (

@@ -23,6 +23,7 @@ class ReleaseInfo:
     published_at: date | None
     access_status: str = "unknown"
     kind: str = "regular"
+    fallback_url: str | None = None
 
 
 @dataclass
@@ -39,6 +40,15 @@ class SourceMetadata:
 class CheckResult:
     releases: list[ReleaseInfo] = field(default_factory=list)
     metadata: SourceMetadata = field(default_factory=SourceMetadata)
+
+
+def resolve_release_numbers(releases: list[ReleaseInfo]) -> None:
+    """Уточняет номера глав по всему списку (части с кружком в названии)."""
+    from ..parsing import resolve_chapter_numbers
+
+    numbers = resolve_chapter_numbers([release.label for release in releases])
+    for release, number in zip(releases, numbers):
+        release.number = number
 
 
 @dataclass

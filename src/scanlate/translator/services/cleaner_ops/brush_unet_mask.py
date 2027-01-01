@@ -16,6 +16,7 @@ import torch
 from scanlate.translator.config import BRUSH_SIZE_MULTIPLE, DEFAULT_BRUSH_MAX_SIDE
 from scanlate.translator.logger import logger
 from scanlate.translator.ml.models import ml
+from scanlate.translator.services.cleaner_ops.lama_inpaint import _get_affine_points
 
 
 def compute_pad(box_w: int, box_h: int) -> int:
@@ -141,6 +142,105 @@ def apply_morphology(mask: np.ndarray, extra_dilate_px: int) -> np.ndarray:
     return cv2.morphologyEx(mask, op, kernel)
 
 
+def _clamp_rect(cx: float, cy: float, bw: int, bh: int, img_w: int, img_h: int):
+    x1 = max(0, min(img_w - 1, int(math.floor(cx - bw / 2.0))))
+    y1 = max(0, min(img_h - 1, int(math.floor(cy - bh / 2.0))))
+    x2 = max(x1 + 1, min(img_w, int(math.ceil(cx + bw / 2.0))))
+    y2 = max(y1 + 1, min(img_h, int(math.ceil(cy + bh / 2.0))))
+    return x1, y1, x2, y2
+
+
+def block_to_pixel_geometry(image_shape, block) -> Tuple[float, float, int, int, float]:
+    """Переводит нормализованный блок страницы в пиксельную геометрию."""
+    img_h, img_w = image_shape[:2]
+    x = float(block.get("x", 0.0))
+    y = float(block.get("y", 0.0))
+    w = float(block.get("width", 0.0))
+    h = float(block.get("height", 0.0))
+    cx = (x + w / 2.0) * img_w
+    cy = (y + h / 2.0) * img_h
+    bw = max(4, int(round(w * img_w)))
+    bh = max(4, int(round(h * img_h)))
+    rot = float(block.get("rotation", 0.0) or 0.0)
+    return cx, cy, bw, bh, rot
+
+
+def predict_blocks_text_mask(
+    image_np: np.ndarray,
+    blocks,
+    model_name: str,
+    threshold: float = 0.5,
+    extra_dilate: int = 0,
+    max_side: int = DEFAULT_BRUSH_MAX_SIDE,
+) -> np.ndarray:
+    """
+    Строит общую U-Net-маску по нескольким блокам страницы.
+
+    Для неповёрнутых блоков маска считается прямо по координатам страницы;
+    повёрнутые блоки выпрямляются, прогоняются через U-Net и возвращаются
+    обратно аффинным преобразованием. Результат — uint8 0/255 размером со страницу.
+    """
+    img_h, img_w = image_np.shape[:2]
+    full = np.zeros((img_h, img_w), dtype=np.uint8)
+    if img_h <= 0 or img_w <= 0:
+        return full
+
+    for block in blocks:
+        cx, cy, bw, bh, rot = block_to_pixel_geometry(image_np.shape, block)
+        if abs(rot) < 0.5:
+            x1, y1, x2, y2 = _clamp_rect(cx, cy, bw, bh, img_w, img_h)
+            block_mask = predict_text_brush_mask(
+                image_np, x1, y1, x2, y2,
+                model_name=model_name,
+                threshold=threshold,
+                extra_dilate=extra_dilate,
+                max_side=max_side,
+            )
+            if block_mask.shape == (y2 - y1, x2 - x1):
+                np.maximum(full[y1:y2, x1:x2], block_mask, out=full[y1:y2, x1:x2])
+            continue
+
+        try:
+            src_pts, dst_pts = _get_affine_points(cx, cy, bw, bh, rot)
+            m_extract = cv2.getAffineTransform(src_pts, dst_pts)
+            upright = cv2.warpAffine(
+                image_np, m_extract, (bw, bh),
+                flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE,
+            )
+            upright_mask = predict_text_brush_mask(
+                upright, 0, 0, bw, bh,
+                model_name=model_name,
+                threshold=threshold,
+                extra_dilate=extra_dilate,
+                max_side=max_side,
+            )
+            if not np.any(upright_mask):
+                continue
+
+            # Возвращаем маску на страницу через локальный ROI вокруг повёрнутой рамки.
+            src = src_pts.astype(np.float32)
+            fourth = src[1] + src[2] - src[0]
+            quad = np.array([src[0], src[1], src[2], fourth], dtype=np.float32)
+            pad = 2
+            bx1 = max(0, int(math.floor(float(quad[:, 0].min()))) - pad)
+            by1 = max(0, int(math.floor(float(quad[:, 1].min()))) - pad)
+            bx2 = min(img_w, int(math.ceil(float(quad[:, 0].max()))) + pad)
+            by2 = min(img_h, int(math.ceil(float(quad[:, 1].max()))) + pad)
+            if bx2 <= bx1 or by2 <= by1:
+                continue
+            local_src = src - np.float32([bx1, by1])
+            m_paste = cv2.getAffineTransform(dst_pts, local_src)
+            mask_back = cv2.warpAffine(
+                upright_mask, m_paste, (bx2 - bx1, by2 - by1),
+                flags=cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT, borderValue=0,
+            )
+            np.maximum(full[by1:by2, bx1:bx2], mask_back, out=full[by1:by2, bx1:bx2])
+        except Exception as e:
+            logger.warning(f"U-Net-маска блока пропущена: {e}")
+
+    return full
+
+
 def predict_text_brush_mask(
     image_np: np.ndarray,
     x1: int,
@@ -205,5 +305,7 @@ __all__ = [
     "prepare_tensor",
     "restore_mask",
     "apply_morphology",
+    "block_to_pixel_geometry",
+    "predict_blocks_text_mask",
     "predict_text_brush_mask",
 ]

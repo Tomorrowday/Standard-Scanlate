@@ -104,6 +104,7 @@ const HOTKEY_SECTIONS: HotkeySectionDef[] = [
       "brushModeLama",
       "brushModeWhite",
       "brushModeBlack",
+      "brushUnetMask",
     ],
   },
   {

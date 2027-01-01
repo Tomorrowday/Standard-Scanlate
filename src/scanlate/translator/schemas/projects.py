@@ -8,11 +8,6 @@ class ScanProjectRequest(BaseModel):
     folder_path: str
 
 
-class AddChapterRequest(BaseModel):
-    folder_path: str
-    chapter_number: Optional[str] = ""
-
-
 class UpdateTitleSettingsRequest(BaseModel):
     description: Optional[str] = None
     default_font_size: Optional[int] = None
@@ -39,6 +34,7 @@ class UpdateTitleSettingsRequest(BaseModel):
     text_antialiasing: Optional[str] = None
     font_bubble: Optional[str] = None
     font_thought: Optional[str] = None
+    font_free_text: Optional[str] = None
     font_sfx: Optional[str] = None
     lama_downscale: Optional[bool] = None
     show_sfx: Optional[bool] = None

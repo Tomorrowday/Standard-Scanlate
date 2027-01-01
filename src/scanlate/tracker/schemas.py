@@ -16,6 +16,7 @@ Platform = Literal[
     "championcross",
     "6b",
     "jumpplus",
+    "tonarinoyj",
     "other",
 ]
 SeriesStatus = Literal["ongoing", "completed", "hiatus"]
@@ -25,13 +26,18 @@ class SeriesCreate(BaseModel):
     title_original: str = Field(min_length=1, max_length=500)
     title_ru: str | None = Field(default=None, max_length=500)
     source_url: str = Field(min_length=8, max_length=1000)
+    alternate_source_url: str | None = Field(default=None, max_length=1000)
     platform: Platform | None = None
+    alternate_platform: Platform | None = None
     cover_url: str | None = None
     description: str | None = None
     notes: str | None = None
     status: SeriesStatus = "ongoing"
     is_tracked: bool = True
     auto_download_new: bool = False
+    archived: bool = False
+    lib_url: str | None = Field(default=None, max_length=1000)
+    shikimori_url: str | None = Field(default=None, max_length=1000)
     next_release_date: date | None = None
     check_interval_minutes: int | None = Field(default=None, ge=10, le=1440)
 
@@ -50,6 +56,18 @@ class SeriesCreate(BaseModel):
             raise ValueError("Ссылка должна начинаться с http:// или https://")
         return value
 
+    @field_validator("alternate_source_url")
+    @classmethod
+    def _alternate_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("Дополнительная ссылка должна начинаться с http:// или https://")
+        return value
+
     @field_validator("title_ru", "cover_url", "description", "notes")
     @classmethod
     def _blank_to_none(cls, value: str | None) -> str | None:
@@ -58,18 +76,35 @@ class SeriesCreate(BaseModel):
         value = value.strip()
         return value or None
 
+    @field_validator("lib_url", "shikimori_url")
+    @classmethod
+    def _external_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("Ссылка должна начинаться с http:// или https://")
+        return value
+
 
 class SeriesUpdate(BaseModel):
     title_original: str | None = Field(default=None, min_length=1, max_length=500)
     title_ru: str | None = Field(default=None, max_length=500)
     source_url: str | None = None
+    alternate_source_url: str | None = None
     platform: Platform | None = None
+    alternate_platform: Platform | None = None
     cover_url: str | None = None
     description: str | None = None
     notes: str | None = None
     status: SeriesStatus | None = None
     is_tracked: bool | None = None
     auto_download_new: bool | None = None
+    archived: bool | None = None
+    lib_url: str | None = Field(default=None, max_length=1000)
+    shikimori_url: str | None = Field(default=None, max_length=1000)
     next_release_date: date | None = None
     check_interval_minutes: int | None = Field(default=None, ge=10, le=1440)
 
@@ -80,12 +115,40 @@ class SeriesUpdate(BaseModel):
             raise ValueError("Ссылка должна начинаться с http:// или https://")
         return value
 
+    @field_validator("alternate_source_url")
+    @classmethod
+    def _alternate_source_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("Дополнительная ссылка должна начинаться с http:// или https://")
+        return value
+
     @field_validator("title_original")
     @classmethod
     def _title_not_blank(cls, value: str | None) -> str | None:
         if value is not None and not value.strip():
             raise ValueError("Название не может быть пустым")
         return value.strip() if value is not None else None
+
+    @field_validator("lib_url", "shikimori_url")
+    @classmethod
+    def _external_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("Ссылка должна начинаться с http:// или https://")
+        return value
+
+
+class SeriesOrderUpdate(BaseModel):
+    ids: list[int] = Field(min_length=1)
 
 
 class ChapterCreate(BaseModel):
@@ -118,19 +181,13 @@ class ChapterUpdate(BaseModel):
 
 
 class DownloadOptions(BaseModel):
-    # none — только скачать; upscale — затем запустить апскейл (связь с
-    # переводом создастся автоматически); translation — сразу в перевод без апскейла.
-    next_step: Literal["none", "upscale", "translation"] = "none"
     # Перекачать raw поверх уже существующей папки главы (не создавая дубль).
+    # После успешного скачивания глава всегда подключается к переводу.
     overwrite: bool = False
 
 
 class AttachRawRequest(BaseModel):
     path: str = Field(min_length=1)
-    # Что сделать после успешного копирования исходников:
-    # none — только пометить «Скачено»; translation — сразу в перевод без
-    # апскейла; upscale — запустить апскейл (после него связь создастся сама).
-    mode: Literal["none", "upscale", "translation"] = "none"
 
 
 class ImportTextRequest(BaseModel):

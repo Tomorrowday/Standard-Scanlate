@@ -59,6 +59,10 @@ class Series(Base):
     title_ru: Mapped[str | None] = mapped_column(String(500))
     platform: Mapped[str] = mapped_column(String(32), nullable=False, default="other", index=True)
     source_url: Mapped[str] = mapped_column(String(1000), nullable=False, unique=True)
+    # Второй официальный источник (например, YanMaga для бесплатных новинок,
+    # когда основной Magazine Pocket нужен для старых глав по билету).
+    alternate_source_url: Mapped[str | None] = mapped_column(String(1000))
+    alternate_platform: Mapped[str | None] = mapped_column(String(32))
     cover_url: Mapped[str | None] = mapped_column(String(1000))
     description: Mapped[str | None] = mapped_column(Text)
     notes: Mapped[str | None] = mapped_column(Text)
@@ -81,9 +85,25 @@ class Series(Base):
     auto_download_new: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="0"
     )
+    # Очередь автоскачивания (JSON-список id глав): одновременно ставим
+    # в работу только одну задачу скачивания на серию.
+    auto_download_queue: Mapped[str | None] = mapped_column(Text)
     # Состояние пуллинга ожидаемой главы в день выхода.
     release_poll_date: Mapped[date | None] = mapped_column(Date)
     release_poll_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+    # Архив: тайтл не удаляется, а выносится в отдельный подраздел внизу списка.
+    archived: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0"
+    )
+    # Пользовательский порядок в разделе «Тайтлы».
+    sort_order: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    # Быстрая ссылка на семейство Lib (MangaLib / HentaiLib / SlashLib — взаимоисключающие).
+    lib_url: Mapped[str | None] = mapped_column(String(1000))
+    # Отдельная быстрая ссылка на Shikimori (домен может меняться, не ограничиваем).
+    shikimori_url: Mapped[str | None] = mapped_column(String(1000))
 
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -114,6 +134,8 @@ class Chapter(Base):
     title: Mapped[str | None] = mapped_column(String(500))
     kind: Mapped[str] = mapped_column(String(24), nullable=False, default="regular")
     official_url: Mapped[str | None] = mapped_column(String(1000))
+    # Ссылка на тот же эпизод на втором источнике — запасной вариант для скачивания.
+    fallback_url: Mapped[str | None] = mapped_column(String(1000))
     released: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     released_at: Mapped[date | None] = mapped_column(Date)
     first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)

@@ -12,7 +12,15 @@ from ..parsing import (
     parse_chapter_number,
     parse_slash_date,
 )
-from .base import AdapterContext, CheckResult, ReleaseInfo, SourceError, SourceMetadata
+from .base import (
+    AdapterContext,
+    CheckResult,
+    ReleaseInfo,
+    SourceError,
+    SourceMetadata,
+    resolve_release_numbers,
+)
+from .browser import goto_with_retry
 
 
 def _relative_date(text: str, today: date) -> date | None:
@@ -38,7 +46,7 @@ class NicoVideoAdapter:
     def check(self, source_url: str, context: AdapterContext) -> CheckResult:
         with context.browser() as browser:
             page = browser.pages[0] if browser.pages else browser.new_page()
-            page.goto(source_url, wait_until="domcontentloaded", timeout=45_000)
+            goto_with_retry(page, source_url)
             try:
                 page.wait_for_selector('a[href*="/watch/"]', timeout=20_000)
             except Exception:
@@ -125,6 +133,7 @@ class NicoVideoAdapter:
 
         if not releases:
             raise SourceError("Не удалось разобрать список глав NicoNico Manga")
+        resolve_release_numbers(releases)
 
         series_title = clean_space(document_title.split(" / ")[0]) if document_title else None
         if series_title:

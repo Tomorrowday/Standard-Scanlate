@@ -851,6 +851,7 @@
 
 .cc-dot.is-green { background: var(--cc-green); }
 .cc-dot.is-blue { background: var(--cc-blue); }
+.cc-dot.is-purple { background: #a78bfa; }
 .cc-dot.is-amber { background: var(--cc-amber); }
 .cc-dot.is-red { background: var(--cc-red); }
 
@@ -1118,7 +1119,7 @@
 
 .cc-font-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-top: 12px;
 }

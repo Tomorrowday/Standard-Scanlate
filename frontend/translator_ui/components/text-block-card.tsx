@@ -33,6 +33,7 @@ export interface TextBlockCardProps {
   hasCleanScan?: boolean
   fontBubble?: string
   fontThought?: string
+  fontFreeText?: string
   fontSfx?: string
   isSelected: boolean
   onSelect: (id: string) => void
@@ -63,6 +64,7 @@ export const TextBlockCard = memo(function TextBlockCard({
   hasCleanScan = false,
   fontBubble,
   fontThought,
+  fontFreeText,
   fontSfx,
   isSelected,
   onSelect,
@@ -185,6 +187,7 @@ export const TextBlockCard = memo(function TextBlockCard({
         autoOvalBubble={autoOvalBubble}
         fontBubble={fontBubble}
         fontThought={fontThought}
+        fontFreeText={fontFreeText}
         fontSfx={fontSfx}
         onChange={handleChange}
         onDelete={handleDelete}

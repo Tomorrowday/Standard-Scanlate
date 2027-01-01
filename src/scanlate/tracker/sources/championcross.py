@@ -12,7 +12,14 @@ from ..parsing import (
     parse_chapter_number,
     parse_slash_date,
 )
-from .base import AdapterContext, CheckResult, ReleaseInfo, SourceError, SourceMetadata
+from .base import (
+    AdapterContext,
+    CheckResult,
+    ReleaseInfo,
+    SourceError,
+    SourceMetadata,
+    resolve_release_numbers,
+)
 from .http import make_client
 
 BASE_URL = "https://championcross.jp"
@@ -119,6 +126,7 @@ class ChampionCrossAdapter:
 
         if not releases:
             raise SourceError("На странице Champion Cross не найдено ни одной вышедшей главы")
+        resolve_release_numbers(releases)
 
         meta = SourceMetadata()
         og_title = soup.select_one('meta[property="og:title"]') or soup.select_one('meta[name="twitter:title"]')

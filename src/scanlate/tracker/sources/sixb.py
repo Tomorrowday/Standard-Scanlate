@@ -19,7 +19,14 @@ from ..parsing import (
     parse_iso_to_jst_date,
     parse_slash_date,
 )
-from .base import AdapterContext, CheckResult, ReleaseInfo, SourceError, SourceMetadata
+from .base import (
+    AdapterContext,
+    CheckResult,
+    ReleaseInfo,
+    SourceError,
+    SourceMetadata,
+    resolve_release_numbers,
+)
 from .http import make_client
 
 BASE_URL = "https://6b-manga.com"
@@ -536,6 +543,7 @@ class SixBAdapter:
 
         if not releases:
             raise SourceError("На 6B не найдено ни одной вышедшей главы")
+        resolve_release_numbers(releases)
 
         meta = SourceMetadata(
             title_original=clean_space(str(work.get("title") or "")) or None,

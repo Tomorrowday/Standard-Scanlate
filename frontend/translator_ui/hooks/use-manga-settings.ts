@@ -28,6 +28,7 @@ const DEFAULT_GLOBAL_SETTINGS: TitleSettings = {
   text_antialiasing: DEFAULT_TEXT_ANTIALIASING_MODE,
   font_bubble: "v_CCFaceFront",
   font_thought: "v_CCFaceFront",
+  font_free_text: "v_CCFaceFront",
   font_sfx: "v_Mighty Zeo 2.0",
   show_sfx: false,
   export_format: "png",

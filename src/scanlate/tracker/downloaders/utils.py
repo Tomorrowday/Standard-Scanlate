@@ -5,6 +5,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from scanlate.core.image_modes import normalize_page_png
+
 
 def detect_image_extension(data: bytes) -> str | None:
     if data.startswith(b"\xff\xd8\xff"):

@@ -29,6 +29,7 @@ export interface BlockCardHeaderProps {
   autoOvalBubble?: boolean
   fontBubble?: string
   fontThought?: string
+  fontFreeText?: string
   fontSfx?: string
   onChange: (patch: Partial<TextBlock>) => void
   onDelete: () => void
@@ -69,6 +70,7 @@ export function BlockCardHeader({
   autoOvalBubble = true,
   fontBubble = "v_CCFaceFront",
   fontThought = "v_CCFaceFront",
+  fontFreeText = "v_CCFaceFront",
   fontSfx = "v_Mighty Zeo 2.0",
   onChange,
   onDelete,
@@ -122,7 +124,8 @@ export function BlockCardHeader({
 
     let nextFont = fontBubble
     if (nextClass === 1) nextFont = fontThought
-    if (nextClass === 2 || nextClass === 3) nextFont = fontSfx
+    if (nextClass === 2) nextFont = fontFreeText
+    if (nextClass === 3) nextFont = fontSfx
 
     onChange({ class_id: nextClass, shape: nextShape, fontFamily: nextFont })
   }

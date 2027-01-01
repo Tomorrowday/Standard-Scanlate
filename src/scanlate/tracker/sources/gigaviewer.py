@@ -16,7 +16,14 @@ from ..parsing import (
     parse_chapter_number,
     parse_iso_to_jst_date,
 )
-from .base import AdapterContext, CheckResult, ReleaseInfo, SourceError, SourceMetadata
+from .base import (
+    AdapterContext,
+    CheckResult,
+    ReleaseInfo,
+    SourceError,
+    SourceMetadata,
+    resolve_release_numbers,
+)
 from .http import make_client
 
 GIGAVIEWER_SITES = {
@@ -24,6 +31,7 @@ GIGAVIEWER_SITES = {
     "kuragebunch": ("https://kuragebunch.com", "Kurage Bunch"),
     "comicdays": ("https://comic-days.com", "Comic DAYS"),
     "jumpplus": ("https://shonenjumpplus.com", "Shonen Jump+"),
+    "tonarinoyj": ("https://tonarinoyj.jp", "Tonari no Young Jump"),
 }
 
 
@@ -85,6 +93,44 @@ def _extract_series_info(
     if not isinstance(thumbnail, str) or not thumbnail:
         thumbnail = None
     return series_id, series_title, thumbnail
+
+
+def _pagination_limit(
+    client: Any, origin: str, series_id: str, episode_id: str, source_url: str
+) -> int:
+    """Возвращает размер страницы списка глав из API ридера.
+
+    Новые площадки GigaViewer отдают в ``pagination_readable_products`` только
+    ``limit``, совпадающий с ``per_page`` из информации о пагинации (обычно
+    100), иначе отвечают HTTP 400. Для старых площадок без этого эндпоинта
+    оставляем прежний лимит 50.
+    """
+    params: dict[str, Any] = {"type": "episode", "aggregate_id": series_id}
+    if episode_id:
+        params["readable_product_id"] = episode_id
+    try:
+        response = client.get(
+            f"{origin}/api/viewer/readable_product_pagination_information",
+            params=params,
+            headers={"Accept": "application/json", "Referer": source_url},
+        )
+    except Exception:  # noqa: BLE001 - для старых площадок эндпоинта может не быть
+        return 50
+    if response.status_code != 200:
+        return 50
+    try:
+        data = response.json()
+    except ValueError:
+        return 50
+    if not isinstance(data, dict):
+        return 50
+    try:
+        per_page = int(data.get("per_page") or 0)
+    except (TypeError, ValueError):
+        return 50
+    if 0 < per_page <= 200:
+        return per_page
+    return 50
 
 
 def _episode_access(item: dict[str, Any]) -> str:
@@ -158,7 +204,7 @@ class GigaViewerAdapter:
             items: list[dict[str, Any]] = []
             seen: set[str] = set()
             offset = 0
-            limit = 50
+            limit = _pagination_limit(client, origin, series_id, episode_id, source_url)
             while offset < 2000:
                 params: dict[str, Any] = {
                     "type": "episode",
@@ -237,6 +283,7 @@ class GigaViewerAdapter:
 
         if not releases:
             raise SourceError(f"На {self.site_name} не найдено ни одной вышедшей главы")
+        resolve_release_numbers(releases)
 
         meta = SourceMetadata(title_original=series_title)
         cover_meta = soup.select_one('meta[property="og:image"]')

@@ -23,12 +23,76 @@ export interface MaskStroke {
   erase: boolean
 }
 
+/** Слой накопленной маски: мазок кисти/ластика или растровая (U-Net) область. */
+export type MaskLayer =
+  | { kind: "stroke"; stroke: MaskStroke }
+  | { kind: "raster"; canvas: HTMLCanvasElement; rect: BrushMaskRect }
+
 export interface ExportedMask {
   maskBase64: string
   maskRect: BrushMaskRect
 }
 
 export const MASK_OVERLAY_COLOR = "#ec4899"
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = hex.replace("#", "")
+  const full = clean.length === 3
+    ? clean.split("").map((c) => c + c).join("")
+    : clean.padEnd(6, "0").slice(0, 6)
+  const value = Number.parseInt(full, 16)
+  if (!Number.isFinite(value)) return [236, 72, 153]
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
+}
+
+/**
+ * Превращает белую-на-чёрном PNG-маску с координатами кропа в растровый слой
+ * предпросмотра: непрозрачные пиксели цвета маски, фон прозрачный.
+ */
+export async function createMaskRasterLayer(
+  maskBase64: string,
+  maskRect: BrushMaskRect,
+  color = MASK_OVERLAY_COLOR
+): Promise<MaskLayer | null> {
+  if (typeof document === "undefined" || typeof Image === "undefined") return null
+  if (maskRect.width <= 0 || maskRect.height <= 0) return null
+
+  const img = new Image()
+  img.src = maskBase64
+  try {
+    if (typeof img.decode === "function") {
+      await img.decode()
+    } else {
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve()
+        img.onerror = () => reject(new Error("Не удалось загрузить маску"))
+      })
+    }
+  } catch {
+    return null
+  }
+
+  const canvas = document.createElement("canvas")
+  canvas.width = maskRect.width
+  canvas.height = maskRect.height
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })
+  if (!ctx) return null
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  const data = imageData.data
+  const [r, g, b] = parseHexRgb(color)
+  for (let i = 0; i < data.length; i += 4) {
+    const on = data[i + 3] > 127 && data[i] + data[i + 1] + data[i + 2] > 382
+    data[i] = r
+    data[i + 1] = g
+    data[i + 2] = b
+    data[i + 3] = on ? 255 : 0
+  }
+  ctx.putImageData(imageData, 0, 0)
+
+  return { kind: "raster", canvas, rect: { ...maskRect } }
+}
 
 export function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0
@@ -89,10 +153,39 @@ function traceStroke(
   ctx.restore()
 }
 
-/** Полностью перерисовывает предпросмотр маски из списка мазков. */
+function drawMaskLayer(
+  ctx: CanvasRenderingContext2D,
+  layer: MaskLayer,
+  outWidth: number,
+  outHeight: number,
+  pageWidth: number,
+  pageHeight: number
+): void {
+  if (layer.kind === "stroke") {
+    traceStroke(ctx, layer.stroke, outWidth, outHeight)
+    return
+  }
+  if (pageWidth <= 0 || pageHeight <= 0) return
+  const scaleX = outWidth / pageWidth
+  const scaleY = outHeight / pageHeight
+  ctx.save()
+  ctx.globalCompositeOperation = "source-over"
+  ctx.drawImage(
+    layer.canvas,
+    layer.rect.x * scaleX,
+    layer.rect.y * scaleY,
+    layer.rect.width * scaleX,
+    layer.rect.height * scaleY
+  )
+  ctx.restore()
+}
+
+/** Полностью перерисовывает предпросмотр маски из слоёв (мазки + растровые области). */
 export function redrawMaskCanvas(
   canvas: HTMLCanvasElement,
-  strokes: MaskStroke[]
+  layers: MaskLayer[],
+  pageWidth = canvas.width,
+  pageHeight = canvas.height
 ): void {
   const ctx = canvas.getContext("2d")
   if (!ctx) return
@@ -101,8 +194,8 @@ export function redrawMaskCanvas(
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   ctx.restore()
 
-  for (const stroke of strokes) {
-    traceStroke(ctx, stroke, canvas.width, canvas.height)
+  for (const layer of layers) {
+    drawMaskLayer(ctx, layer, canvas.width, canvas.height, pageWidth, pageHeight)
   }
 }
 
@@ -196,12 +289,12 @@ export function findMaskBoundsFromRgba(
  * вместе с координатами кропа. null — если после ластика маска пуста.
  */
 export function renderMaskExport(
-  strokes: MaskStroke[],
+  layers: MaskLayer[],
   naturalWidth: number,
   naturalHeight: number
 ): ExportedMask | null {
   if (typeof document === "undefined") return null
-  if (strokes.length === 0 || naturalWidth <= 0 || naturalHeight <= 0) return null
+  if (layers.length === 0 || naturalWidth <= 0 || naturalHeight <= 0) return null
 
   const fullCanvas = document.createElement("canvas")
   fullCanvas.width = naturalWidth
@@ -209,8 +302,8 @@ export function renderMaskExport(
   const fullCtx = fullCanvas.getContext("2d", { willReadFrequently: true })
   if (!fullCtx) return null
 
-  for (const stroke of strokes) {
-    traceStroke(fullCtx, stroke, naturalWidth, naturalHeight)
+  for (const layer of layers) {
+    drawMaskLayer(fullCtx, layer, naturalWidth, naturalHeight, naturalWidth, naturalHeight)
   }
 
   const fullData = fullCtx.getImageData(0, 0, naturalWidth, naturalHeight).data

@@ -16,6 +16,10 @@ const FILTERS: Array<{ value: JobFilter; label: string }> = [
 ];
 
 function isActive(job: Job) {
+  return job.status === "queued" || job.status === "running" || job.status === "cancelling";
+}
+
+function isCancellable(job: Job) {
   return job.status === "queued" || job.status === "running";
 }
 
@@ -26,6 +30,8 @@ export function JobsPage() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<JobFilter>("all");
   const [retrying, setRetrying] = useState<Record<number, boolean>>({});
+  const [cancelling, setCancelling] = useState<Record<number, boolean>>({});
+  const [cancellingAll, setCancellingAll] = useState(false);
   const [checkingAll, setCheckingAll] = useState(false);
 
   const load = useCallback(async (silent = false) => {
@@ -52,7 +58,7 @@ export function JobsPage() {
       all: jobs.length,
       active: jobs.filter(isActive).length,
       failed: jobs.filter((job) => job.status === "failed").length,
-      done: jobs.filter((job) => job.status === "succeeded").length,
+      done: jobs.filter((job) => job.status === "succeeded" || job.status === "cancelled").length,
     }),
     [jobs],
   );
@@ -61,7 +67,7 @@ export function JobsPage() {
     if (filter === "all") return jobs;
     if (filter === "active") return jobs.filter(isActive);
     if (filter === "failed") return jobs.filter((job) => job.status === "failed");
-    return jobs.filter((job) => job.status === "succeeded");
+    return jobs.filter((job) => job.status === "succeeded" || job.status === "cancelled");
   }, [jobs, filter]);
 
   const checkAll = async () => {
@@ -93,6 +99,36 @@ export function JobsPage() {
     }
   };
 
+  const cancel = async (job: Job) => {
+    setCancelling((current) => ({ ...current, [job.id]: true }));
+    try {
+      await api.post(`/jobs/${job.id}/cancel`);
+      toast.push(job.status === "running" ? "Останавливаем задачу…" : "Задача отменена");
+      await load(true);
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setCancelling((current) => ({ ...current, [job.id]: false }));
+    }
+  };
+
+  const cancelAll = async () => {
+    if (!window.confirm("Отменить все задачи в очереди и остановить выполняющуюся?")) return;
+    setCancellingAll(true);
+    try {
+      const result = await api.post<{ cancelled: number; jobs: Job[] }>("/jobs/cancel-all");
+      toast.push(
+        result.cancelled > 0 ? `Отменяем задач: ${result.cancelled}` : "Активных задач нет",
+        result.cancelled > 0 ? "info" : "success",
+      );
+      await load(true);
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setCancellingAll(false);
+    }
+  };
+
   return (
     <div className="page">
       <header className="page-head">
@@ -106,6 +142,17 @@ export function JobsPage() {
             <Icon name="refresh" size={16} />
             Обновить
           </button>
+          {counts.active > 0 ? (
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => void cancelAll()}
+              disabled={cancellingAll}
+            >
+              <Icon name="x" size={16} />
+              {cancellingAll ? "Отменяем…" : "Отменить все"}
+            </button>
+          ) : null}
           <button type="button" className="btn btn-primary" onClick={checkAll} disabled={checkingAll}>
             <Icon name="refresh" size={16} />
             {checkingAll ? "Ставим в очередь…" : "Проверить все"}
@@ -164,11 +211,13 @@ export function JobsPage() {
                     name={
                       job.status === "failed"
                         ? "alert"
-                        : job.status === "succeeded"
-                          ? "check"
-                          : job.type === "download_chapter"
-                            ? "download"
-                            : "refresh"
+                        : job.status === "cancelled"
+                          ? "x"
+                          : job.status === "succeeded"
+                            ? "check"
+                            : job.type === "download_chapter"
+                              ? "download"
+                              : "refresh"
                     }
                     size={19}
                   />
@@ -192,7 +241,13 @@ export function JobsPage() {
                   {active ? (
                     <div className="job-row-progress">
                       <ProgressBar value={job.progress} compact tone="accent" />
-                      <span>{job.status === "running" ? `${Math.round(job.progress)}%` : "ожидает"}</span>
+                      <span>
+                        {job.status === "running"
+                          ? `${Math.round(job.progress)}%`
+                          : job.status === "cancelling"
+                            ? "отмена…"
+                            : "ожидает"}
+                      </span>
                     </div>
                   ) : null}
 
@@ -211,7 +266,23 @@ export function JobsPage() {
                   </div>
                 </div>
                 <div className="job-row-side">
-                  {job.status === "failed" ? (
+                  {isCancellable(job) ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      onClick={() => void cancel(job)}
+                      disabled={Boolean(cancelling[job.id])}
+                    >
+                      <Icon name="x" size={14} />
+                      {cancelling[job.id] ? "Отменяем…" : "Отменить"}
+                    </button>
+                  ) : null}
+                  {job.status === "cancelling" ? (
+                    <button type="button" className="btn btn-sm" disabled>
+                      Отменяем…
+                    </button>
+                  ) : null}
+                  {job.status === "failed" || job.status === "cancelled" ? (
                     <button
                       type="button"
                       className="btn btn-sm"

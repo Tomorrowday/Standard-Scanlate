@@ -89,15 +89,36 @@ def api_upscale_volumes(request: Request) -> dict[str, Any]:
     }
 
 
+@router.get("/chapters/{chapter_id}")
+def api_upscale_chapter_info(chapter_id: int, request: Request) -> dict[str, Any]:
+    root = _root(request)
+    return {"chapter": _state(request).get_chapter_info(root, chapter_id)}
+
+
+@router.get("/volumes/{volume_id}")
+def api_upscale_volume_info(volume_id: int, request: Request) -> dict[str, Any]:
+    root = _root(request)
+    return {"volume": _state(request).get_volume_info(root, volume_id)}
+
+
 @router.get("/jobs/current")
 def api_upscale_current_job(request: Request) -> dict[str, Any]:
-    return {"job": _state(request).current()}
+    state = _state(request)
+    return {"job": state.current(), "queue": state.queued()}
 
 
 @router.post("/cancel")
 def api_upscale_cancel_current(request: Request) -> dict[str, Any]:
     try:
         return _state(request).cancel_active()
+    except Exception as exc:  # noqa: BLE001
+        raise _http_error(exc) from exc
+
+
+@router.post("/queue/cancel")
+def api_upscale_cancel_queue(request: Request) -> dict[str, Any]:
+    try:
+        return _state(request).cancel_queue()
     except Exception as exc:  # noqa: BLE001
         raise _http_error(exc) from exc
 
@@ -114,6 +135,15 @@ def api_upscale_job(job_id: str, request: Request) -> dict[str, Any]:
 def api_upscale_cancel_job(job_id: str, request: Request) -> dict[str, Any]:
     try:
         return _state(request).cancel(job_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _http_error(exc) from exc
+
+
+@router.post("/chapters/start-missing")
+def api_upscale_start_missing(request: Request) -> dict[str, Any]:
+    root = _root(request)
+    try:
+        return _state(request).start_missing_chapters(root)
     except Exception as exc:  # noqa: BLE001
         raise _http_error(exc) from exc
 

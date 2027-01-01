@@ -96,6 +96,34 @@ def test_rescan_relinks_orphan_canonical_chapter(tmp_path):
     ) == 2
 
 
+def test_create_translator_chapter_stores_date_only_columns(tmp_path):
+    """released_at/downloaded_at — Date-колонки, время в них ломает чтение ORM."""
+    from datetime import date
+
+    from scanlate.tracker.db import Database
+    from scanlate.tracker.models import Chapter
+
+    root = config.get_library_root()
+    series_dir = root / "series" / "Date Test"
+    with db_session() as cur:
+        title_id, _series_id, _uid = create_translator_title(
+            cur, "Date Test", str(series_dir), "uid-series-date"
+        )
+        _chapter_id, canonical_id, _chapter_uid = create_translator_chapter(
+            cur, title_id, "1", None, "uid-chapter-date"
+        )
+
+    tracker_db = Database(f"sqlite:///{config.DB_PATH.as_posix()}")
+    try:
+        with tracker_db.session() as session:
+            chapter = session.get(Chapter, canonical_id)
+            assert chapter is not None
+            assert isinstance(chapter.released_at, date)
+            assert chapter.downloaded_at == date.today()
+    finally:
+        tracker_db.dispose()
+
+
 def test_rescan_prefers_canonical_label_and_updates_sidecar(tmp_path):
     root = config.get_library_root()
     series_dir = root / "series" / "Label Test"

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit, urlunsplit
 
@@ -18,6 +19,7 @@ PLATFORM_NAMES = {
     "championcross": "Champion Cross",
     "6b": "6B Manga",
     "jumpplus": "Shonen Jump+",
+    "tonarinoyj": "Tonari no Young Jump",
     "other": "Другое",
 }
 
@@ -35,10 +37,14 @@ _NUMBER_PATTERNS = [
 ]
 
 _CIRCLED_PART_RE = re.compile(r"[\u2460-\u2473]")  # ① … ⑳
-_ROMAN_PART_RE = re.compile(r"(?:\s*(前編|中編|後編))\s*$")
+_CIRCLED_END_RE = re.compile(r"([\u2460-\u2473])\s*$")
+_PART_SUFFIX_RE = re.compile(r"(前編|中編|後編)\s*$")
+_PART_NUMBERS = {"前編": 1, "中編": 2, "後編": 3}
 _DASH_PART_RE = re.compile(
     r"(?:第\s*\d+(?:[.,]\d+)?\s*[話话章回]|#\s*\d+(?:[.,]\d+)?)\s*[-‐‑‒–—−ー]\s*(\d+)"
 )
+# Magazine Pocket иногда подписывает части как «【第55話(2)】».
+_PAREN_PART_RE = re.compile(r"[話话章回]\s*\(\s*(\d+)\s*\)")
 
 
 def clean_space(text: str | None) -> str:
@@ -52,6 +58,9 @@ def parse_chapter_number(text: str | None) -> float | None:
 
     Разбитые на части главы вида «第１２話①» / «第１２話②» получают номера
     12.01 / 12.02: так части не теряются при дедупликации и сортируются рядом.
+    Суффиксы «前編» / «中編» / «後編» уточняются по списку глав в
+    resolve_chapter_numbers(): если это отдельные главы «第50話 … 前編» и
+    «第51話 … 後編», они остаются номерами 50 и 51.
     """
     if not text:
         return None
@@ -73,20 +82,18 @@ def parse_chapter_number(text: str | None) -> float | None:
     if base is None:
         return None
 
-    # Часть главы: кружок после «話» или в конце подписи.
+    # Часть главы: кружок сразу после «話» («第１２話①», «第１２話 ①»).
+    # Кружок в конце названия («【第123話】ベルクローゼとモニカ②») сам по себе
+    # частью главы не считается: он может относиться к названию арки. Такие
+    # подписи уточняются по всему списку глав в resolve_chapter_numbers().
     circled = _CIRCLED_PART_RE.search(original)
-    if circled and (
-        re.search(r"[話话章回]\s*[\u2460-\u2473]", original)
-        or original.rstrip().endswith(circled.group(0))
-    ):
+    if circled and re.search(r"[話话章回]\s*[\u2460-\u2473]", original):
         part = ord(circled.group(0)) - 0x2460 + 1
         return round(base + part / 100.0, 2)
 
-    if re.search(r"[話话章回]\s*(?:前編|中編|後編)", original) or original.rstrip().endswith(("前編", "中編", "後編")):
-        roman = _ROMAN_PART_RE.search(original)
-        if roman:
-            part = {"前編": 1, "中編": 2, "後編": 3}[roman.group(1)]
-            return round(base + part / 100.0, 2)
+    # Суффикс «前編/中編/後編» сам по себе не делает главу частью: на многих
+    # площадках это отдельные пронумерованные главы (50, 51, ...). Частями
+    # одной главы они становятся только по контексту списка (resolve_chapter_numbers).
 
     # Части вида «第27話-2» / «【#2-2】»: та же схема, что и с кружками.
     dash_part = _DASH_PART_RE.search(normalized)
@@ -98,7 +105,66 @@ def parse_chapter_number(text: str | None) -> float | None:
         if part > 0:
             return round(base + part / 100.0, 2)
 
+    # Magazine Pocket: «【第55話(2)】» — часть в обычных/полноширинных скобках.
+    paren_part = _PAREN_PART_RE.search(normalized)
+    if paren_part:
+        try:
+            part = int(paren_part.group(1))
+        except ValueError:
+            part = 0
+        if part > 0:
+            return round(base + part / 100.0, 2)
+
     return base
+
+
+def resolve_chapter_numbers(labels: Sequence[str | None]) -> list[float | None]:
+    """Разбирает номера глав списком, уточняя части с кружком в названии.
+
+    Если у одной базовой главы есть несколько записей с разными кружками в
+    конце подписи («第１話　レイとルシア①» и «…②»), это части одной главы
+    (1.01 и 1.02). Если такая запись одна («【第123話】ベルクローゼとモニカ②»),
+    кружок относится к названию арки, и глава остаётся целой (123).
+    """
+    numbers = [parse_chapter_number(label) for label in labels]
+    groups: dict[float, list[tuple[int, int]]] = {}
+    for index, label in enumerate(labels):
+        number = numbers[index]
+        if number is None or not label:
+            continue
+        if abs(number - round(number)) > 1e-6:
+            continue
+        match = _CIRCLED_END_RE.search(label.rstrip())
+        if not match:
+            continue
+        part = ord(match.group(1)) - 0x2460 + 1
+        groups.setdefault(round(number, 6), []).append((index, part))
+    for base, entries in groups.items():
+        if len({part for _, part in entries}) < 2:
+            continue
+        for index, part in entries:
+            numbers[index] = round(base + part / 100.0, 2)
+
+    # Суффиксы «前編» / «中編» / «後編»: дробим номер только если у одной и той
+    # же базовой главы в списке есть несколько разных частей. Иначе главы
+    # «第50話 … 前編» и «第51話 … 後編» остаются целыми 50 и 51.
+    suffix_groups: dict[float, list[tuple[int, int]]] = {}
+    for index, label in enumerate(labels):
+        number = numbers[index]
+        if number is None or not label:
+            continue
+        if abs(number - round(number)) > 1e-6:
+            continue
+        match = _PART_SUFFIX_RE.search(label.rstrip())
+        if not match:
+            continue
+        suffix_groups.setdefault(round(number, 6), []).append((index, _PART_NUMBERS[match.group(1)]))
+    for base, entries in suffix_groups.items():
+        if len({part for _, part in entries}) < 2:
+            continue
+        for index, part in entries:
+            numbers[index] = round(base + part / 100.0, 2)
+    return numbers
 
 
 def normalize_chapter_label(label: str) -> str:
@@ -150,6 +216,8 @@ def detect_platform(url: str) -> str:
         return "6b"
     if host == "shonenjumpplus.com" or host.endswith(".shonenjumpplus.com"):
         return "jumpplus"
+    if host == "tonarinoyj.jp" or host.endswith(".tonarinoyj.jp"):
+        return "tonarinoyj"
     return "other"
 
 
@@ -174,6 +242,7 @@ def normalize_source_url(url: str, platform: str | None = None) -> str:
         "kuragebunch",
         "comicdays",
         "jumpplus",
+        "tonarinoyj",
     ):
         return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/") or "/", "", ""))
     if platform == "championcross":

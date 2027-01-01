@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 from ..errors import LockedContentError
+from ..sources.browser import goto_with_retry
 from ..sources.gigaviewer import parse_episode_page, site_origin
 from ..sources.http import make_client
 from .base import BaseDownloader, DownloadError, DownloadOutcome, DownloadRequest, ProgressCallback
@@ -28,7 +29,7 @@ class GigaViewerDownloader(BaseDownloader):
             page = browser.pages[0] if browser.pages else browser.new_page()
             page.set_default_timeout(20_000)
             try:
-                response = page.goto(chapter_url, wait_until="domcontentloaded", timeout=45_000)
+                response = goto_with_retry(page, chapter_url)
             except Exception as exc:  # noqa: BLE001
                 raise DownloadError(f"Не удалось открыть главу на сайте: {exc}") from exc
             if response is not None:

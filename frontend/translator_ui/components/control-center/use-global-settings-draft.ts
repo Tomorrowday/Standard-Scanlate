@@ -101,6 +101,7 @@ export function useGlobalSettingsDraft(
   // Шрифты и словарь
   const [fontBubble, setFontBubble] = useState<string>("v_CCFaceFront")
   const [fontThought, setFontThought] = useState<string>("v_CCFaceFront")
+  const [fontFreeText, setFontFreeText] = useState<string>("v_CCFaceFront")
   const [fontSfx, setFontSfx] = useState<string>("v_Mighty Zeo 2.0")
   const [dictNlpMode, setDictNlpMode] = useState<DictNlpMode>("auto")
 
@@ -220,6 +221,7 @@ export function useGlobalSettingsDraft(
 
           if (s.font_bubble) setFontBubble(s.font_bubble)
           if (s.font_thought) setFontThought(s.font_thought)
+          if (s.font_free_text) setFontFreeText(s.font_free_text)
           if (s.font_sfx) setFontSfx(s.font_sfx)
         }
       } catch (err) {
@@ -280,6 +282,7 @@ export function useGlobalSettingsDraft(
         clean_undo_steps: Math.max(0, Math.min(20, Math.round(cleanUndoSteps))),
         font_bubble: fontBubble,
         font_thought: fontThought,
+        font_free_text: fontFreeText,
         font_sfx: fontSfx,
       }
 
@@ -388,6 +391,8 @@ export function useGlobalSettingsDraft(
     setFontBubble,
     fontThought,
     setFontThought,
+    fontFreeText,
+    setFontFreeText,
     fontSfx,
     setFontSfx,
     dictNlpMode,

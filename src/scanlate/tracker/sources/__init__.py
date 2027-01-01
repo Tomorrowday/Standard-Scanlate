@@ -16,7 +16,7 @@ def get_adapter(platform: str):
     if platform == "pocket":
         from .pocket import PocketAdapter
         return PocketAdapter()
-    if platform in ("webry", "kuragebunch", "comicdays", "jumpplus"):
+    if platform in ("webry", "kuragebunch", "comicdays", "jumpplus", "tonarinoyj"):
         from .gigaviewer import GigaViewerAdapter
         return GigaViewerAdapter(platform)
     if platform == "championcross":

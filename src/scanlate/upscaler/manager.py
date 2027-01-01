@@ -112,6 +112,7 @@ from .runner import (
     fingerprint_files,
     install_upscale_dir,
     list_images,
+    preserve_output_channel_layouts,
     select_input,
 )
 
@@ -235,18 +236,51 @@ class UpscalerState:
         self._jobs: dict[str, UpscaleJob] = {}
         self._active_id: str | None = None
         self._last_id: str | None = None
+        self._queue: deque[str] = deque()
         self._counter = 0
+        self._probe_cache: dict[str, Any] | None = None
+        self._probe_cache_at = 0.0
+        self._probe_cache_ttl = 10.0
 
     # ------------------------------------------------------------------ system
-    def system_info(self) -> dict[str, Any]:
+    def _probe(self, exe: str | Path | None = None) -> dict[str, Any]:
+        """Проба бэкенда с коротким кэшем: --version/--list-devices — это процессы."""
+        if exe is not None:
+            info = probe_upscaler(self.config, exe=exe)
+            return dict(info)
+        now = time.monotonic()
+        with self._lock:
+            if self._probe_cache is not None and (now - self._probe_cache_at) < self._probe_cache_ttl:
+                return self._copy_probe(self._probe_cache)
         info = probe_upscaler(self.config)
-        info["active_job"] = self.active()
+        with self._lock:
+            self._probe_cache = dict(info)
+            self._probe_cache_at = time.monotonic()
         return info
 
-    def list_chapters(self, root: str | Path) -> list[dict[str, Any]]:
+    @staticmethod
+    def _copy_probe(info: dict[str, Any]) -> dict[str, Any]:
+        copied = dict(info)
+        copied["devices"] = list(info.get("devices") or [])
+        copied["model_dirs"] = list(info.get("model_dirs") or [])
+        copied["profile_args"] = list(info.get("profile_args") or [])
+        return copied
+
+    def system_info(self) -> dict[str, Any]:
+        info = self._copy_probe(self._probe())
+        info["active_job"] = self.active()
+        info["queue_count"] = len(self.queued())
+        return info
+
+    def list_chapters(
+        self,
+        root: str | Path,
+        *,
+        series_id: int | None = None,
+    ) -> list[dict[str, Any]]:
         root_path = Path(root).expanduser().resolve(strict=False)
         with self.db.session() as session:
-            series_list = list_library(session, root_path)
+            series_list = list_library(session, root_path, series_id=series_id)
         result: list[dict[str, Any]] = []
         for series in series_list:
             for chapter in series.get("chapters", []):
@@ -312,10 +346,15 @@ class UpscalerState:
                 )
         return result
 
-    def list_volumes(self, root: str | Path) -> list[dict[str, Any]]:
+    def list_volumes(
+        self,
+        root: str | Path,
+        *,
+        series_id: int | None = None,
+    ) -> list[dict[str, Any]]:
         root_path = Path(root).expanduser().resolve(strict=False)
         with self.db.session() as session:
-            volumes = list_volumes(session, root_path)
+            volumes = list_volumes(session, root_path, series_id=series_id)
         result: list[dict[str, Any]] = []
         for volume in volumes:
             folder = volume.get("folder_path")
@@ -367,6 +406,31 @@ class UpscalerState:
             )
         return result
 
+    # ------------------------------------------------------------------ targeted info
+    def get_chapter_info(self, root: str | Path, chapter_id: int) -> dict[str, Any] | None:
+        root_path = Path(root).expanduser().resolve(strict=False)
+        with self.db.session() as session:
+            chapter = session.get(Chapter, chapter_id)
+            if chapter is None:
+                return None
+            series_id = int(chapter.series_id)
+        for item in self.list_chapters(root_path, series_id=series_id):
+            if int(item["chapter_id"]) == int(chapter_id):
+                return item
+        return None
+
+    def get_volume_info(self, root: str | Path, volume_id: int) -> dict[str, Any] | None:
+        root_path = Path(root).expanduser().resolve(strict=False)
+        with self.db.session() as session:
+            volume = session.get(Volume, volume_id)
+            if volume is None:
+                return None
+            series_id = int(volume.series_id)
+        for item in self.list_volumes(root_path, series_id=series_id):
+            if int(item["volume_id"]) == int(volume_id):
+                return item
+        return None
+
     # ------------------------------------------------------------------ job control
     def start_chapter(
         self,
@@ -374,8 +438,11 @@ class UpscalerState:
         root: str | Path | None = None,
         *,
         exe: str | Path | None = None,
+        folder_path: str | Path | None = None,
     ) -> dict[str, Any]:
-        return self._start_target("chapter", chapter_id, root, exe=exe)
+        return self._start_target(
+            "chapter", chapter_id, root, exe=exe, folder_path=folder_path
+        )
 
     def start_volume(
         self,
@@ -386,6 +453,38 @@ class UpscalerState:
     ) -> dict[str, Any]:
         return self._start_target("volume", volume_id, root, exe=exe)
 
+    def start_missing_chapters(self, root: str | Path | None = None) -> dict[str, Any]:
+        """Поставить в очередь все главы, у которых ещё нет результата апскейла."""
+        if root is None:
+            with self.db.session() as session:
+                root_path = resolve_library_root(session, self.config)
+        else:
+            root_path = Path(root).expanduser().resolve(strict=False)
+        items = self.list_chapters(root_path)
+        enqueued: list[dict[str, Any]] = []
+        skipped: list[dict[str, Any]] = []
+        for item in items:
+            if not (item.get("can_upscale") and item.get("needs_upscale")):
+                continue
+            if (item.get("upscale") or {}).get("present"):
+                continue
+            chapter_id = int(item["chapter_id"])
+            try:
+                enqueued.append(
+                    self.start_chapter(
+                        chapter_id, root_path, folder_path=item.get("folder_path")
+                    )
+                )
+            except UpscalerError as exc:
+                skipped.append({"chapter_id": chapter_id, "error": exc.detail})
+            except Exception as exc:  # noqa: BLE001
+                skipped.append({"chapter_id": chapter_id, "error": str(exc)})
+        return {
+            "enqueued": enqueued,
+            "skipped": skipped,
+            "queue": self.queued(),
+        }
+
     def _start_target(
         self,
         target_type: str,
@@ -393,17 +492,18 @@ class UpscalerState:
         root: str | Path | None,
         *,
         exe: str | Path | None = None,
+        folder_path: str | Path | None = None,
     ) -> dict[str, Any]:
         with self._lock:
-            active = self._active_job()
-            if active is not None:
+            existing = self._active_or_queued_for_target_locked(target_type, target_id)
+            if existing is not None:
+                state_label = "выполняется" if existing.status == "running" else "уже в очереди"
                 raise UpscalerConflictError(
-                    "Уже выполняется апскейл "
-                    f"«{active.series_title} · {active.chapter_label}» ({active.id}). "
-                    "Дождитесь окончания или остановите текущую задачу."
+                    f"Апскейл «{existing.series_title} · {existing.chapter_label}» "
+                    f"{state_label} ({existing.id})."
                 )
 
-            backend = probe_upscaler(self.config, exe=exe)
+            backend = self._probe(exe)
             if not backend.get("available"):
                 raise UpscalerError(backend.get("error") or "Бэкенд MangaJaNai недоступен")
             exe_path = Path(backend["path"])
@@ -453,8 +553,12 @@ class UpscalerState:
                     if not chapter.uid:
                         ensure_uid(session, chapter)
                     chapter_uid = chapter.uid or ""
-                    index = scan_library(root_path)
-                    cdir = chapter_dir_existing(root_path, chapter, index, session=session)
+                    if folder_path:
+                        cdir_candidate = ensure_within_root(Path(folder_path), root_path)
+                        cdir = cdir_candidate if cdir_candidate.is_dir() else None
+                    else:
+                        index = scan_library(root_path)
+                        cdir = chapter_dir_existing(root_path, chapter, index, session=session)
                     if cdir is None:
                         raise UpscalerError(
                             "У главы ещё нет папки с исходными страницами в библиотеке (raw)."
@@ -485,7 +589,6 @@ class UpscalerState:
                     tmp_dir = candidate_dir
                     break
             assert tmp_dir is not None
-            tmp_dir.mkdir(parents=True, exist_ok=False)
 
             log_dir = Path(self.config.base_dir) / "logs" / "upscaler"
             try:
@@ -519,29 +622,42 @@ class UpscalerState:
                 source_fingerprint=source_fingerprint,
                 target_type=target_type,
                 volume_id=volume_id,
-                status="running",
-                started_at=time.time(),
+                status="queued",
+                started_at=None,
             )
             self._jobs[job_id] = job
-            self._active_id = job_id
-            self._last_id = job_id
-
-            self._persist_state(job, "running", self._details(job))
-
-            try:
-                self._write_log_header(job)
-            except OSError:
-                logger.warning("Не удалось открыть лог апскейла: %s", log_file)
-
-            thread = threading.Thread(
-                target=self._run,
-                args=(job, root_path),
-                name=f"upscale-{job_id}",
-                daemon=True,
-            )
-            job.thread = thread
-            thread.start()
+            if self._active_job() is None:
+                self._launch_locked(job)
+            else:
+                self._queue.append(job_id)
+                self._persist_state(job, "queued", self._details(job, state="queued"))
             return job.snapshot()
+
+    def _launch_locked(self, job: UpscaleJob, root_path: Path | None = None) -> None:
+        """Запустить подготовленную задачу (вызывается под self._lock)."""
+        root = Path(root_path) if root_path is not None else Path(job.library_root)
+        tmp_dir = Path(job.tmp_dir)
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        with job._lock:
+            job.status = "running"
+            job.started_at = time.time()
+            job.finished_at = None
+            job.error = None
+        self._active_id = job.id
+        self._last_id = job.id
+        self._persist_state(job, "running", self._details(job, state="running"))
+        try:
+            self._write_log_header(job)
+        except OSError:
+            logger.warning("Не удалось открыть лог апскейла: %s", job.log_file)
+        thread = threading.Thread(
+            target=self._run,
+            args=(job, root),
+            name=f"upscale-{job.id}",
+            daemon=True,
+        )
+        job.thread = thread
+        thread.start()
 
     def get(self, job_id: str) -> dict[str, Any]:
         with self._lock:
@@ -560,24 +676,49 @@ class UpscalerState:
             job = self._active_job()
             return job.snapshot() if job is not None else None
 
+    def queued(self) -> list[dict[str, Any]]:
+        with self._lock:
+            result: list[dict[str, Any]] = []
+            for job_id in list(self._queue):
+                job = self._jobs.get(job_id)
+                if job is None:
+                    continue
+                snapshot = job.snapshot()
+                if snapshot.get("status") == "queued":
+                    result.append(snapshot)
+            return result
+
+    def _active_or_queued_for_target_locked(
+        self, target_type: str, target_id: int
+    ) -> UpscaleJob | None:
+        candidates: list[UpscaleJob] = []
+        active = self._active_job()
+        if active is not None:
+            candidates.append(active)
+        for job_id in list(self._queue):
+            job = self._jobs.get(job_id)
+            if job is not None:
+                candidates.append(job)
+        for job in candidates:
+            with job._lock:
+                if job.status not in ACTIVE_STATUSES:
+                    continue
+            if job.target_type != target_type:
+                continue
+            if target_type == "volume":
+                if job.volume_id is not None and int(job.volume_id) == int(target_id):
+                    return job
+            elif int(job.chapter_id) == int(target_id):
+                return job
+        return None
+
     def has_active_chapter(self, chapter_id: int) -> bool:
         with self._lock:
-            job = self._active_job()
-            return bool(
-                job is not None
-                and job.target_type == "chapter"
-                and int(job.chapter_id) == int(chapter_id)
-            )
+            return self._active_or_queued_for_target_locked("chapter", chapter_id) is not None
 
     def has_active_volume(self, volume_id: int) -> bool:
         with self._lock:
-            job = self._active_job()
-            return bool(
-                job is not None
-                and job.target_type == "volume"
-                and job.volume_id is not None
-                and int(job.volume_id) == int(volume_id)
-            )
+            return self._active_or_queued_for_target_locked("volume", volume_id) is not None
 
     def cancel(self, job_id: str | None = None) -> dict[str, Any]:
         with self._lock:
@@ -595,17 +736,59 @@ class UpscalerState:
             with job._lock:
                 if job.status not in ACTIVE_STATUSES:
                     return job.snapshot()
-                job.cancel_requested = True
-                job.cancel_event.set()
-                if job.status in ("queued", "running"):
-                    job.status = "cancelling"
-                proc = job.process
+                if job.status == "queued":
+                    queued_cancel = True
+                else:
+                    queued_cancel = False
+                    job.cancel_requested = True
+                    job.cancel_event.set()
+                    if job.status == "running":
+                        job.status = "cancelling"
+                    proc = job.process
+            if queued_cancel:
+                try:
+                    self._queue.remove(job.id)
+                except ValueError:
+                    pass
+                with job._lock:
+                    job.cancel_requested = True
+                    job.cancel_event.set()
+                    job.status = "cancelled"
+                    job.finished_at = job.finished_at or time.time()
+                    job.current_file = None
+                _rmtree(Path(job.tmp_dir))
+                _rmtree(tmp_root(Path(job.library_root)) / f"{job.id}-backup")
+                self._persist_state(job, "cancelled", self._details(job, state="cancelled"))
+                return job.snapshot()
             if proc is not None and proc.poll() is None:
                 try:
                     proc.terminate()
                 except OSError:
                     pass
             return job.snapshot()
+
+    def cancel_queue(self) -> dict[str, Any]:
+        with self._lock:
+            job_ids = list(self._queue)
+            self._queue.clear()
+            cancelled: list[dict[str, Any]] = []
+            for job_id in job_ids:
+                job = self._jobs.get(job_id)
+                if job is None:
+                    continue
+                with job._lock:
+                    if job.status != "queued":
+                        continue
+                    job.cancel_requested = True
+                    job.cancel_event.set()
+                    job.status = "cancelled"
+                    job.finished_at = job.finished_at or time.time()
+                    job.current_file = None
+                _rmtree(Path(job.tmp_dir))
+                _rmtree(tmp_root(Path(job.library_root)) / f"{job.id}-backup")
+                self._persist_state(job, "cancelled", self._details(job, state="cancelled"))
+                cancelled.append(job.snapshot())
+            return {"cancelled": len(cancelled), "jobs": cancelled}
 
     def cancel_active(self) -> dict[str, Any]:
         with self._lock:
@@ -615,6 +798,10 @@ class UpscalerState:
         return {"cancelled": True, "job": self.cancel(job.id)}
 
     def shutdown(self) -> None:
+        try:
+            self.cancel_queue()
+        except Exception:  # noqa: BLE001
+            pass
         with self._lock:
             job = self._active_job()
         if job is not None:
@@ -666,7 +853,11 @@ class UpscalerState:
                 "profile": job.profile.get("label") or "MangaJaNai",
                 "output_dir": job.output_dir,
                 "input_resolution": job.input_resolution,
-                "output_resolution": _first_image_size(Path(job.output_dir)),
+                "output_resolution": (
+                    _first_image_size(Path(job.output_dir))
+                    if state in (None, "ready")
+                    else None
+                ),
             }
             if current and state in (None, "running"):
                 details["current_file"] = current
@@ -964,6 +1155,9 @@ class UpscalerState:
             self._mark_failed(job, message, tmp_dir, backup_dir)
             return
 
+        # Сохраняем цвет/RGBA у цветных страниц и 8-битный L у серых.
+        preserve_output_channel_layouts(job.input_files, tmp_dir)
+
         # Атомарная замена исходников: .tmp/job-N -> <chapter>/raw.
         target_dir = ensure_within_root(Path(job.output_dir), root)
         try:
@@ -982,10 +1176,12 @@ class UpscalerState:
             self._persist_state(job, "ready", self._details(job))
             self._after_source_replaced(job, root)
             self._refresh_sidecar(job)
-            self._auto_link_translation(job, root)
-        finally:
+            # Сообщаем UI о готовности сразу после замены raw и sidecar:
+            # подключение к переводу может быть заметно медленнее.
             with job._lock:
                 job.status = "done"
+            self._auto_link_translation(job, root)
+        finally:
             _rmtree(tmp_dir)
             _rmtree(backup_dir)
 
@@ -998,7 +1194,11 @@ class UpscalerState:
 
             with self.db.session() as session:
                 result = connect_chapter_to_translation(
-                    session, root, int(job.chapter_id), mode="after_upscale"
+                    session,
+                    root,
+                    int(job.chapter_id),
+                    mode="after_upscale",
+                    chapter_dir=job.chapter_dir,
                 )
             if result.get("created"):
                 self._append_log(
@@ -1043,6 +1243,31 @@ class UpscalerState:
         with self._lock:
             if self._active_id == job.id:
                 self._active_id = None
+            while True:
+                next_job: UpscaleJob | None = None
+                while self._queue:
+                    candidate_id = self._queue.popleft()
+                    candidate = self._jobs.get(candidate_id)
+                    if candidate is None:
+                        continue
+                    with candidate._lock:
+                        if candidate.status != "queued":
+                            continue
+                    next_job = candidate
+                    break
+                if next_job is None:
+                    return
+                try:
+                    self._launch_locked(next_job, Path(next_job.library_root))
+                    return
+                except Exception as exc:  # noqa: BLE001
+                    logger.exception("Не удалось запустить задачу апскейла из очереди %s", next_job.id)
+                    self._mark_failed(
+                        next_job,
+                        f"{type(exc).__name__}: {exc}",
+                        Path(next_job.tmp_dir),
+                        tmp_root(Path(next_job.library_root)) / f"{next_job.id}-backup",
+                    )
 
 
 __all__ = ["ACTIVE_STATUSES", "UpscaleJob", "UpscalerState"]

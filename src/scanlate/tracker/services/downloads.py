@@ -11,10 +11,10 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from ..config import Config
-from ..db import Database
+from ..db import Database, run_with_db_retry
 from ..downloaders import DownloadRequest, get_downloader
 from ..downloaders.base import ProgressCallback
-from ..errors import AppError, ConflictError, LockedContentError, NotFoundError
+from ..errors import AppError, ConflictError, JobCancelled, LockedContentError, NotFoundError
 from ..library import (
     cleanup_tmp,
     effective_library_root,
@@ -27,6 +27,7 @@ from ..library import (
     stage_dir,
 )
 from ..models import Chapter, Job, Series, utcnow
+from ..parsing import detect_platform
 from ..sources import AdapterContext
 from .tracker import (
     list_directory_images,
@@ -135,11 +136,16 @@ def execute_download(
             raise AppError("Задача не является скачиванием главы")
         series, chapter = get_chapter_snapshot(session, job.chapter_id)
         root = resolve_library_root(session, context.config)
+        chapter_platform = series.platform
+        if chapter.official_url:
+            detected_platform = detect_platform(chapter.official_url)
+            if detected_platform != "other":
+                chapter_platform = detected_platform
         request = DownloadRequest(
             series_id=series.id,
             series_title=series.title_ru or series.title_original,
             chapter_id=chapter.id,
-            platform=series.platform,
+            platform=chapter_platform,
             external_id=chapter.external_id,
             chapter_url=chapter.official_url,
             series_url=series.source_url,
@@ -147,6 +153,7 @@ def execute_download(
             label=chapter.label,
             context=context,
         )
+        fallback_url = chapter.fallback_url
         chapter_id = chapter.id
         overwrite = False
         if job.payload:
@@ -162,17 +169,17 @@ def execute_download(
         had_existing_raw = target_dir.exists() and any(target_dir.iterdir())
 
     def set_raw(**fields: Any) -> None:
-        with db.session() as session:
-            current = session.get(Chapter, chapter_id)
-            if current is not None:
-                for key, value in fields.items():
-                    setattr(current, key, value)
+        def apply() -> None:
+            with db.session() as session:
+                current = session.get(Chapter, chapter_id)
+                if current is not None:
+                    for key, value in fields.items():
+                        setattr(current, key, value)
 
-    try:
-        downloader = get_downloader(request.platform)
-    except Exception as exc:
-        set_raw(raw_status="failed", raw_error=str(exc))
-        raise
+        try:
+            run_with_db_retry(apply, attempts=3, delay=0.5)
+        except Exception as exc:  # noqa: BLE001 - статус главы не должен маскировать итог
+            logger.warning("Не удалось обновить статус главы %s: %s", chapter_id, exc)
 
     if target_dir.exists() and any(target_dir.iterdir()) and not overwrite:
         message = f"Папка для raw уже существует: {target_dir}. Используйте перекачивание, удалите её или привяжите вручную."
@@ -185,7 +192,55 @@ def execute_download(
     set_raw(raw_status="downloading", raw_error=None)
 
     try:
-        outcome = downloader.download(request, temp_dir, progress)
+        attempts: list[DownloadRequest] = [request]
+        if fallback_url and fallback_url != request.chapter_url:
+            fallback_platform = detect_platform(fallback_url)
+            if fallback_platform != "other":
+                attempts.append(
+                    DownloadRequest(
+                        series_id=request.series_id,
+                        series_title=request.series_title,
+                        chapter_id=request.chapter_id,
+                        platform=fallback_platform,
+                        external_id=None,
+                        chapter_url=fallback_url,
+                        series_url=request.series_url,
+                        number=request.number,
+                        label=request.label,
+                        context=request.context,
+                    )
+                )
+        outcome = None
+        last_error: Exception | None = None
+        for index, attempt in enumerate(attempts):
+            try:
+                downloader = get_downloader(attempt.platform)
+            except Exception as exc:  # noqa: BLE001
+                last_error = exc
+                if index == len(attempts) - 1:
+                    raise
+                continue
+            if temp_dir.exists():
+                shutil.rmtree(temp_dir, ignore_errors=True)
+            temp_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                if index > 0:
+                    progress(6, f"Пробуем запасной источник ({attempt.platform})…")
+                outcome = downloader.download(attempt, temp_dir, progress)
+                request = attempt
+                break
+            except LockedContentError as exc:
+                last_error = exc
+                if index == len(attempts) - 1:
+                    raise
+                logger.info(
+                    "Основной источник главы %s закрыт, пробуем запасной: %s",
+                    chapter_id,
+                    fallback_url,
+                )
+        if outcome is None:
+            raise last_error or AppError("Не удалось скачать главу")
+        progress(96, "Проверяем скачанные страницы…")
         pages = sorted(
             (p for p in temp_dir.iterdir() if p.is_file() and p.name != "manifest.json"),
             key=lambda p: p.name,
@@ -237,6 +292,13 @@ def execute_download(
             _write_manifest(manifest_file, request, moved_pages, outcome.adapter, outcome.warnings)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Не удалось записать manifest raw на SSD: %s", exc)
+    except JobCancelled:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        if overwrite and had_existing_raw and target_dir.exists() and any(target_dir.iterdir()):
+            set_raw(raw_status="ready", raw_error=None)
+        else:
+            set_raw(raw_status="none", raw_error=None)
+        raise
     except Exception as exc:
         shutil.rmtree(temp_dir, ignore_errors=True)
         if isinstance(exc, LockedContentError):
@@ -258,35 +320,38 @@ def execute_download(
             set_raw(raw_status="failed", raw_error=error_text[:2000])
         raise
 
-    with db.session() as session:
-        current = session.get(Chapter, chapter_id)
-        if current is not None:
-            from ..library import delete_stage_state, mark_chapter_downloaded, set_sidecar_operation
+    def save_result() -> None:
+        with db.session() as session:
+            current = session.get(Chapter, chapter_id)
+            if current is not None:
+                from ..library import delete_stage_state, mark_chapter_downloaded, set_sidecar_operation
 
-            mark_chapter_downloaded(
-                session,
-                current,
-                target_dir,
-                pages=outcome.pages,
-                source="downloader",
-                source_fingerprint=_raw_fingerprint(target_dir),
-                details={"files": outcome.pages, "adapter": outcome.adapter},
-            )
-            if overwrite:
-                # Новый raw заменяет старые страницы — прежние ретушь/апскейл
-                # больше не соответствуют содержимому папки.
-                for op_stage in ("retouch", "upscale"):
-                    set_sidecar_operation(target_dir.parent, op_stage, False, root=root)
-                    if current.uid:
-                        delete_stage_state(session, current.uid, op_stage)
-            series_row = session.get(Series, current.series_id)
-            refresh_chapter_sidecar(
-                target_dir.parent,
-                root=root,
-                session=session,
-                chapter=current,
-                series=series_row,
-            )
+                mark_chapter_downloaded(
+                    session,
+                    current,
+                    target_dir,
+                    pages=outcome.pages,
+                    source="downloader",
+                    source_fingerprint=_raw_fingerprint(target_dir),
+                    details={"files": outcome.pages, "adapter": outcome.adapter},
+                )
+                if overwrite:
+                    # Новый raw заменяет старые страницы — прежние ретушь/апскейл
+                    # больше не соответствуют содержимому папки.
+                    for op_stage in ("retouch", "upscale"):
+                        set_sidecar_operation(target_dir.parent, op_stage, False, root=root)
+                        if current.uid:
+                            delete_stage_state(session, current.uid, op_stage)
+                series_row = session.get(Series, current.series_id)
+                refresh_chapter_sidecar(
+                    target_dir.parent,
+                    root=root,
+                    session=session,
+                    chapter=current,
+                    series=series_row,
+                )
+
+    run_with_db_retry(save_result, attempts=4, delay=0.5)
     return f"Скачано страниц: {outcome.pages} → {target_dir}"
 
 

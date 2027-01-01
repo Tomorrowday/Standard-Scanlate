@@ -5,10 +5,13 @@ import cv2
 import math
 import numpy as np
 import pytest
+from scanlate.translator.services.cleaner_ops import brush_unet_mask as brush_unet_mask_mod
 from scanlate.translator.services.cleaner_ops.brush_unet_mask import (
     apply_morphology,
+    block_to_pixel_geometry,
     compute_pad,
     make_box_prior,
+    predict_blocks_text_mask,
     prepare_tensor,
     restore_mask,
 )
@@ -273,6 +276,55 @@ def test_restore_mask_returns_original_crop_size():
 
     assert mask.shape == (50, 100)
     assert set(np.unique(mask)).issubset({0, 255})
+    assert np.count_nonzero(mask) > 0
+
+
+def test_block_to_pixel_geometry_normalized():
+    cx, cy, bw, bh, rot = block_to_pixel_geometry(
+        (100, 200, 3),
+        {"x": 0.1, "y": 0.2, "width": 0.2, "height": 0.3, "rotation": 15.0},
+    )
+    assert cx == pytest.approx(40.0)
+    assert cy == pytest.approx(35.0)
+    assert bw == 40
+    assert bh == 30
+    assert rot == pytest.approx(15.0)
+
+
+def test_predict_blocks_text_mask_merges_blocks(monkeypatch):
+    image = np.zeros((100, 200, 3), dtype=np.uint8)
+    calls = []
+
+    def fake_predict(image_np, x1, y1, x2, y2, **kwargs):
+        calls.append((x1, y1, x2, y2))
+        mask = np.zeros((y2 - y1, x2 - x1), dtype=np.uint8)
+        mask[1:3, 1:3] = 255
+        return mask
+
+    monkeypatch.setattr(brush_unet_mask_mod, "predict_text_brush_mask", fake_predict)
+    blocks = [
+        {"x": 0.05, "y": 0.1, "width": 0.2, "height": 0.2, "rotation": 0},
+        {"x": 0.5, "y": 0.1, "width": 0.2, "height": 0.2, "rotation": 0},
+    ]
+    mask = predict_blocks_text_mask(image, blocks, model_name="unet.pt")
+    assert mask.shape == (100, 200)
+    assert len(calls) == 2
+    assert np.count_nonzero(mask) == 2 * 2 * 2
+
+
+def test_predict_blocks_text_mask_handles_rotated_block(monkeypatch):
+    image = np.full((120, 120, 3), 255, dtype=np.uint8)
+
+    def fake_predict(image_np, x1, y1, x2, y2, **kwargs):
+        mask = np.zeros((y2 - y1, x2 - x1), dtype=np.uint8)
+        h, w = mask.shape
+        mask[h // 4: 3 * h // 4, w // 4: 3 * w // 4] = 255
+        return mask
+
+    monkeypatch.setattr(brush_unet_mask_mod, "predict_text_brush_mask", fake_predict)
+    blocks = [{"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.25, "rotation": 30.0}]
+    mask = predict_blocks_text_mask(image, blocks, model_name="unet.pt")
+    assert mask.shape == (120, 120)
     assert np.count_nonzero(mask) > 0
 
 

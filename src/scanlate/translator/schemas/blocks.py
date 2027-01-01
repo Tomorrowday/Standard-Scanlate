@@ -19,6 +19,19 @@ class BrushCleanRequest(BaseModel):
     mask_rect: Optional[BrushMaskRect] = None
 
 
+class BrushUnetBlock(BaseModel):
+    """Геометрия блока для U-Net-маски: нормализованные координаты страницы."""
+    x: float
+    y: float
+    width: float
+    height: float
+    rotation: Optional[float] = 0.0
+
+
+class BrushUnetMaskRequest(BaseModel):
+    blocks: List[BrushUnetBlock]
+
+
 class SpotCleanRequest(BaseModel):
     x: float
     y: float

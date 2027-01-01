@@ -24,6 +24,7 @@ export interface TextBlocksListProps {
   hasCleanScan?: boolean
   fontBubble?: string
   fontThought?: string
+  fontFreeText?: string
   fontSfx?: string
   onSelect: (id: string) => void
   onUpdate: (id: string, patch: Partial<TextBlock>) => void
@@ -48,6 +49,7 @@ export function TextBlocksList({
   hasCleanScan = false,
   fontBubble,
   fontThought,
+  fontFreeText,
   fontSfx,
   onSelect,
   onUpdate,
@@ -99,6 +101,7 @@ export function TextBlocksList({
           hasCleanScan={hasCleanScan}
           fontBubble={fontBubble}
           fontThought={fontThought}
+          fontFreeText={fontFreeText}
           fontSfx={fontSfx}
           isSelected={block.id === selectedId}
           onSelect={onSelect}

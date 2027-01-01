@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, UploadFile, File, Query
 from fastapi.responses import Response
 from scanlate.translator.schemas import SavePageBlocksRequest, SpotCleanRequest
-from scanlate.translator.schemas.blocks import BrushCleanRequest
+from scanlate.translator.schemas.blocks import BrushCleanRequest, BrushUnetMaskRequest
 from scanlate.translator.routers import pages_handlers as _h
 
 router = APIRouter(prefix="/api/pages", tags=["Pages"])
@@ -107,6 +107,12 @@ def spot_clean_page(page_id: int, req: SpotCleanRequest):
 def brush_clean_page(page_id: int, req: BrushCleanRequest):
     """Очистка произвольного мазка кисти пользователя (LaMa / White / Black)."""
     return _h.brush_clean_page(page_id, req)
+
+
+@router.post("/{page_id}/brush-unet-mask")
+def brush_unet_mask_page(page_id: int, req: BrushUnetMaskRequest):
+    """U-Net-маска текста по блокам LaMa для предпросмотра в режиме «Маска»."""
+    return _h.brush_unet_mask_page(page_id, req)
 
 
 @router.post("/{page_id}/save-translated")

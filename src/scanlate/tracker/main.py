@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, File, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -50,11 +50,14 @@ from .schemas import (
     ImportApplyRequest,
     ImportTextRequest,
     SeriesCreate,
+    SeriesOrderUpdate,
     SeriesUpdate,
     SettingsUpdate,
 )
 from .services.downloads import attach_raw_folder
 from .services.jobs import (
+    cancel_all_jobs,
+    cancel_job,
     delete_failed_job,
     enqueue_check,
     enqueue_check_all,
@@ -72,6 +75,7 @@ from .services.tracker import (
     get_chapter,
     get_series,
     preview_import,
+    reorder_series,
     serialize_chapter,
     serialize_job,
     serialize_series_detail,
@@ -182,7 +186,9 @@ def _dashboard(session) -> dict[str, Any]:
         session.scalars(select(Series).options(selectinload(Series.chapters)).order_by(Series.id)).all()
     )
     active_jobs = list(
-        session.scalars(select(Job).where(Job.status.in_(("queued", "running"))).order_by(Job.id)).all()
+        session.scalars(
+            select(Job).where(Job.status.in_(("queued", "running", "cancelling"))).order_by(Job.id)
+        ).all()
     )
     failed_jobs = list(
         session.scalars(select(Job).where(Job.status == "failed").order_by(Job.finished_at.desc(), Job.id.desc()).limit(5)).all()
@@ -475,12 +481,118 @@ def create_app(config: Config | None = None, *, start_worker: bool = True, migra
             session.flush()
             return serialize_series_detail(series)
 
+    @application.put("/api/series/order")
+    def api_reorder_series(payload: SeriesOrderUpdate, request: Request):
+        with request.app.state.db.session() as session:
+            reorder_series(session, payload.ids)
+            return {"ok": True}
+
     @application.post("/api/check-all")
     def api_check_all(request: Request):
         with request.app.state.db.session() as session:
             jobs, created = enqueue_check_all(session)
             session.flush()
             return {"created": created, "jobs": _job_payloads(session, jobs)}
+
+    @application.post("/api/series/{series_id}/download-all-raw")
+    def api_download_all_raw(series_id: int, request: Request):
+        with request.app.state.db.session() as session:
+            series = session.scalar(
+                select(Series).options(selectinload(Series.chapters)).where(Series.id == series_id)
+            )
+            if series is None:
+                raise NotFoundError("Тайтл не найден")
+            if series.platform == "other":
+                raise AppError("Скачивание raw для этой площадки не поддерживается")
+            jobs: list[Job] = []
+            skipped = 0
+            ordered = sorted(
+                series.chapters,
+                key=lambda ch: (not ch.released, ch.number is None, ch.number or 0.0, ch.id),
+            )
+            for chapter in ordered:
+                if not chapter.released:
+                    continue
+                if chapter.raw_status in ("ready", "queued", "downloading"):
+                    skipped += 1
+                    continue
+                if chapter.access_status in ("locked", "expired"):
+                    skipped += 1
+                    continue
+                try:
+                    jobs.append(enqueue_download(session, chapter.id))
+                except AppError:
+                    skipped += 1
+            session.flush()
+            return {
+                "created": len(jobs),
+                "skipped": skipped,
+                "jobs": _job_payloads(session, jobs),
+            }
+
+    @application.post("/api/series/{series_id}/cover")
+    def api_upload_series_cover(series_id: int, request: Request, file: UploadFile = File(...)):
+        from .library import ensure_series_dir, ensure_within_root, resolve_library_root
+        from scanlate.library.paths import file_version_token
+
+        allowed = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"}
+        suffix = Path(file.filename or "").suffix.lower()
+        if suffix not in allowed:
+            raise AppError("Поддерживаются изображения: jpg, jpeg, png, webp, gif, avif, bmp")
+        data = file.file.read()
+        if not data:
+            raise AppError("Файл обложки пуст")
+        if len(data) > 25 * 1024 * 1024:
+            raise AppError("Файл обложки слишком большой (максимум 25 МБ)")
+        with request.app.state.db.session() as session:
+            series = get_series(session, series_id)
+            root = resolve_library_root(session, request.app.state.config)
+            series_dir = ensure_series_dir(session, root, series, create=True)
+            cover_dir = ensure_within_root(series_dir / "cover", root)
+            cover_dir.mkdir(parents=True, exist_ok=True)
+            target = ensure_within_root(cover_dir / f"cover{suffix}", root)
+            old_files = [
+                path
+                for path in cover_dir.iterdir()
+                if path.is_file() and path != target and path.suffix.lower() in allowed
+            ]
+            tmp_target = cover_dir / f".cover-upload{suffix}"
+            tmp_target.write_bytes(data)
+            tmp_target.replace(target)
+            for old in old_files:
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
+            series.cover_url = f"/api/series/{series.id}/cover?v={file_version_token(target)}"
+            session.flush()
+            result = serialize_series_detail(series)
+            result["checks"] = _recent_check_runs(session, series.id)
+            return result
+
+    @application.get("/api/series/{series_id}/cover")
+    def api_get_series_cover(series_id: int, request: Request):
+        from scanlate.library.core import _resolve_series_dir
+
+        allowed = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"}
+        with request.app.state.db.session() as session:
+            series = get_series(session, series_id)
+            root = resolve_library_root(session, request.app.state.config)
+            index = scan_library(root)
+            series_dir = _resolve_series_dir(root, index, series, create=False, session=session)
+            if series_dir is None:
+                raise NotFoundError("Обложка тайтла не найдена")
+            cover_dir = series_dir / "cover"
+            if not cover_dir.is_dir():
+                raise NotFoundError("Обложка тайтла не найдена")
+            files = sorted(
+                path
+                for path in cover_dir.iterdir()
+                if path.is_file() and path.suffix.lower() in allowed
+            )
+            if not files:
+                raise NotFoundError("Обложка тайтла не найдена")
+            return FileResponse(files[0], headers={"Cache-Control": "no-cache"})
 
     @application.get("/api/series/{series_id}")
     def api_get_series(series_id: int, request: Request):
@@ -515,7 +627,7 @@ def create_app(config: Config | None = None, *, start_worker: bool = True, migra
                     select(Job)
                     .where(
                         Job.series_id == series.id,
-                        Job.status.in_(("queued", "running")),
+                        Job.status.in_(("queued", "running", "cancelling")),
                     )
                     .limit(1)
                 )
@@ -600,10 +712,9 @@ def create_app(config: Config | None = None, *, start_worker: bool = True, migra
     def api_download_chapter(
         chapter_id: int, request: Request, payload: DownloadOptions | None = None
     ):
-        next_step = payload.next_step if payload is not None else "none"
         overwrite = bool(payload.overwrite) if payload is not None else False
         with request.app.state.db.session() as session:
-            job = enqueue_download(session, chapter_id, next_step=next_step, overwrite=overwrite)
+            job = enqueue_download(session, chapter_id, overwrite=overwrite)
             session.flush()
             return _job_payloads(session, [job])[0]
 
@@ -641,19 +752,11 @@ def create_app(config: Config | None = None, *, start_worker: bool = True, migra
             root = resolve_library_root(session, request.app.state.config)
             chapter = get_chapter(session, chapter_id)
             attach_raw_folder(session, chapter, payload.path, request.app.state.config)
-            if payload.mode == "translation":
-                connect_chapter_to_translation(
-                    session, root, chapter.id, mode="without_upscale"
-                )
+            connect_chapter_to_translation(
+                session, root, chapter.id, mode="without_upscale"
+            )
             session.flush()
-            result = serialize_chapter(chapter)
-        if payload.mode == "upscale":
-            try:
-                job = request.app.state.upscaler.start_chapter(chapter_id)
-                result["upscale_job"] = job
-            except Exception as exc:  # noqa: BLE001
-                result["upscale_error"] = getattr(exc, "detail", str(exc))
-        return result
+            return serialize_chapter(chapter)
 
     @application.post("/api/chapters/{chapter_id}/ensure-translation")
     def api_ensure_translation(
@@ -681,6 +784,20 @@ def create_app(config: Config | None = None, *, start_worker: bool = True, migra
         with request.app.state.db.session() as session:
             jobs = list(session.scalars(select(Job).order_by(Job.id.desc()).limit(limit)).all())
             return _job_payloads(session, jobs)
+
+    @application.post("/api/jobs/cancel-all")
+    def api_cancel_all_jobs(request: Request):
+        with request.app.state.db.session() as session:
+            jobs = cancel_all_jobs(session)
+            session.flush()
+            return {"cancelled": len(jobs), "jobs": _job_payloads(session, jobs)}
+
+    @application.post("/api/jobs/{job_id}/cancel")
+    def api_cancel_job(job_id: int, request: Request):
+        with request.app.state.db.session() as session:
+            job = cancel_job(session, job_id)
+            session.flush()
+            return _job_payloads(session, [job])[0]
 
     @application.post("/api/jobs/{job_id}/retry")
     def api_retry_job(job_id: int, request: Request):

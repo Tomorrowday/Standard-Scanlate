@@ -1,7 +1,7 @@
 "use client"
 
 // manga_ui/components/control-center/settings-fonts-tab.tsx
-// Вкладка «Шрифты»: стандартные шрифты по умолчанию для речи, мыслей и SFX.
+// Вкладка «Шрифты»: стандартные шрифты по умолчанию для речи, мыслей, текста и SFX.
 
 import { Type } from "lucide-react"
 import { useMangaFonts, withCurrentFontOption } from "@/lib/manga-fonts"
@@ -9,10 +9,20 @@ import type { GlobalSettingsDraft } from "@/components/control-center/use-global
 import { PanelHeader, SettingsCard } from "@/components/control-center/primitives"
 
 export function SettingsFontsTab({ draft }: { draft: GlobalSettingsDraft }) {
-  const { fontBubble, setFontBubble, fontThought, setFontThought, fontSfx, setFontSfx } = draft
+  const {
+    fontBubble,
+    setFontBubble,
+    fontThought,
+    setFontThought,
+    fontFreeText,
+    setFontFreeText,
+    fontSfx,
+    setFontSfx,
+  } = draft
   const mangaFonts = useMangaFonts()
   const fontsBubble = withCurrentFontOption(mangaFonts, fontBubble)
   const fontsThought = withCurrentFontOption(mangaFonts, fontThought)
+  const fontsFreeText = withCurrentFontOption(mangaFonts, fontFreeText)
   const fontsSfx = withCurrentFontOption(mangaFonts, fontSfx)
 
   return (
@@ -82,8 +92,26 @@ export function SettingsFontsTab({ draft }: { draft: GlobalSettingsDraft }) {
 
             <label className="cc-font-field">
               <span>
+                <span className="cc-dot is-purple" />
+                Текст (тип 2)
+              </span>
+              <select
+                value={fontFreeText}
+                onChange={(e) => setFontFreeText(e.target.value)}
+                className="cc-select"
+              >
+                {fontsFreeText.map((font) => (
+                  <option key={font.id} value={font.id}>
+                    {font.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="cc-font-field">
+              <span>
                 <span className="cc-dot is-amber" />
-                Текст / SFX (тип 2)
+                SFX (тип 3)
               </span>
               <select
                 value={fontSfx}

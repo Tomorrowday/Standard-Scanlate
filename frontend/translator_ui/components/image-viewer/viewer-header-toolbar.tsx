@@ -7,6 +7,7 @@ import {
   BoxSelect,
   Grid3x3,
   Image as ImageIcon,
+  Loader2,
   Maximize2,
   Minimize2,
   Paintbrush,
@@ -31,6 +32,9 @@ export interface ViewerHeaderToolbarProps {
   brushWorkflow: BrushWorkflow
   brushTool: BrushPaintTool
   brushBusy?: boolean
+  autoMaskBusy?: boolean
+  autoMaskEligibleCount?: number
+  onAutoMask?: () => void
   brushSize: number
   viewMode: "original" | "clean"
   hasCleanScan: boolean
@@ -64,6 +68,9 @@ export function ViewerHeaderToolbar({
   brushWorkflow,
   brushTool,
   brushBusy = false,
+  autoMaskBusy = false,
+  autoMaskEligibleCount = 0,
+  onAutoMask,
   brushSize,
   viewMode,
   hasCleanScan,
@@ -179,6 +186,34 @@ export function ViewerHeaderToolbar({
             {hotkeys.toggleWarp?.label && (
               <kbd className="rounded bg-black/20 px-1 py-0.5 font-mono text-[10px] opacity-80">
                 {hotkeys.toggleWarp.label}
+              </kbd>
+            )}
+          </button>
+        )}
+
+        {imageSrc && onAutoMask && (
+          <button
+            type="button"
+            onClick={onAutoMask}
+            disabled={autoMaskBusy || brushBusy || autoMaskEligibleCount === 0}
+            className="flex items-center gap-1.5 rounded-lg border border-pink-500/40 bg-pink-950/40 px-2.5 py-1.5 text-xs font-medium text-pink-200 transition-colors hover:bg-pink-900/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            title={
+              autoMaskBusy
+                ? "U-Net строит маску по блокам LaMa..."
+                : autoMaskEligibleCount === 0
+                  ? "На странице нет блоков, у которых в Smart Clean выбран метод LaMa"
+                  : `Построить маску U-Net для блоков с клином LaMa (${autoMaskEligibleCount}) и открыть режим «Маска»${hotkeyTitleHint(hotkeys, "brushUnetMask")}`
+            }
+          >
+            {autoMaskBusy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            Маска U-Net
+            {assignedHotkeyLabel(hotkeys.brushUnetMask) && (
+              <kbd className="rounded bg-black/25 px-1 font-mono text-[10px]">
+                {assignedHotkeyLabel(hotkeys.brushUnetMask)}
               </kbd>
             )}
           </button>

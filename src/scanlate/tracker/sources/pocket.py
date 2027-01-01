@@ -12,7 +12,15 @@ from ..parsing import (
     normalize_chapter_label,
     parse_chapter_number,
 )
-from .base import AdapterContext, CheckResult, ReleaseInfo, SourceError, SourceMetadata
+from .base import (
+    AdapterContext,
+    CheckResult,
+    ReleaseInfo,
+    SourceError,
+    SourceMetadata,
+    resolve_release_numbers,
+)
+from .browser import goto_with_retry
 
 MORE_BUTTON_JS = """() => {
     const buttons = Array.from(document.querySelectorAll('button.p-episode__more-btn'))
@@ -66,6 +74,19 @@ def _nuxt_meta(flat: Any) -> dict[str, str]:
     return result
 
 
+def _episode_access(item: dict[str, Any]) -> str:
+    """Бесплатна только глава без платных баллов и без аренды по билету."""
+    try:
+        point = int(item.get("point") or 0)
+        bonus_point = int(item.get("bonus_point") or 0)
+        ticket_rental = int(item.get("ticket_rental_enabled") or 0)
+    except (TypeError, ValueError):
+        return "unknown"
+    if point > 0 or bonus_point > 0 or ticket_rental == 1:
+        return "locked"
+    return "free"
+
+
 class PocketAdapter:
     """Magazine Pocket: список глав подгружается через API ридера, читаем его из Playwright."""
 
@@ -81,7 +102,7 @@ class PocketAdapter:
                     list_responses.append(response)
 
             page.on("response", on_response)
-            page.goto(source_url, wait_until="domcontentloaded", timeout=45_000)
+            goto_with_retry(page, source_url)
 
             # Ждём первичную загрузку списка глав (страница сама уводит на первую главу).
             for _ in range(20):
@@ -149,8 +170,7 @@ class PocketAdapter:
 
             number = parse_chapter_number(label)
             kind = "regular" if number is not None else "special"
-            point = int(item.get("point") or 0)
-            access = "free" if point == 0 else "locked"
+            access = _episode_access(item)
             releases.append(
                 ReleaseInfo(
                     external_id=str(episode_id),
@@ -168,6 +188,7 @@ class PocketAdapter:
 
         if not releases:
             raise SourceError("На Magazine Pocket не найдено ни одной вышедшей главы")
+        resolve_release_numbers(releases)
 
         fallback_title = clean_space(page_title.split(" | ")[0]) or None
         title_original = clean_space(nuxt.get("title_name")) or fallback_title

@@ -1935,13 +1935,18 @@ def list_library(
     root: str | Path,
     *,
     thumbs_dir: str | Path | None = None,
+    series_id: int | None = None,
 ) -> list[dict[str, Any]]:
     root_path = Path(root).expanduser().resolve(strict=False)
     index = scan_library(root_path)
-    series_list = list(
-        session.scalars(select(Series).order_by(Series.id)).all()
-    )
-    all_chapters = list(session.scalars(select(Chapter).order_by(Chapter.number, Chapter.id)).all())
+    series_statement = select(Series).order_by(Series.id)
+    if series_id is not None:
+        series_statement = series_statement.where(Series.id == series_id)
+    series_list = list(session.scalars(series_statement).all())
+    chapter_statement = select(Chapter).order_by(Chapter.number, Chapter.id)
+    if series_id is not None:
+        chapter_statement = chapter_statement.where(Chapter.series_id == series_id)
+    all_chapters = list(session.scalars(chapter_statement).all())
     states_by_uid = stage_states_for_chapters(session, [c.uid for c in all_chapters if c.uid])
     translator_links = _translator_chapter_links(session, [c.id for c in all_chapters])
     chapters_by_series: dict[int, list[Chapter]] = {}

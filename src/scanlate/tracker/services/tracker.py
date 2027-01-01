@@ -211,6 +211,7 @@ def serialize_chapter(chapter: Chapter) -> dict[str, Any]:
         "title": chapter.title,
         "kind": chapter.kind,
         "official_url": chapter.official_url,
+        "fallback_url": chapter.fallback_url,
         "released": chapter.released,
         "released_at": chapter.released_at,
         "first_seen_at": chapter.first_seen_at,
@@ -248,10 +249,21 @@ def serialize_series_summary(series: Series) -> dict[str, Any]:
         "platform": series.platform,
         "platform_name": PLATFORM_NAMES.get(series.platform, series.platform),
         "source_url": series.source_url,
+        "alternate_source_url": series.alternate_source_url,
+        "alternate_platform": series.alternate_platform,
+        "alternate_platform_name": (
+            PLATFORM_NAMES.get(series.alternate_platform, series.alternate_platform)
+            if series.alternate_platform
+            else None
+        ),
         "cover_url": series.cover_url,
         "status": series.status,
         "is_tracked": series.is_tracked,
         "auto_download_new": bool(series.auto_download_new),
+        "archived": bool(series.archived),
+        "sort_order": int(series.sort_order or 0),
+        "lib_url": series.lib_url,
+        "shikimori_url": series.shikimori_url,
         "next_release": next_release_info(series),
         "next_release_date": series.next_release_date,
         "update_schedule": series.update_schedule,
@@ -318,18 +330,32 @@ def create_series(session: Session, payload: SeriesCreate) -> Series:
     source_url = normalize_source_url(payload.source_url, platform)
     if get_series_by_url(session, source_url) is not None:
         raise ConflictError("Тайтл с такой ссылкой уже есть")
+    alternate_platform = None
+    alternate_source_url = None
+    if payload.alternate_source_url:
+        alternate_platform = payload.alternate_platform or detect_platform(payload.alternate_source_url)
+        alternate_source_url = normalize_source_url(payload.alternate_source_url, alternate_platform)
+        if alternate_source_url == source_url:
+            raise ConflictError("Дополнительный источник совпадает с основным")
+    max_sort_order = session.scalar(select(func.max(Series.sort_order))) or 0
     series = Series(
         uid=str(uuid.uuid4()),
         title_original=clean_space(payload.title_original),
         title_ru=clean_space(payload.title_ru) or None,
         platform=platform,
         source_url=source_url,
+        alternate_source_url=alternate_source_url,
+        alternate_platform=alternate_platform,
         cover_url=payload.cover_url,
         description=payload.description,
         notes=payload.notes,
         status=payload.status,
         is_tracked=payload.is_tracked,
         auto_download_new=payload.auto_download_new,
+        archived=payload.archived,
+        sort_order=int(max_sort_order) + 1,
+        lib_url=payload.lib_url,
+        shikimori_url=payload.shikimori_url,
         next_release_date=payload.next_release_date,
         check_interval_minutes=payload.check_interval_minutes,
     )
@@ -361,6 +387,27 @@ def update_series(session: Session, series: Series, payload: SeriesUpdate) -> Se
             series.release_poll_started_at = None
     if "platform" in fields and payload.platform:
         series.platform = payload.platform
+    alternate_fields_set = "alternate_source_url" in fields or "alternate_platform" in fields
+    if alternate_fields_set:
+        alternate_url = (
+            payload.alternate_source_url
+            if "alternate_source_url" in fields
+            else series.alternate_source_url
+        )
+        if not alternate_url:
+            series.alternate_source_url = None
+            series.alternate_platform = None
+        else:
+            if "alternate_source_url" in fields and payload.alternate_source_url:
+                alternate_platform = payload.alternate_platform or detect_platform(payload.alternate_source_url)
+                normalized = normalize_source_url(payload.alternate_source_url, alternate_platform)
+            else:
+                alternate_platform = payload.alternate_platform or series.alternate_platform or detect_platform(alternate_url)
+                normalized = normalize_source_url(alternate_url, alternate_platform)
+            if normalized == series.source_url:
+                raise ConflictError("Дополнительный источник совпадает с основным")
+            series.alternate_source_url = normalized
+            series.alternate_platform = alternate_platform
     if "title_original" in fields and payload.title_original is not None:
         value = clean_space(payload.title_original)
         if not value:
@@ -376,11 +423,14 @@ def update_series(session: Session, series: Series, payload: SeriesUpdate) -> Se
         "status",
         "is_tracked",
         "auto_download_new",
+        "archived",
+        "lib_url",
+        "shikimori_url",
         "check_interval_minutes",
     ):
         if field in fields:
             value = getattr(payload, field)
-            if field == "auto_download_new" and value is None:
+            if field in ("auto_download_new", "archived") and value is None:
                 continue
             setattr(series, field, value)
     if "next_release_date" in fields and series.next_release_date != old_next_release_date:
@@ -408,6 +458,29 @@ def update_series(session: Session, series: Series, payload: SeriesUpdate) -> Se
 def delete_series(session: Session, series_id: int) -> None:
     series = get_series(session, series_id)
     session.delete(series)
+
+
+def reorder_series(session: Session, ordered_ids: list[int]) -> None:
+    """Сохраняет пользовательский порядок тайтлов (остальные идут следом)."""
+    rows = list(session.scalars(select(Series).order_by(Series.sort_order, Series.id)).all())
+    by_id = {int(item.id): item for item in rows}
+    seen: set[int] = set()
+    position = 0
+    for raw_id in ordered_ids:
+        series_id = int(raw_id)
+        if series_id in seen or series_id not in by_id:
+            continue
+        by_id[series_id].sort_order = position
+        position += 1
+        seen.add(series_id)
+    remaining = sorted(
+        (item for item in rows if int(item.id) not in seen),
+        key=lambda item: (int(item.sort_order or 0), int(item.id)),
+    )
+    for item in remaining:
+        item.sort_order = position
+        position += 1
+    session.flush()
 
 
 def dismiss_check_error(session: Session, series_id: int) -> Series:

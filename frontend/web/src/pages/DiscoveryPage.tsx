@@ -30,6 +30,7 @@ const OFFICIAL_PLATFORMS: Platform[] = [
   "nicovideo",
   "6b",
   "jumpplus",
+  "tonarinoyj",
 ];
 
 function statusChipClass(status: string): string {

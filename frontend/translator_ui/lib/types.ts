@@ -172,6 +172,7 @@ export interface TitleSettings {
   text_antialiasing?: TextAntialiasingMode
   font_bubble?: string
   font_thought?: string
+  font_free_text?: string
   font_sfx?: string
   lama_downscale?: boolean
   show_sfx?: boolean

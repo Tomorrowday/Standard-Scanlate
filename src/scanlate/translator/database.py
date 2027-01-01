@@ -155,6 +155,7 @@ def init_db():
             "font_size_metric_version INTEGER DEFAULT 0",
             "bubble_padding_x REAL DEFAULT 4.0",
             "bubble_padding_y REAL DEFAULT 4.0",
+            "font_free_text TEXT DEFAULT 'v_CCFaceFront'",
         ]:
             col_name = col_def.split()[0]
             if col_name in existing_cols:
@@ -169,12 +170,12 @@ def init_db():
                     id, default_font_size, detector_model, clean_model, ocr_model, detect_conf,
                     auto_oval_bubble, default_padding, default_hyphenation,
                     hanging_punctuation, hanging_punctuation_max_chars,
-                    font_bubble, font_thought, font_sfx, lama_downscale, show_sfx, dict_nlp_mode,
+                    font_bubble, font_thought, font_free_text, font_sfx, lama_downscale, show_sfx, dict_nlp_mode,
                     export_format, brush_model, brush_threshold, brush_extra_dilate, brush_max_side, default_stroke,
                     stroke_width, text_antialiasing, auto_reshape_free_text, free_text_aspect_ratio,
                     auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx,
                     clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx
-                ) VALUES (1, 14, 'v3.3.pt', 'anime-manga-big-lama.pt', 'hayai-ocr-v2.7-supernova', 0.25, 1, 'auto', 1, 1, 1, 'v_CCFaceFront', 'v_CCFaceFront', 'v_Mighty Zeo 2.0', 0, 0, 'auto', 'png', 'opencv', 0.5, 0, 512, 0, 2.0, 'crisp', 0, 1.5, 0, 0, 0, 0, 0, 0, 1, 1)
+                ) VALUES (1, 14, 'v3.3.pt', 'anime-manga-big-lama.pt', 'hayai-ocr-v2.7-supernova', 0.25, 1, 'auto', 1, 1, 1, 'v_CCFaceFront', 'v_CCFaceFront', 'v_CCFaceFront', 'v_Mighty Zeo 2.0', 0, 0, 'auto', 'png', 'opencv', 0.5, 0, 512, 0, 2.0, 'crisp', 0, 1.5, 0, 0, 0, 0, 0, 0, 1, 1)
                 """
             )
 

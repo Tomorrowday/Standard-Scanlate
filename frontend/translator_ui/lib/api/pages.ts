@@ -320,3 +320,32 @@ export async function runBrushClean(
   })
   return await handleApiResponse<any>(res, "Ошибка кисти восстановления")
 }
+
+export interface BrushUnetBlockRect {
+  x: number
+  y: number
+  width: number
+  height: number
+  rotation?: number
+}
+
+export interface BrushUnetMaskResult {
+  success: boolean
+  empty?: boolean
+  blocks_total?: number
+  mask_base64: string | null
+  mask_rect: BrushMaskRect | null
+}
+
+/** Строит U-Net-маску текста по блокам страницы (страница не изменяется). */
+export async function runBrushUnetMask(
+  pageId: number,
+  blocks: BrushUnetBlockRect[]
+): Promise<BrushUnetMaskResult> {
+  const res = await fetch(`${API_BASE_URL}/api/pages/${pageId}/brush-unet-mask`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ blocks }),
+  })
+  return await handleApiResponse<BrushUnetMaskResult>(res, "Ошибка U-Net-маски")
+}

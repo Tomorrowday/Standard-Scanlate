@@ -5,7 +5,9 @@ import hashlib
 from pathlib import Path
 
 from ..errors import LockedContentError
+from ..sources.browser import goto_with_retry
 from .base import BaseDownloader, DownloadError, DownloadOutcome, DownloadRequest, ProgressCallback
+from .utils import normalize_page_png
 
 # Склейка страниц BinB из плиток и выбор видимых страниц.
 # Логика портирована из Tampermonkey-скрипта пользователя (renderBinbPage/trimCanvasPadding).
@@ -156,7 +158,10 @@ class YanMagaDownloader(BaseDownloader):
             page = browser.pages[0] if browser.pages else browser.new_page()
             page.set_default_timeout(15_000)
             progress(2, "Открываем главу на YanMaga…")
-            page.goto(request.chapter_url, wait_until="domcontentloaded", timeout=45_000)
+            try:
+                goto_with_retry(page, request.chapter_url)
+            except Exception as exc:  # noqa: BLE001
+                raise DownloadError(f"Не удалось открыть главу YanMaga: {exc}") from exc
             try:
                 page.wait_for_selector("[data-ptimg] img", timeout=12_000)
             except Exception:
@@ -189,6 +194,7 @@ class YanMagaDownloader(BaseDownloader):
                         continue
                     if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
                         continue
+                    raw = normalize_page_png(raw)
                     saved_count += 1
                     saved_keys.add(key)
                     new_found = True

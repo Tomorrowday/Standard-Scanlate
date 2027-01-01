@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from threading import Lock
 from typing import Any, Callable
 
-from . import comicdays, comicwalker, jumpplus, kuragebunch, nicovideo, pocket, sixb, webry, yanmaga
+from . import comicdays, comicwalker, jumpplus, kuragebunch, nicovideo, pocket, sixb, tonarinoyj, webry, yanmaga
 from .common import ProviderError
 
 FEED_CACHE_TTL = 600.0
@@ -91,6 +91,14 @@ SOURCES = [
         "kinds": jumpplus.KINDS,
         "days": jumpplus.DAYS,
     },
+    {
+        "id": "tonarinoyj",
+        "name": "Tonari no Young Jump",
+        "description": "となりのヤングジャンプ: новые тайтлы, рейтинг, все серии, ваншоты и завершённые работы.",
+        "site_url": tonarinoyj.SITE_BASE,
+        "feeds": tonarinoyj.FEEDS,
+        "kinds": tonarinoyj.KINDS,
+    },
 ]
 
 _SOURCE_MAP = {source["id"]: source for source in SOURCES}
@@ -104,6 +112,7 @@ _PROVIDERS = {
     "webry": webry,
     "6b": sixb,
     "jumpplus": jumpplus,
+    "tonarinoyj": tonarinoyj,
 }
 
 _cache: dict[str, tuple[float, Any]] = {}
@@ -146,6 +155,7 @@ def clear_cache() -> None:
         "webry",
         "6b",
         "jumpplus",
+        "tonarinoyj",
     ):
         module = _PROVIDERS.get(module_name)
         cache = getattr(module, "CACHE", None) if module is not None else None

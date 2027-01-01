@@ -16,7 +16,6 @@ _MAP = {
     "_scan_and_insert_chapters": "scanner",
     "scan_project": "scanner",
     "rescan_project": "scanner",
-    "add_chapters_to_title": "scanner",
     "get_projects": "project_crud",
     "get_project_tree": "project_crud",
     "delete_project": "project_crud",

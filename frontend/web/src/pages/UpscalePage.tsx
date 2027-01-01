@@ -93,12 +93,9 @@ export function UpscalePage() {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const [job, setJob] = useState<UpscaleJob | null>(null);
   const jobRef = useRef<UpscaleJob | null>(null);
+  const [queue, setQueue] = useState<UpscaleJob[]>([]);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
-  const [bulkQueue, setBulkQueue] = useState<number[]>([]);
-  const bulkQueueRef = useRef<number[]>([]);
-  const chaptersRef = useRef<UpscaleChapterInfo[]>([]);
-  const bulkStartingRef = useRef(false);
   const focusChapterScrolledRef = useRef<number | null>(null);
   const focusVolumeScrolledRef = useRef<number | null>(null);
 
@@ -131,7 +128,7 @@ export function UpscalePage() {
           api.get<UpscaleSystemInfo>("/upscale/system"),
           api.get<UpscaleChaptersResponse>("/upscale/chapters"),
           api.get<UpscaleVolumesResponse>("/upscale/volumes").catch(() => ({ library_root: "", volumes: [] })),
-          api.get<{ job: UpscaleJob | null }>("/upscale/jobs/current"),
+          api.get<{ job: UpscaleJob | null; queue?: UpscaleJob[] }>("/upscale/jobs/current"),
         ]);
         setSystem(info);
         setChapters(chapterResponse.chapters);
@@ -139,6 +136,7 @@ export function UpscalePage() {
         setLibraryRoot(chapterResponse.library_root || volumeResponse.library_root);
         jobRef.current = current.job;
         setJob(current.job);
+        setQueue(current.queue ?? []);
         setError(null);
       } catch (err) {
         if (!silent) setError(errorMessage(err));
@@ -155,107 +153,135 @@ export function UpscalePage() {
     void loadAll();
   }, [loadAll]);
 
-  useEffect(() => {
-    chaptersRef.current = chapters;
-  }, [chapters]);
-
-  const startChapterById = useCallback(
+  const refreshChapter = useCallback(
     async (chapterId: number) => {
-      setBusyKey(`${chapterId}:start`);
       try {
-        const next = await api.post<UpscaleJob>(`/upscale/chapters/${chapterId}/start`);
-        jobRef.current = next;
-        setJob(next);
-        await loadChapters(true);
-        return true;
-      } catch (err) {
-        toast.push(errorMessage(err), "error");
-        return false;
-      } finally {
-        setBusyKey(null);
+        const response = await api.get<{ chapter: UpscaleChapterInfo | null }>(
+          `/upscale/chapters/${chapterId}`,
+        );
+        if (response.chapter) {
+          const updated = response.chapter;
+          setChapters((current) =>
+            current.map((item) => (item.chapter_id === chapterId ? updated : item)),
+          );
+          return;
+        }
+      } catch {
+        // Если точечное обновление не удалось — перечитываем весь список.
       }
+      await loadChapters(true);
     },
-    [loadChapters, toast],
+    [loadChapters],
   );
 
-  const launchNextBulk = useCallback(async () => {
-    if (bulkStartingRef.current) return;
-    const nextId = bulkQueueRef.current.shift();
-    if (bulkQueueRef.current.length === 0) setBulkQueue([]);
-    else setBulkQueue([...bulkQueueRef.current]);
-    if (nextId === undefined) {
-      toast.push("Массовый апскейл неапскейленных глав завершён");
-      return;
-    }
-    const target = chaptersRef.current.find((item) => item.chapter_id === nextId);
-    if (target && (target.upscale.present || !target.can_upscale)) {
-      // Главу уже обработали (или у неё нет источника) — пропускаем.
-      void launchNextBulk();
-      return;
-    }
-    bulkStartingRef.current = true;
-    try {
-      const ok = await startChapterById(nextId);
-      if (!ok) {
-        bulkQueueRef.current = [];
-        setBulkQueue([]);
-      }
-    } finally {
-      bulkStartingRef.current = false;
-    }
-  }, [startChapterById, toast]);
-
-  const startBulkMissing = useCallback(() => {
-    const ids = chaptersRef.current
-      .filter((item) => item.can_upscale && item.needs_upscale && !item.upscale.present)
-      .map((item) => item.chapter_id);
-    if (ids.length === 0) {
-      toast.push("Все главы с исходниками уже апскейлены", "info");
-      return;
-    }
-    bulkQueueRef.current = ids;
-    setBulkQueue(ids);
-    void launchNextBulk();
-  }, [launchNextBulk, toast]);
-
-  // Опрос текущей задачи: прогресс, завершение и обновление списка глав.
-  useEffect(() => {
-    let cancelled = false;
-    const poll = async () => {
+  const refreshVolume = useCallback(
+    async (volumeId: number) => {
       try {
-        const response = await api.get<{ job: UpscaleJob | null }>("/upscale/jobs/current");
-        if (cancelled) return;
-        const next = response.job;
-        const previous = jobRef.current;
-        if (previous && previous.id === next?.id && previous.active && next && !next.active) {
-          if (next.status === "done") {
-            toast.push(`Апскейл завершён: ${next.series_title} · ${next.chapter_label} (${next.total} стр.)`);
-          } else if (next.status === "error") {
-            toast.push(`Ошибка апскейла: ${next.error || "см. лог"}`, "error");
-          } else if (next.status === "cancelled") {
-            toast.push("Апскейл остановлен", "info");
-          }
-          void loadChapters(true);
-          if (next.status === "done" && bulkQueueRef.current.length > 0) {
-            void launchNextBulk();
-          } else if (next.status !== "done" && bulkQueueRef.current.length > 0) {
-            bulkQueueRef.current = [];
-            setBulkQueue([]);
+        const response = await api.get<{ volume: UpscaleVolumeInfo | null }>(
+          `/upscale/volumes/${volumeId}`,
+        );
+        if (response.volume) {
+          const updated = response.volume;
+          setVolumes((current) =>
+            current.map((item) => (item.volume_id === volumeId ? updated : item)),
+          );
+          return;
+        }
+      } catch {
+        // Если точечное обновление не удалось — перечитываем весь список.
+      }
+      await loadChapters(true);
+    },
+    [loadChapters],
+  );
+
+  const handleFinishedJob = useCallback(
+    async (finished: UpscaleJob) => {
+      if (finished.status === "done") {
+        toast.push(
+          `Апскейл завершён: ${finished.series_title} · ${finished.chapter_label} (${finished.total} стр.)`,
+        );
+      } else if (finished.status === "error") {
+        toast.push(`Ошибка апскейла: ${finished.error || "см. лог"}`, "error");
+      } else if (finished.status === "cancelled") {
+        toast.push("Апскейл остановлен", "info");
+      } else {
+        return;
+      }
+      if (finished.target_type === "volume" && finished.volume_id != null) {
+        await refreshVolume(finished.volume_id);
+      } else if (finished.chapter_id) {
+        await refreshChapter(finished.chapter_id);
+      }
+    },
+    [refreshChapter, refreshVolume, toast],
+  );
+
+  const applyJobsPayload = useCallback(
+    (response: { job: UpscaleJob | null; queue?: UpscaleJob[] }) => {
+      const next = response.job;
+      const previous = jobRef.current;
+      jobRef.current = next;
+      setJob(next);
+      setQueue(response.queue ?? []);
+      if (!previous || !previous.active) return;
+      const sameJob = Boolean(next && next.id === previous.id);
+      if (sameJob && next && next.active) return;
+      // Задача завершилась — или её уже сменила следующая задача из очереди.
+      void (async () => {
+        let finished: UpscaleJob = sameJob && next ? next : previous;
+        if (!sameJob) {
+          try {
+            finished = await api.get<UpscaleJob>(`/upscale/jobs/${previous.id}`);
+          } catch {
+            // Не удалось перечитать финальный снимок — используем последний известный.
           }
         }
-        jobRef.current = next;
-        setJob(next);
-      } catch {
-        // Опрос прогресса не должен мешать работе страницы.
+        await handleFinishedJob(finished);
+      })();
+    },
+    [handleFinishedJob],
+  );
+
+  const syncJobs = useCallback(async () => {
+    try {
+      const response = await api.get<{ job: UpscaleJob | null; queue?: UpscaleJob[] }>(
+        "/upscale/jobs/current",
+      );
+      applyJobsPayload(response);
+    } catch {
+      // Опрос прогресса не должен мешать работе страницы.
+    }
+  }, [applyJobsPayload]);
+
+  // Опрос текущей задачи и очереди: прогресс, завершение и обновление глав.
+  useEffect(() => {
+    void syncJobs();
+    const timer = window.setInterval(() => void syncJobs(), 1000);
+    return () => window.clearInterval(timer);
+  }, [syncJobs]);
+
+  const startBulkMissing = useCallback(async () => {
+    setBusyKey("bulk:start");
+    try {
+      const response = await api.post<{
+        enqueued: UpscaleJob[];
+        skipped: Array<{ chapter_id: number; error: string }>;
+        queue: UpscaleJob[];
+      }>("/upscale/chapters/start-missing");
+      const count = response.enqueued?.length ?? 0;
+      if (count === 0) {
+        toast.push("Нет глав для добавления в очередь апскейла", "info");
+      } else {
+        toast.push(`Добавлено в очередь апскейла: ${count} глав`);
       }
-    };
-    void poll();
-    const timer = window.setInterval(() => void poll(), 1000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [launchNextBulk, loadChapters, toast]);
+      await syncJobs();
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setBusyKey(null);
+    }
+  }, [syncJobs, toast]);
 
   const filteredChapters = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -439,11 +465,14 @@ export function UpscalePage() {
   const startChapter = async (chapter: UpscaleChapterInfo) => {
     setBusyKey(`${chapter.chapter_id}:start`);
     try {
-      const next = await api.post<UpscaleJob>(`/upscale/chapters/${chapter.chapter_id}/start`);
-      jobRef.current = next;
-      setJob(next);
-      toast.push(`Апскейл запущен: ${chapter.series_title} · ${chapter.label}`, "info");
-      await loadChapters(true);
+      const created = await api.post<UpscaleJob>(`/upscale/chapters/${chapter.chapter_id}/start`);
+      toast.push(
+        created.status === "queued"
+          ? `Апскейл в очереди: ${chapter.series_title} · ${chapter.label}`
+          : `Апскейл запущен: ${chapter.series_title} · ${chapter.label}`,
+        "info",
+      );
+      await syncJobs();
     } catch (err) {
       toast.push(errorMessage(err), "error");
     } finally {
@@ -454,11 +483,14 @@ export function UpscalePage() {
   const startVolume = async (volume: UpscaleVolumeInfo) => {
     setBusyKey(`volume:${volume.volume_id}:start`);
     try {
-      const next = await api.post<UpscaleJob>(`/upscale/volumes/${volume.volume_id}/start`);
-      jobRef.current = next;
-      setJob(next);
-      toast.push(`Апскейл запущен: ${volume.series_title} · ${volume.label}`, "info");
-      await loadChapters(true);
+      const created = await api.post<UpscaleJob>(`/upscale/volumes/${volume.volume_id}/start`);
+      toast.push(
+        created.status === "queued"
+          ? `Апскейл в очереди: ${volume.series_title} · ${volume.label}`
+          : `Апскейл запущен: ${volume.series_title} · ${volume.label}`,
+        "info",
+      );
+      await syncJobs();
     } catch (err) {
       toast.push(errorMessage(err), "error");
     } finally {
@@ -467,12 +499,25 @@ export function UpscalePage() {
   };
 
   const cancelJob = async (jobId: string) => {
+    const isQueued = queue.some((item) => item.id === jobId);
     setBusyKey(`job:${jobId}:cancel`);
     try {
-      const next = await api.post<UpscaleJob>(`/upscale/jobs/${jobId}/cancel`);
-      jobRef.current = next;
-      setJob(next);
-      toast.push("Останавливаем апскейл…", "info");
+      await api.post<UpscaleJob>(`/upscale/jobs/${jobId}/cancel`);
+      toast.push(isQueued ? "Задача убрана из очереди" : "Останавливаем апскейл…", "info");
+      await syncJobs();
+    } catch (err) {
+      toast.push(errorMessage(err), "error");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const cancelQueue = async () => {
+    setBusyKey("queue:cancel");
+    try {
+      await api.post<{ cancelled: number; jobs: UpscaleJob[] }>("/upscale/queue/cancel");
+      toast.push("Очередь апскейла очищена", "info");
+      await syncJobs();
     } catch (err) {
       toast.push(errorMessage(err), "error");
     } finally {
@@ -696,6 +741,46 @@ export function UpscalePage() {
         </section>
       ) : null}
 
+      {queue.length > 0 ? (
+        <section className="card upscale-queue-panel">
+          <div className="progress-panel-head">
+            <div>
+              <span className="eyebrow">Очередь апскейла</span>
+              <strong>Ожидают запуска: {queue.length}</strong>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={busyKey === "queue:cancel"}
+              onClick={() => void cancelQueue()}
+            >
+              <Icon name="x" size={15} />
+              Очистить очередь
+            </button>
+          </div>
+          <ul className="upscale-queue-list">
+            {queue.map((item) => (
+              <li key={item.id} className="upscale-queue-item">
+                <span className="status-chip chip-blue">В очереди</span>
+                <span className="upscale-queue-title">
+                  {item.series_title} · {item.chapter_label}
+                </span>
+                <span className="upscale-queue-meta">{item.total} стр.</span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={busyKey === `job:${item.id}:cancel`}
+                  onClick={() => void cancelJob(item.id)}
+                >
+                  <Icon name="x" size={14} />
+                  Убрать
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <div className="filter-tabs upscale-filter-tabs" role="tablist" aria-label="Что апскейлить" style={{ marginBottom: 12 }}>
         <button
           type="button"
@@ -770,12 +855,14 @@ export function UpscalePage() {
         <button
           type="button"
           className="btn btn-primary btn-sm"
-          disabled={counts.needs === 0 || Boolean(activeJob) || bulkQueue.length > 0 || busyKey !== null}
+          disabled={counts.needs === 0 || busyKey !== null}
           onClick={() => void startBulkMissing()}
-          title="По очереди апскейлить все главы, у которых ещё нет результата апскейла"
+          title="Добавить в очередь все главы, у которых ещё нет результата апскейла"
         >
           <Icon name="upscale" size={15} />
-          {bulkQueue.length > 0 ? `В очереди: ${bulkQueue.length}` : `Апскейлить неапскейленное (${counts.needs})`}
+          {queue.length > 0
+            ? `В очереди: ${queue.length} · добавить неапскейленное (${counts.needs})`
+            : `Апскейлить неапскейленное (${counts.needs})`}
         </button>
         <span className="toolbar-count">Показано {filteredChapters.length} из {chapters.length} глав</span>
       </div>
@@ -826,8 +913,15 @@ export function UpscalePage() {
                 <span className="upscale-project-count">{projectChapters.length}</span>
               </button>
               {isExpanded ? projectChapters.map((chapter) => {
-            const chapterJob = activeJob && activeJob.chapter_id === chapter.chapter_id ? activeJob : null;
-            const anyActive = Boolean(activeJob);
+            const chapterJob =
+              activeJob && activeJob.target_type !== "volume" && activeJob.chapter_id === chapter.chapter_id
+                ? activeJob
+                : null;
+            const queuedJob =
+              queue.find(
+                (item) =>
+                  item.target_type !== "volume" && item.chapter_id === chapter.chapter_id,
+              ) || null;
             const sourceLabel =
               chapter.retouch_applied
                 ? `raw · ${chapter.input_pages} стр. · ретушь ✓`
@@ -875,8 +969,12 @@ export function UpscalePage() {
                         </span>
                       ) : null}
                       {chapter.stale ? <span className="status-chip chip-red">устарел</span> : null}
-                      {stateValue === "running" || stateValue === "queued" ? (
+                      {queuedJob ? <span className="status-chip chip-blue">в очереди</span> : null}
+                      {stateValue === "running" ? (
                         <span className="status-chip chip-blue">выполняется</span>
+                      ) : null}
+                      {stateValue === "queued" && !queuedJob ? (
+                        <span className="status-chip chip-blue">в очереди</span>
                       ) : null}
                       {stateValue === "failed" ? <span className="status-chip chip-red">ошибка</span> : null}
                       {stateValue === "cancelled" ? <span className="status-chip chip-muted">остановлен</span> : null}
@@ -920,18 +1018,28 @@ export function UpscalePage() {
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={!chapter.can_upscale || anyActive || busyKey === `${chapter.chapter_id}:start`}
+                      disabled={
+                        !chapter.can_upscale ||
+                        Boolean(queuedJob) ||
+                        busyKey === `${chapter.chapter_id}:start`
+                      }
                       title={
                         !chapter.can_upscale
                           ? "Нет исходных страниц raw или готовой ретуши"
-                          : anyActive
-                            ? "Уже выполняется другая задача апскейла"
-                            : "Увеличить страницы главы в 2× (PNG)"
+                          : queuedJob
+                            ? "Глава уже стоит в очереди апскейла"
+                            : activeJob
+                              ? "Добавить главу в очередь апскейла"
+                              : "Увеличить страницы главы в 2× (PNG)"
                       }
                       onClick={() => void startChapter(chapter)}
                     >
                       <Icon name="upscale" size={15} />
-                      {chapter.upscale.present ? "Апскейлить ещё раз" : "Апскейлить главу"}
+                      {queuedJob
+                        ? "В очереди"
+                        : chapter.upscale.present
+                          ? "Апскейлить ещё раз"
+                          : "Апскейлить главу"}
                     </button>
                   )}
                   <button
@@ -1004,7 +1112,11 @@ export function UpscalePage() {
                   activeJob.volume_id === volume.volume_id
                     ? activeJob
                     : null;
-                const anyActive = Boolean(activeJob);
+                const queuedJob =
+                  queue.find(
+                    (item) =>
+                      item.target_type === "volume" && item.volume_id === volume.volume_id,
+                  ) || null;
                 const isFocused = focusVolumeId !== null && focusVolumeId === volume.volume_id;
                 const sourceLabel =
                   volume.retouch_applied
@@ -1041,6 +1153,7 @@ export function UpscalePage() {
                           {beforeRes && afterRes ? (
                             <span className="status-chip chip-muted">{beforeRes} → {afterRes}</span>
                           ) : null}
+                          {queuedJob ? <span className="status-chip chip-blue">в очереди</span> : null}
                         </div>
                         {volumeJob ? (
                           <div className="upscale-chapter-progress">
@@ -1066,10 +1179,26 @@ export function UpscalePage() {
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"
-                          disabled={!volume.can_upscale || anyActive || busyKey === `volume:${volume.volume_id}:start`}
+                          disabled={
+                            !volume.can_upscale ||
+                            Boolean(queuedJob) ||
+                            busyKey === `volume:${volume.volume_id}:start`
+                          }
+                          title={
+                            queuedJob
+                              ? "Том уже стоит в очереди апскейла"
+                              : activeJob
+                                ? "Добавить том в очередь апскейла"
+                                : undefined
+                          }
                           onClick={() => void startVolume(volume)}
                         >
-                          <Icon name="upscale" size={15} /> {volume.upscale.present ? "Апскейлить ещё раз" : "Апскейлить том"}
+                          <Icon name="upscale" size={15} />{" "}
+                          {queuedJob
+                            ? "В очереди"
+                            : volume.upscale.present
+                              ? "Апскейлить ещё раз"
+                              : "Апскейлить том"}
                         </button>
                       )}
                       <button

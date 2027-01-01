@@ -33,6 +33,7 @@ _DEFAULT_SETTINGS: Dict[str, Any] = {
     "text_antialiasing": "crisp",
     "font_bubble": "v_CCFaceFront",
     "font_thought": "v_CCFaceFront",
+    "font_free_text": "v_CCFaceFront",
     "font_sfx": "v_Mighty Zeo 2.0",
     "lama_downscale": 0,
     "show_sfx": 0,

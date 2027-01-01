@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional, Tuple
 
 from scanlate.translator.services.library_paths import new_uid, number_meta
@@ -18,6 +18,11 @@ _PLAIN_NUMBER_LABEL_RE = re.compile(r"^[\s\d.,:_/#-]+$")
 
 def _db_now() -> str:
     return datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S.%f")
+
+
+def _db_today() -> str:
+    """Дата без времени для Date-колонок (released_at/downloaded_at и т.п.)."""
+    return date.today().isoformat()
 
 
 def preferred_chapter_label(canonical_label, fallback) -> str:
@@ -143,6 +148,7 @@ def create_translator_chapter(
     kind = meta["kind"]
     label = meta["label"] or str(chapter_number)
     now = _db_now()
+    today = _db_today()
 
     existing_chapter = cur.execute(
         "SELECT id, series_id, uid, label FROM chapters WHERE uid = ?",
@@ -235,7 +241,7 @@ def create_translator_chapter(
             created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 1, ?, 0, 0, 'unknown', 'none', ?, ?)
         """,
-        (series_id, chapter_uid, number, label, kind, now, now, now, now, now),
+        (series_id, chapter_uid, number, label, kind, today, now, today, now, now),
     )
     canonical_chapter_id = int(cur.lastrowid)
 

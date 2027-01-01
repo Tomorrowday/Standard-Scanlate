@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ..errors import LockedContentError
+from ..sources.browser import goto_with_retry
 from ..sources.http import make_client
 from .base import BaseDownloader, DownloadError, DownloadOutcome, DownloadRequest, ProgressCallback
 from .utils import save_page, unscramble_pocket_image
@@ -31,8 +32,11 @@ class PocketDownloader(BaseDownloader):
                     viewer_responses.append(response)
 
             page.on("response", on_response)
-            page.goto(chapter_url, wait_until="domcontentloaded", timeout=45_000)
             progress(2, "Открываем главу на Magazine Pocket…")
+            try:
+                goto_with_retry(page, chapter_url)
+            except Exception as exc:  # noqa: BLE001
+                raise DownloadError(f"Не удалось открыть главу Magazine Pocket: {exc}") from exc
             for _ in range(30):
                 page.wait_for_timeout(1000)
                 if viewer_responses:

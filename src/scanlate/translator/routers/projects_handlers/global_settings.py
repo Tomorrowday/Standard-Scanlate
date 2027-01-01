@@ -174,6 +174,7 @@ def get_global_settings_endpoint():
         "text_antialiasing": TEXT_ANTIALIASING_DEFAULT,
         "font_bubble": "v_CCFaceFront",
         "font_thought": "v_CCFaceFront",
+        "font_free_text": "v_CCFaceFront",
         "font_sfx": "v_Mighty Zeo 2.0",
         "lama_downscale": 0,
         "show_sfx": 0,
@@ -405,6 +406,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
 
     font_b = req.font_bubble if req.font_bubble is not None else (current.get("font_bubble") or "v_CCFaceFront")
     font_t = req.font_thought if req.font_thought is not None else (current.get("font_thought") or "v_CCFaceFront")
+    font_f = req.font_free_text if req.font_free_text is not None else (current.get("font_free_text") or "v_CCFaceFront")
     font_s = req.font_sfx if req.font_sfx is not None else (current.get("font_sfx") or "v_Mighty Zeo 2.0")
 
     if req.lama_downscale is not None:
@@ -529,13 +531,13 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 auto_oval_bubble, default_padding, bubble_padding_x, bubble_padding_y, default_hyphenation,
                 hanging_punctuation, hanging_punctuation_max_chars,
                 default_text_align, kerning_mode, kerning_metric_below, auto_font_size, fixed_font_size,
-                font_bubble, font_thought, font_sfx, lama_downscale, show_sfx, dict_nlp_mode,
+                font_bubble, font_thought, font_free_text, font_sfx, lama_downscale, show_sfx, dict_nlp_mode,
                 export_format, brush_model, brush_threshold, brush_extra_dilate, brush_max_side, default_stroke,
                 stroke_width, line_height, text_antialiasing, auto_reshape_free_text, free_text_aspect_ratio,
                 auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx,
                 clean_lama_bubble, clean_lama_thought, clean_lama_free_text, clean_lama_sfx,
                 clean_undo_steps
-            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 detector_model = excluded.detector_model,
                 ocr_model = excluded.ocr_model,
@@ -555,6 +557,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 fixed_font_size = excluded.fixed_font_size,
                 font_bubble = excluded.font_bubble,
                 font_thought = excluded.font_thought,
+                font_free_text = excluded.font_free_text,
                 font_sfx = excluded.font_sfx,
                 lama_downscale = excluded.lama_downscale,
                 show_sfx = excluded.show_sfx,
@@ -580,7 +583,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 clean_lama_sfx = excluded.clean_lama_sfx,
                 clean_undo_steps = excluded.clean_undo_steps
             """,
-            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, hanging_punctuation_val, hanging_punctuation_max_chars_val, default_text_align_val, kerning_mode_val, json.dumps(kerning_metric_below_val, ensure_ascii=False), auto_font_size_val, fixed_font_size_val, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, line_height_val, text_antialiasing_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val, clean_undo_steps_val)
+            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, bubble_padding_x_val, bubble_padding_y_val, hyph, hanging_punctuation_val, hanging_punctuation_max_chars_val, default_text_align_val, kerning_mode_val, json.dumps(kerning_metric_below_val, ensure_ascii=False), auto_font_size_val, fixed_font_size_val, font_b, font_t, font_f, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, stroke_width_val, line_height_val, text_antialiasing_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val, clean_lama_bubble_val, clean_lama_thought_val, clean_lama_free_text_val, clean_lama_sfx_val, clean_undo_steps_val)
         )
 
         cur.execute("SELECT show_sfx FROM global_settings WHERE id = 1")
@@ -617,6 +620,7 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
             "text_antialiasing": text_antialiasing_val,
             "font_bubble": font_b,
             "font_thought": font_t,
+            "font_free_text": font_f,
             "font_sfx": font_s,
             "lama_downscale": bool(downscale),
             "show_sfx": actual_show_sfx,

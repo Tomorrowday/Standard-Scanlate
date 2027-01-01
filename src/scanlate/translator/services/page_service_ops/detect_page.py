@@ -75,6 +75,7 @@ def detect_page_bubbles_service(
 
     font_bubble = cfg.get("font_bubble") or "v_CCFaceFront"
     font_thought = cfg.get("font_thought") or "v_CCFaceFront"
+    font_free_text = cfg.get("font_free_text") or "v_CCFaceFront"
     font_sfx = cfg.get("font_sfx") or "v_Mighty Zeo 2.0"
 
     start_time = time.time()
@@ -108,6 +109,8 @@ def detect_page_bubbles_service(
                 block_font = font_bubble
             elif cls_id == 1:
                 block_font = font_thought
+            elif cls_id == 2:
+                block_font = font_free_text
             else:
                 block_font = font_sfx
 

@@ -30,15 +30,6 @@ export async function getProjects(): Promise<TitleProject[]> {
   return data?.projects || []
 }
 
-export async function scanProjectFolder(name: string, folder_path: string): Promise<{ success: boolean; message: string; error?: string }> {
-  const res = await fetch(`${API_BASE_URL}/api/projects/scan`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, folder_path }),
-  })
-  return handleApiResponse(res, "Ошибка сканирования папки")
-}
-
 export interface ProjectRescanResult {
   success: boolean
   message: string
@@ -56,19 +47,6 @@ export async function rescanProject(titleId: number): Promise<ProjectRescanResul
     method: "POST",
   })
   return handleApiResponse(res, "Ошибка повторного сканирования проекта")
-}
-
-export async function addChapterToProject(
-  titleId: number,
-  folder_path: string,
-  chapter_number?: string
-): Promise<{ success: boolean; message: string; error?: string; detail?: string }> {
-  const res = await fetch(`${API_BASE_URL}/api/projects/${titleId}/chapters`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ folder_path, chapter_number }),
-  })
-  return handleApiResponse(res, "Ошибка добавления главы")
 }
 
 export async function getProjectTree(titleId: number): Promise<ProjectTree> {
